@@ -78,11 +78,16 @@ describe("gradientStops", () => {
     test("holds each band flat between its pair of stops", () => {
         const stops = gradientStops(band, 0.75, height);
         const expected = [
-            0, 0.2 - half,
-            0.2 + half, 0.4 - half,
-            0.4 + half, 0.6 - half,
-            0.6 + half, 0.8 - half,
-            0.8 + half, 1,
+            0,
+            0.2 - half,
+            0.2 + half,
+            0.4 - half,
+            0.4 + half,
+            0.6 - half,
+            0.6 + half,
+            0.8 - half,
+            0.8 + half,
+            1,
         ];
         expect(stops).toHaveLength(expected.length);
         stops.forEach((stop, i) => expect(stop).toBeCloseTo(expected[i]));
