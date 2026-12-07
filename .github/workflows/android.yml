@@ -121,10 +121,11 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build
-        # Gradle sometimes hangs after packaging: a second run only finishes up
+        # Gradle sometimes hangs after packaging: a second run only finishes up. Maven Central
+        # also rate-limits downloads (HTTP 429), so the retry waits for that to pass first.
         run: |
           build() { bash "src/Android Fork/fork/build-apk.sh" "$WORK"; }
-          build || { echo "::warning::build failed, retrying once"; (cd "$WORK/Anki-Android" && ./gradlew --stop || true); build; }
+          build || { echo "::warning::build failed, retrying once in 3 minutes"; (cd "$WORK/Anki-Android" && ./gradlew --stop || true); sleep 180; build; }
 
       - name: Forget the signing key
         if: always()
