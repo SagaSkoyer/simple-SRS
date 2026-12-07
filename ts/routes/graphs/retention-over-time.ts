@@ -104,24 +104,38 @@ export function targetBand(data: GraphsResponse): TargetBand | undefined {
     };
 }
 
+/** How far, in SVG units, one band fades into the next. */
+export const BAND_BLEND = 6;
+
 /**
  * Offsets (0 at 100%, 1 at the bottom of the graph) of the band gradient's
- * stops: the top, the middle of each of the five bands (above the target, the
- * upper rest of the target, the ideal band, the lower rest of the target,
- * below the target) and the bottom.
+ * stops: a pair for each of the five bands (above the target, the upper rest
+ * of the target, the ideal band, the lower rest of the target, below the
+ * target). A band is flat between its own pair, and blends into its
+ * neighbours over BAND_BLEND units either side of the edge they share, so the
+ * edges are soft without the bands losing their shape. `height` is the height
+ * of the shaded area in the same units.
  */
-export function gradientStops(band: TargetBand, yMin: number): number[] {
+export function gradientStops(band: TargetBand, yMin: number, height: number): number[] {
     const offset = (value: number): number => Math.min(1, Math.max(0, (1 - value) / (1 - yMin)));
-    const middle = (a: number, b: number): number => offset((a + b) / 2);
-    return [
-        0,
-        middle(1, band.max),
-        middle(band.max, band.idealMax),
-        middle(band.idealMax, band.idealMin),
-        middle(band.idealMin, band.min),
-        middle(band.min, yMin),
-        1,
-    ];
+    const edges = [1, band.max, band.idealMax, band.idealMin, band.min, yMin].map(offset);
+    const half = height > 0 ? BAND_BLEND / 2 / height : 0;
+    const stops: number[] = [];
+    for (let i = 0; i < edges.length - 1; i++) {
+        const [top, bottom] = [edges[i], edges[i + 1]];
+        let start = i === 0 ? top : top + half;
+        let end = i === edges.length - 2 ? bottom : bottom - half;
+        if (start > end) {
+            // a band with no room for both blends collapses to its middle
+            start = end = (top + bottom) / 2;
+        }
+        stops.push(start, end);
+    }
+    // an empty band must not push the bands after it back up the gradient
+    for (let i = 1; i < stops.length; i++) {
+        stops[i] = Math.max(stops[i], stops[i - 1]);
+    }
+    return stops;
 }
 
 function percent(value: number): string {
@@ -177,17 +191,19 @@ export function renderRetentionOverTime(
         )
         .attr("direction", "ltr");
 
-    // one vertical gradient behind the plot: yellow above the target, green
-    // strongest in the middle of the ideal band, red below the target
+    // flat bands behind the plot, with their edges blended into one another:
+    // yellow above the target, green through it (strongest in the ideal band)
+    // and red below it
+    const shadedHeight = y(yMin)! - y(1)!;
     svg.select("rect.band-gradient")
         .attr("display", band ? null : "none")
         .attr("x", bounds.marginLeft)
         .attr("y", y(1)!)
         .attr("width", bounds.width - bounds.marginLeft - bounds.marginRight)
-        .attr("height", y(yMin)! - y(1)!);
+        .attr("height", shadedHeight);
     if (band) {
         svg.selectAll<SVGStopElement, number>(".band-gradient stop")
-            .data(gradientStops(band, yMin))
+            .data(gradientStops(band, yMin, shadedHeight))
             .transition(trans)
             .attr("offset", (offset) => offset);
     }
