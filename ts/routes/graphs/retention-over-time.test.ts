@@ -6,7 +6,7 @@ import { describe, expect, test } from "vitest";
 import type { GraphsResponse } from "@generated/anki/stats_pb";
 import { GraphRange } from "./graph-helpers";
 
-import { gradientStops, rollingRetention, targetBand } from "./retention-over-time";
+import { BAND_BLEND, gradientStops, rollingRetention, targetBand } from "./retention-over-time";
 
 function day(reviews: number, passed: number) {
     return { reviews, passed };
@@ -69,18 +69,57 @@ describe("targetBand", () => {
 });
 
 describe("gradientStops", () => {
-    test("puts a stop in the middle of each band", () => {
-        // graph from 75% to 100%: 0.05 of retention is a fifth of the height
-        const stops = gradientStops({ min: 0.8, max: 0.95, idealMin: 0.85, idealMax: 0.9 }, 0.75);
-        const expected = [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1];
+    // graph from 75% to 100%, so 0.05 of retention is a fifth of the height,
+    // and the blend is half of BAND_BLEND either side of each edge
+    const band = { min: 0.8, max: 0.95, idealMin: 0.85, idealMax: 0.9 };
+    const height = 200;
+    const half = BAND_BLEND / 2 / height;
+
+    test("holds each band flat between its pair of stops", () => {
+        const stops = gradientStops(band, 0.75, height);
+        const expected = [
+            0,
+            0.2 - half,
+            0.2 + half,
+            0.4 - half,
+            0.4 + half,
+            0.6 - half,
+            0.6 + half,
+            0.8 - half,
+            0.8 + half,
+            1,
+        ];
         expect(stops).toHaveLength(expected.length);
         stops.forEach((stop, i) => expect(stop).toBeCloseTo(expected[i]));
     });
 
+    test("blends only at the shared edges, not at the top and bottom", () => {
+        const stops = gradientStops(band, 0.75, height);
+        expect(stops[0]).toBe(0);
+        expect(stops[stops.length - 1]).toBe(1);
+    });
+
+    test("widens the blend as the graph shrinks", () => {
+        const tall = gradientStops(band, 0.75, 400);
+        const short = gradientStops(band, 0.75, 100);
+        // the same 6 units is a bigger share of a shorter graph
+        expect(short[1]).toBeLessThan(tall[1]);
+    });
+
     test("stays in order when bands are empty", () => {
         // a target up to 100%, and the ideal band the whole target
-        const stops = gradientStops({ min: 0.8, max: 1, idealMin: 0.8, idealMax: 1 }, 0.75);
+        const stops = gradientStops({ min: 0.8, max: 1, idealMin: 0.8, idealMax: 1 }, 0.75, height);
         expect([...stops].sort((a, b) => a - b)).toEqual(stops);
-        expect(stops[1]).toBe(0);
+        expect(stops[0]).toBe(0);
+        expect(stops[stops.length - 1]).toBe(1);
+    });
+
+    test("collapses a band with no room for its blends", () => {
+        // the ideal band is a sliver, thinner than the blend around it
+        const sliver = { min: 0.8, max: 0.95, idealMin: 0.874, idealMax: 0.876 };
+        const stops = gradientStops(sliver, 0.75, height);
+        expect([...stops].sort((a, b) => a - b)).toEqual(stops);
+        // the sliver's own pair has collapsed to a single point
+        expect(stops[4]).toBeCloseTo(stops[5]);
     });
 });

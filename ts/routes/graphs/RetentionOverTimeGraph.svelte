@@ -56,9 +56,12 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
             >
                 <stop class="above" offset="0" />
                 <stop class="above" offset="0" />
-                <stop class="target-edge" offset="0" />
+                <stop class="fine" offset="0" />
+                <stop class="fine" offset="0" />
                 <stop class="ideal" offset="0" />
-                <stop class="target-edge" offset="0" />
+                <stop class="ideal" offset="0" />
+                <stop class="fine" offset="0" />
+                <stop class="fine" offset="0" />
                 <stop class="below" offset="0" />
                 <stop class="below" offset="1" />
             </linearGradient>
@@ -92,31 +95,34 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 </Graph>
 
 <style lang="scss">
-    $above: #eab308;
-    $target: #22c55e;
-    $below: #ef4444;
+    // The bands are opaque rather than a tint of the page behind them, so the
+    // graph reads the same in light and dark mode. Each is what the old
+    // translucent band composited to over a white background, deepened a
+    // little so the palest of them still separates from its neighbours.
+    $above: #f9e8b5;
+    // inside the target, but outside the ideal band: fine, though not ideal
+    $fine: #e4f8ec;
+    $ideal: #bdeecf;
+    $below: #fac7c7;
+    // the bands supply the colour here, so the line stays neutral: the review
+    // green of --state-review is the same hue as the band it crosses
+    $line: #1f2328;
 
     .band-gradient {
         pointer-events: none;
     }
-    // the band colours as they were, but blended: each is strongest in the
-    // middle of its band
     stop {
         &.above {
             stop-color: $above;
-            stop-opacity: 0.18;
         }
-        &.target-edge {
-            stop-color: $target;
-            stop-opacity: 0.06;
+        &.fine {
+            stop-color: $fine;
         }
         &.ideal {
-            stop-color: $target;
-            stop-opacity: 0.18;
+            stop-color: $ideal;
         }
         &.below {
             stop-color: $below;
-            stop-opacity: 0.18;
         }
     }
     .band-key {
@@ -134,24 +140,19 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
         height: 0.8em;
         margin-inline-end: 0.3em;
         vertical-align: middle;
-        // small pieces of the gradient, as the graph blends them
         &.above {
-            background: linear-gradient(rgba($above, 0.35), rgba($target, 0.15));
+            background: $above;
         }
         &.target {
-            background: linear-gradient(
-                rgba($target, 0.12),
-                rgba($target, 0.35),
-                rgba($target, 0.12)
-            );
+            background: $ideal;
         }
         &.below {
-            background: linear-gradient(rgba($target, 0.15), rgba($below, 0.35));
+            background: $below;
         }
     }
     .retention-line {
         fill: none;
-        stroke: var(--state-review);
+        stroke: $line;
         stroke-width: 2;
         pointer-events: none;
     }
