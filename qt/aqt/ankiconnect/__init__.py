@@ -9,9 +9,13 @@ ships with Simple SRS. It is on by default; Tools > AnkiConnect shows whether
 it is listening and opens its settings, where it can be turned off and the
 sites it allows are listed.
 
+Unless "Enable dangerous permissions" is ticked there, clients can only use
+the actions listed in permissions.py: reading the collection, and bringing
+notes, media and packages into it.
+
 The add-on's code is in vendor/, changed only where marked "Simple SRS". This
-module starts and stops it; config.py keeps its settings and dialog.py is the
-settings dialog.
+module starts and stops it; config.py keeps its settings, permissions.py the
+allowlist, and dialog.py is the settings dialog.
 """
 
 from __future__ import annotations

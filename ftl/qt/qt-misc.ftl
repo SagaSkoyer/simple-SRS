@@ -155,6 +155,8 @@ qt-misc-ankiconnect-address = Address
 qt-misc-ankiconnect-port = Port
 qt-misc-ankiconnect-api-key = API key
 qt-misc-ankiconnect-api-key-placeholder = Optional
+qt-misc-ankiconnect-dangerous = Enable dangerous permissions
+qt-misc-ankiconnect-dangerous-help = Without this, applications can only read your collection and bring notes, media and packages into it. With it, they can also delete decks, notes and media, change note types and scheduling, sync, and read and write files anywhere on this computer.
 
 ## deprecated- these strings will be removed in the future, and do not need
 ## to be translated

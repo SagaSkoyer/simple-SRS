@@ -13,5 +13,8 @@ files over again. The changes, each marked "Simple SRS" in the code:
 - `__init__.py`: nothing starts on import; `create()` sets up the server, which
   `aqt/ankiconnect` starts and stops. `startWebServer()` raises on failure
   instead of showing a dialog, and `stopWebServer()` / `listening()` are added.
+- `__init__.py` (legacy actions) and `protocol.py` (API v1): each request is
+  checked against the allowlist in `aqt/ankiconnect/permissions.py` before it
+  runs, unless dangerous permissions are turned on.
 - `manifest.json` and `config.json` are left out; the defaults are in
   `DEFAULT_CONFIG` in `util.py`.

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import aqt
 from aqt import ankiconnect
-from aqt.ankiconnect import config
+from aqt.ankiconnect import config, permissions
 from aqt.qt import *
 from aqt.utils import disable_help_button, getText, tr
 
@@ -27,6 +27,8 @@ class SiteList(QWidget):
         self.list = QListWidget(self)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list.addItems(sites)
+        # a few rows are enough, and leave the help text above room to wrap
+        self.list.setFixedHeight(self.list.fontMetrics().lineSpacing() * 5 + 8)
         layout.addWidget(self.list)
 
         buttons = QVBoxLayout()
@@ -78,6 +80,7 @@ def normalize_site(text: str) -> str:
 def help_label(text: str) -> QLabel:
     label = QLabel(text)
     label.setWordWrap(True)
+    label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
     label.setEnabled(False)
     return label
 
@@ -140,6 +143,11 @@ class AnkiConnectDialog(QDialog):
         form.addRow(tr.qt_misc_ankiconnect_api_key(), self.api_key)
         layout.addWidget(connection_box)
 
+        self.dangerous = QCheckBox(tr.qt_misc_ankiconnect_dangerous(), self)
+        self.dangerous.setChecked(permissions.dangerous_allowed())
+        layout.addWidget(self.dangerous)
+        layout.addWidget(help_label(tr.qt_misc_ankiconnect_dangerous_help()))
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -176,6 +184,7 @@ class AnkiConnectDialog(QDialog):
                 "webBindAddress": address,
                 "webBindPort": port,
                 "apiKey": self.api_key.text().strip() or None,
+                permissions.CONFIG_KEY: self.dangerous.isChecked(),
             }
         )
         ankiconnect.apply(self.mw, restart=moved)

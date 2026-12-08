@@ -284,6 +284,11 @@ class AnkiConnect:
             if name != 'requestPermission' and util.setting('apiKey') and request.get('key') != util.setting('apiKey'):
                 raise Exception('valid api key must be provided')
             name, params = self.resolve_action(name, request.get('params', {}))
+            # Simple SRS: only the actions allowed in Tools > AnkiConnect.
+            from aqt.ankiconnect import permissions
+            refusal = permissions.legacy_refusal(name, params)
+            if refusal is not None:
+                raise Exception(refusal)
             if not waited and self.legacy_busy(name):
                 return self.after_collection_work(name, lambda: self.dispatch_legacy(request, barrier, depth, True, saved))
             self.guard_legacy(name, params)

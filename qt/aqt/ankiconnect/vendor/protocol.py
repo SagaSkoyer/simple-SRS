@@ -237,6 +237,11 @@ class Dispatcher:
             notification = 'id' not in request
             method = request['method']
             params = self.params(method, request.get('params', {}))
+            # Simple SRS: only the methods allowed in Tools > AnkiConnect.
+            from aqt.ankiconnect import permissions
+            refusal = permissions.v1_refusal(method, params)
+            if refusal is not None:
+                raise ApiError('vetoed', refusal)
             if notification and SCHEMA['x-methods'][method]['effect'] != 'read':
                 log(ApiError('invalidParams', 'Side effects require a request ID.'))
                 return completed(None)
