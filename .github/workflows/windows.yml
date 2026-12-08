@@ -3,7 +3,7 @@
 #
 # - a push to main that changes the app (or "Run workflow"): a new release
 #   "windows-<version>", so the installer in the releases always matches main.
-#   Older windows-* releases are removed, keeping the newest five.
+#   Every older windows-* release (and its tag) is then removed, so only this one remains.
 # - publishing any other release: the installer is attached to it as well.
 #
 # The installer is built the way upstream builds its releases (tools/ninja installer:package,
@@ -190,7 +190,9 @@ jobs:
           # not marked Latest, so the badge stays on the Android release
           gh release create "$tag" dist/*.msi dist/SHA256SUMS-windows.txt --target "$GITHUB_SHA" \
             --title "Simple SRS for Windows $VERSION_NAME" --notes-file notes.md --latest=false
-          # keep the newest five windows-* releases
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("windows-"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' |
-            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+          # remove every other windows-* release, so only the one just published remains
+          gh release list --limit 1000 --json tagName \
+            --jq '.[].tagName | select(startswith("windows-"))' |
+            while read -r old; do
+              if [ "$old" != "$tag" ]; then gh release delete "$old" --yes --cleanup-tag; fi
+            done
