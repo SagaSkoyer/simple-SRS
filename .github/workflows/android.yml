@@ -3,7 +3,7 @@
 #
 # - a push to main that changes the core or the app (or "Run workflow"): a new release
 #   "android-<version>", marked Latest, so the APK in the releases always matches main.
-#   Older android-* releases are removed, keeping the newest five.
+#   Every older android-* release (and its tag) is then removed, so only this one remains.
 # - publishing any other release: the APK is attached to it as well.
 #
 # Every build gets a higher versionCode, so an APK installs as an update of the previous one
@@ -189,7 +189,9 @@ jobs:
           tag="android-$VERSION_NAME"
           gh release create "$tag" out/*.apk out/SHA256SUMS.txt --target "$GITHUB_SHA" \
             --title "Simple SRS for Android $VERSION_NAME" --notes-file notes.md --latest
-          # keep the newest five android-* releases
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("android-"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' |
-            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+          # remove every other android-* release, so only the one just published remains
+          gh release list --limit 1000 --json tagName \
+            --jq '.[].tagName | select(startswith("android-"))' |
+            while read -r old; do
+              if [ "$old" != "$tag" ]; then gh release delete "$old" --yes --cleanup-tag; fi
+            done
