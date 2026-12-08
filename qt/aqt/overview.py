@@ -83,7 +83,10 @@ class Overview:
     def op_executed(
         self, changes: OpChanges, handler: object | None, focused: bool
     ) -> bool:
-        if changes.study_queues:
+        # An answer that ends the session has already moved us here, and
+        # show() is refreshing; a second refresh would reload the congrats
+        # page while it is fetching its info, which fails with "Failed to fetch".
+        if changes.study_queues and handler is not self.mw.reviewer:
             self._refresh_needed = True
 
         if focused:
