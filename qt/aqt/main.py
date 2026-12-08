@@ -1117,6 +1117,11 @@ title="{}" {}>{}</button>""".format(
         if not self.safeMode:
             self.addonManager.loadAddons()
 
+        # after add-ons, so it can stand aside for the AnkiConnect add-on
+        from aqt.ankiconnect import setup as setup_ankiconnect
+
+        setup_ankiconnect(self)
+
     def maybe_check_for_addon_updates(
         self, on_done: Callable[[list[DownloadLogEntry]], None] | None = None
     ) -> None:
@@ -1457,6 +1462,11 @@ title="{}" {}>{}</button>""".format(
 
         open_time_budget_dialog(self)
 
+    def on_ankiconnect(self) -> None:
+        from aqt.ankiconnect import open_settings
+
+        open_settings(self)
+
     def on_rwkv_options(self) -> None:
         from aqt.rwkv_options import open_rwkv_options_dialog
 
@@ -1572,6 +1582,10 @@ title="{}" {}>{}</button>""".format(
         pin_to_top = QAction(tr.qt_misc_pin_to_top_menu(), self)
         m.menuTools.insertAction(m.actionNoteTypes, pin_to_top)
         qconnect(pin_to_top.triggered, self.on_pin_to_top)
+        # labelled ON or OFF once AnkiConnect starts, after add-ons load
+        self.ankiconnect_action = QAction(tr.qt_misc_ankiconnect_menu_off(), self)
+        m.menuTools.insertAction(m.actionNoteTypes, self.ankiconnect_action)
+        qconnect(self.ankiconnect_action.triggered, self.on_ankiconnect)
         m.menuTools.insertSeparator(m.actionNoteTypes)
         qconnect(m.action_check_for_updates.triggered, self.on_check_for_updates)
         qconnect(m.actionPreferences.triggered, self.onPrefs)
