@@ -16,5 +16,8 @@ files over again. The changes, each marked "Simple SRS" in the code:
 - `__init__.py` (legacy actions) and `protocol.py` (API v1): each request is
   checked against the allowlist in `aqt/ankiconnect/permissions.py` before it
   runs, unless dangerous permissions are turned on.
+- `services.py`: `_store_bytes()`, which every media write passes through,
+  asks `permissions.media_collision()` whether an existing file may be
+  replaced; without dangerous permissions it is renamed instead.
 - `manifest.json` and `config.json` are left out; the defaults are in
   `DEFAULT_CONFIG` in `util.py`.

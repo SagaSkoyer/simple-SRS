@@ -1128,6 +1128,10 @@ class Services:
             raise ApiError('ioError', 'Media replacement failed.', {'rollbackFailures': failures}) from error
 
     def _store_bytes(self, filename, data, collision='rename', skipIfHash=None):
+        # Simple SRS: every media write passes here. Without dangerous
+        # permissions, an existing file is never replaced; see permissions.py.
+        from aqt.ankiconnect import permissions
+        collision = permissions.media_collision(collision)
         filename = self.media_filename(filename)
         sha = hashlib.sha256(data).hexdigest()
         if skipIfHash and hashlib.new(skipIfHash['algorithm'], data).hexdigest() == skipIfHash['digest']:

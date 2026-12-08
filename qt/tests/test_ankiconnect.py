@@ -141,3 +141,19 @@ def test_refusals() -> None:
         finally:
             config._Cache.config = None
             aqt.mw = saved_mw
+
+
+def test_media_is_never_replaced_without_dangerous_permissions() -> None:
+    saved_mw = aqt.mw
+    with tempfile.TemporaryDirectory() as base:
+        aqt.mw = SimpleNamespace(pm=SimpleNamespace(base=base))  # type: ignore
+        config._Cache.config = None
+        try:
+            assert permissions.media_collision("replace") == "rename"
+            assert permissions.media_collision("rename") == "rename"
+            assert permissions.media_collision("error") == "error"
+            config.update({permissions.CONFIG_KEY: True})
+            assert permissions.media_collision("replace") == "replace"
+        finally:
+            config._Cache.config = None
+            aqt.mw = saved_mw

@@ -10,6 +10,9 @@ as deleting, rewriting note types, changing scheduling, syncing, or reading and
 writing files outside the collection, needs "Enable dangerous permissions" in
 Tools > AnkiConnect.
 
+Media can be added, but an existing media file is never replaced: see
+media_collision.
+
 This is an allowlist: an action added to AnkiConnect later is refused until it
 is listed here. Both APIs are covered: the legacy actions by name, and API v1 by
 method, including each command of a v1 batch. A legacy "multi" is checked one
@@ -230,6 +233,21 @@ def _reads_path(source: dict[str, Any]) -> bool:
         if source.get(key):
             return key == "path"
     return False
+
+
+def media_collision(collision: str) -> str:
+    """How to store a media file whose name is already taken.
+
+    Clients may ask for the existing file to be replaced, which is the legacy
+    storeMediaFile's default. That would change what every card using the
+    file shows or plays, so without dangerous permissions the new file is
+    renamed instead: Anki stores it as name-<hash>.ext, and the client is told
+    the name it got, which is the one its note then refers to. A file with the
+    same contents as the existing one is not stored twice; the name is reused.
+    """
+    if collision == "replace" and not dangerous_allowed():
+        return "rename"
+    return collision
 
 
 def legacy_refusal(name: str, params: dict[str, Any]) -> str | None:
