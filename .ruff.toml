@@ -9,7 +9,10 @@ lint.select = [
   # "SIM", # flake8-simplify
 ]
 
-extend-exclude = ["*_pb2.py", "*_pb2.pyi"]
+# upstream AnkiConnect, kept as close to upstream as can be
+extend-exclude = ["*_pb2.py", "*_pb2.pyi", "qt/aqt/ankiconnect/vendor"]
+# the build passes files by name, which ruff otherwise checks even if excluded
+force-exclude = true
 
 lint.ignore = [
   # Docstring rules (missing-*-docstring in pylint)

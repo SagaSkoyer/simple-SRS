@@ -134,6 +134,28 @@ qt-misc-pin-to-top-tooltip = Pinned on top - click to change
 qt-misc-pin-to-top-pinned = Window pinned on top
 qt-misc-pin-to-top-unpinned = Window unpinned
 
+qt-misc-ankiconnect-menu-on = AnkiConnect: ON
+qt-misc-ankiconnect-menu-off = AnkiConnect: OFF
+qt-misc-ankiconnect-title = AnkiConnect
+qt-misc-ankiconnect-enable = Enable AnkiConnect
+qt-misc-ankiconnect-enable-help = AnkiConnect lets other applications and websites, such as Yomitan or Obsidian, add and look up cards while Simple SRS is open.
+qt-misc-ankiconnect-listening = Listening on { $address }
+qt-misc-ankiconnect-stopped = Off
+qt-misc-ankiconnect-failed = Could not start: { $error }
+qt-misc-ankiconnect-addon-conflict = Off while the AnkiConnect add-on is enabled, as only one can listen. Disable the add-on in Tools > Add-ons to use the built-in one.
+qt-misc-ankiconnect-allowed-sites = Allowed sites
+qt-misc-ankiconnect-allowed-sites-help = Websites listed here can use AnkiConnect. Any other site asks for permission the first time it connects, and is added here if you allow it. Browser extensions and local pages are allowed while http://localhost is listed; * allows every site.
+qt-misc-ankiconnect-ignored-sites = Ignored sites
+qt-misc-ankiconnect-ignored-sites-help = Sites you denied and asked not to hear from again. Remove one to be asked the next time it connects.
+qt-misc-ankiconnect-add-site = Add...
+qt-misc-ankiconnect-add-site-prompt = Site address, such as https://example.com:
+qt-misc-ankiconnect-remove-site = Remove
+qt-misc-ankiconnect-connection = Connection
+qt-misc-ankiconnect-address = Address
+qt-misc-ankiconnect-port = Port
+qt-misc-ankiconnect-api-key = API key
+qt-misc-ankiconnect-api-key-placeholder = Optional
+
 ## deprecated- these strings will be removed in the future, and do not need
 ## to be translated
 

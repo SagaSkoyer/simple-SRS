@@ -41,6 +41,8 @@ const IGNORED_FOLDERS: &[&str] = &[
     "./qt/installer/mac-template",
     // AnkiDroid fork (GPL, its own headers); built by .github/workflows/android.yml
     "./Android Fork",
+    // AnkiConnect (GPL, its own headers); see qt/aqt/ankiconnect/__init__.py
+    "./qt/aqt/ankiconnect/vendor",
 ];
 
 fn main() -> Result<()> {
