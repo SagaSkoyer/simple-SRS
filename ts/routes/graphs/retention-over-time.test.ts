@@ -77,18 +77,7 @@ describe("gradientStops", () => {
 
     test("holds each band flat between its pair of stops", () => {
         const stops = gradientStops(band, 0.75, height);
-        const expected = [
-            0,
-            0.2 - half,
-            0.2 + half,
-            0.4 - half,
-            0.4 + half,
-            0.6 - half,
-            0.6 + half,
-            0.8 - half,
-            0.8 + half,
-            1,
-        ];
+        const expected = [0, 0.2 - half, 0.2 + half, 0.8 - half, 0.8 + half, 1];
         expect(stops).toHaveLength(expected.length);
         stops.forEach((stop, i) => expect(stop).toBeCloseTo(expected[i]));
     });
@@ -107,19 +96,18 @@ describe("gradientStops", () => {
     });
 
     test("stays in order when bands are empty", () => {
-        // a target up to 100%, and the ideal band the whole target
-        const stops = gradientStops({ min: 0.8, max: 1, idealMin: 0.8, idealMax: 1 }, 0.75, height);
+        // a target up to 100% leaves nothing above it
+        const stops = gradientStops({ min: 0.8, max: 1 }, 0.75, height);
         expect([...stops].sort((a, b) => a - b)).toEqual(stops);
         expect(stops[0]).toBe(0);
         expect(stops[stops.length - 1]).toBe(1);
     });
 
     test("collapses a band with no room for its blends", () => {
-        // the ideal band is a sliver, thinner than the blend around it
-        const sliver = { min: 0.8, max: 0.95, idealMin: 0.874, idealMax: 0.876 };
-        const stops = gradientStops(sliver, 0.75, height);
+        // the target is a sliver, thinner than the blend around it
+        const stops = gradientStops({ min: 0.874, max: 0.876 }, 0.75, height);
         expect([...stops].sort((a, b) => a - b)).toEqual(stops);
         // the sliver's own pair has collapsed to a single point
-        expect(stops[4]).toBeCloseTo(stops[5]);
+        expect(stops[2]).toBeCloseTo(stops[3]);
     });
 });

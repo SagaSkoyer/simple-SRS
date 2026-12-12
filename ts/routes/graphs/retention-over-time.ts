@@ -109,16 +109,20 @@ export const BAND_BLEND = 6;
 
 /**
  * Offsets (0 at 100%, 1 at the bottom of the graph) of the band gradient's
- * stops: a pair for each of the five bands (above the target, the upper rest
- * of the target, the ideal band, the lower rest of the target, below the
- * target). A band is flat between its own pair, and blends into its
+ * stops: a pair for each of the three bands (above the target, the target,
+ * below the target). A band is flat between its own pair, and blends into its
  * neighbours over BAND_BLEND units either side of the edge they share, so the
  * edges are soft without the bands losing their shape. `height` is the height
- * of the shaded area in the same units.
+ * of the shaded area in the same units. The ideal band is not part of the
+ * gradient: it is hatched over the target instead.
  */
-export function gradientStops(band: TargetBand, yMin: number, height: number): number[] {
+export function gradientStops(
+    band: Pick<TargetBand, "min" | "max">,
+    yMin: number,
+    height: number,
+): number[] {
     const offset = (value: number): number => Math.min(1, Math.max(0, (1 - value) / (1 - yMin)));
-    const edges = [1, band.max, band.idealMax, band.idealMin, band.min, yMin].map(offset);
+    const edges = [1, band.max, band.min, yMin].map(offset);
     const half = height > 0 ? BAND_BLEND / 2 / height : 0;
     const stops: number[] = [];
     for (let i = 0; i < edges.length - 1; i++) {
@@ -192,8 +196,7 @@ export function renderRetentionOverTime(
         .attr("direction", "ltr");
 
     // flat bands behind the plot, with their edges blended into one another:
-    // yellow above the target, green through it (strongest in the ideal band)
-    // and red below it
+    // yellow above the target, green through it and red below it
     const shadedHeight = y(yMin)! - y(1)!;
     svg.select("rect.band-gradient")
         .attr("display", band ? null : "none")
@@ -206,6 +209,17 @@ export function renderRetentionOverTime(
             .data(gradientStops(band, yMin, shadedHeight))
             .transition(trans)
             .attr("offset", (offset) => offset);
+    }
+    // the ideal band is the same green as the rest of the target, marked out
+    // by diagonal hatching on top of it
+    const hatch = svg.select("rect.ideal-hatch")
+        .attr("display", band ? null : "none")
+        .attr("x", bounds.marginLeft)
+        .attr("width", bounds.width - bounds.marginLeft - bounds.marginRight);
+    if (band) {
+        hatch.transition(trans)
+            .attr("y", y(band.idealMax)!)
+            .attr("height", Math.max(0, y(band.idealMin)! - y(band.idealMax)!));
     }
 
     const path = line<RetentionPoint>()

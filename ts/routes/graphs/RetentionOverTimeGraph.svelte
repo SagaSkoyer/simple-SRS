@@ -26,7 +26,9 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
     const bounds = defaultGraphBounds();
     // the page can hold more than one of these graphs, so ids must differ
-    const gradientId = `retention-band-gradient-${instances++}`;
+    const instance = instances++;
+    const gradientId = `retention-band-gradient-${instance}`;
+    const hatchId = `retention-ideal-hatch-${instance}`;
 
     let svg: HTMLElement | SVGElement | null = null;
 
@@ -56,17 +58,23 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
             >
                 <stop class="above" offset="0" />
                 <stop class="above" offset="0" />
-                <stop class="fine" offset="0" />
-                <stop class="fine" offset="0" />
-                <stop class="ideal" offset="0" />
-                <stop class="ideal" offset="0" />
-                <stop class="fine" offset="0" />
-                <stop class="fine" offset="0" />
+                <stop class="target" offset="0" />
+                <stop class="target" offset="0" />
                 <stop class="below" offset="0" />
                 <stop class="below" offset="1" />
             </linearGradient>
+            <pattern
+                id={hatchId}
+                width="7"
+                height="7"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+            >
+                <line class="hatch-line" x1="0" y1="0" x2="0" y2="7" />
+            </pattern>
         </defs>
         <rect class="band-gradient" fill="url(#{gradientId})" />
+        <rect class="ideal-hatch" fill="url(#{hatchId})" />
         <path class="retention-line" />
         <HoverColumns />
         <AxisTicks {bounds} />
@@ -87,6 +95,13 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
                 })}
             </div>
             <div>
+                <span class="swatch ideal"></span>
+                {tr.statisticsRetentionOverTimeIdealBand({
+                    min: String(Math.round(band.idealMin * 100)),
+                    max: String(Math.round(band.idealMax * 100)),
+                })}
+            </div>
+            <div>
                 <span class="swatch below"></span>
                 {tr.statisticsRetentionOverTimeBelowTarget()}
             </div>
@@ -100,26 +115,29 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
     // translucent band composited to over a white background, deepened a
     // little so the palest of them still separates from its neighbours.
     $above: #f9e8b5;
-    // inside the target, but outside the ideal band: fine, though not ideal
-    $fine: #e4f8ec;
-    $ideal: #bdeecf;
+    // the whole target is one green; the ideal band inside it is marked by
+    // diagonal hatching in a deeper green rather than by a colour of its own
+    $target: #c9f0d6;
+    $hatch: #5cc489;
     $below: #fac7c7;
     // the bands supply the colour here, so the line stays neutral: the review
     // green of --state-review is the same hue as the band it crosses
     $line: #1f2328;
 
-    .band-gradient {
+    .band-gradient,
+    .ideal-hatch {
         pointer-events: none;
+    }
+    .hatch-line {
+        stroke: $hatch;
+        stroke-width: 1.6;
     }
     stop {
         &.above {
             stop-color: $above;
         }
-        &.fine {
-            stop-color: $fine;
-        }
-        &.ideal {
-            stop-color: $ideal;
+        &.target {
+            stop-color: $target;
         }
         &.below {
             stop-color: $below;
@@ -144,7 +162,15 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
             background: $above;
         }
         &.target {
-            background: $ideal;
+            background: $target;
+        }
+        &.ideal {
+            // the same 45° lines as the pattern in the graph
+            background: repeating-linear-gradient(
+                -45deg,
+                $target 0 3.35px,
+                $hatch 3.35px 4.95px
+            );
         }
         &.below {
             background: $below;
