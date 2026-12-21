@@ -1,7 +1,7 @@
 # Copyright: Ankitects Pty Ltd and contributors
 # License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
-"""RWKV-Instant time budgets.
+"""Time budgets, using RWKV-Instant or FSRS.
 
 A deck with a time budget (and its subdecks) is studied by predicted recall
 instead of due date; see rslib/src/scheduler/time_budget. This module holds
@@ -29,8 +29,12 @@ if TYPE_CHECKING:
     import aqt.main
 
 CONFIG_KEY = "rwkvTimeBudget"
+# What was chosen in the onboarding, kept apart from the settings above so
+# that a version that does not know it leaves it alone; see StudySetup in rslib.
+STUDY_SETUP_KEY = "studySetup"
 
 DEFAULT_MINUTES = 30
+MAX_MINUTES = 24 * 60
 DEFAULT_MAX_REVIEWS_PER_CARD = 3
 DEFAULT_MIN_DR = 60
 DEFAULT_MAX_DR = 95
@@ -253,6 +257,52 @@ def save_settings(col: Collection, settings: TimeBudgetSettings) -> None:
     col.set_config(CONFIG_KEY, settings.to_json())
 
 
+@dataclass
+class StudySetup:
+    """What was chosen in the onboarding; see aqt.onboarding."""
+
+    # None until answered
+    used_anki: bool | None = None
+    # predict recall with FSRS instead of RWKV-Instant in time budgets
+    use_fsrs: bool = False
+    # time of each top-level deck without a budget of its own; None gives
+    # such decks no budget
+    default_minutes: int | None = None
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> StudySetup:
+        return cls(
+            used_anki=data.get("usedAnki"),
+            use_fsrs=bool(data.get("useFsrs", False)),
+            default_minutes=data.get("defaultMinutes"),
+        )
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "usedAnki": self.used_anki,
+            "useFsrs": self.use_fsrs,
+            "defaultMinutes": self.default_minutes,
+        }
+
+
+def load_setup(col: Collection) -> StudySetup:
+    return StudySetup.from_json(col.get_config(STUDY_SETUP_KEY, {}) or {})
+
+
+def save_setup(col: Collection, setup: StudySetup) -> None:
+    col.set_config(STUDY_SETUP_KEY, setup.to_json())
+
+
+def top_level_decks(col: Collection) -> list[tuple[DeckId, str]]:
+    return [
+        (DeckId(deck.id), deck.name)
+        for deck in col.decks.all_names_and_ids(
+            skip_empty_default=True, include_filtered=False
+        )
+        if "::" not in deck.name
+    ]
+
+
 def remaining_secs_by_deck(status: Sequence[TimeBudgetDeck]) -> dict[DeckId, int]:
     return {DeckId(deck.deck_id): deck.remaining_secs for deck in status}
 
@@ -325,13 +375,8 @@ class TimeBudgetDialog(QDialog):
         col = mw.col
         assert col is not None
         self.settings = load_settings(col)
-        self.decks = [
-            (DeckId(deck.id), deck.name)
-            for deck in col.decks.all_names_and_ids(
-                skip_empty_default=True, include_filtered=False
-            )
-            if "::" not in deck.name
-        ]
+        self.setup = load_setup(col)
+        self.decks = top_level_decks(col)
 
         # Each deck's overrides are edited on their own page, which takes
         # the place of the deck list until it is closed again.
@@ -347,7 +392,11 @@ class TimeBudgetDialog(QDialog):
         outer.addWidget(self.stack)
         main_page = QWidget(self)
         layout = QVBoxLayout(main_page)
-        intro = QLabel(tr.qt_misc_time_budget_intro())
+        intro = QLabel(
+            tr.qt_misc_time_budget_intro_fsrs()
+            if self.setup.use_fsrs
+            else tr.qt_misc_time_budget_intro()
+        )
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
@@ -369,7 +418,7 @@ class TimeBudgetDialog(QDialog):
             header.setSectionResizeMode(self.COL_DECK, QHeaderView.ResizeMode.Stretch)
         self.rows: list[DeckRow] = []
         for row, (did, name) in enumerate(self.decks):
-            self._populate_row(row, did, name, self.settings.decks.get(did))
+            self._populate_row(row, did, name, self._budget_of(did))
         for row in range(len(self.rows)):
             self._update_row(row)
         layout.addWidget(self.table)
@@ -461,6 +510,14 @@ class TimeBudgetDialog(QDialog):
         restoreGeom(self, "timeBudgets")
         self.show()
 
+    def _budget_of(self, deck_id: DeckId) -> DeckBudget | None:
+        """The deck's own budget, or the default one if there is one."""
+        if (budget := self.settings.decks.get(deck_id)) is not None:
+            return budget
+        if self.setup.default_minutes is not None:
+            return DeckBudget(minutes=self.setup.default_minutes)
+        return None
+
     def _set_advanced_visible(self, visible: bool) -> None:
         self.advanced.setVisible(visible)
         self.advanced_toggle.setArrowType(
@@ -506,7 +563,7 @@ class TimeBudgetDialog(QDialog):
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self.table.setItem(row, self.COL_DECK, item)
 
-        minutes = self._spin(1, 24 * 60, (deck or DeckBudget()).minutes)
+        minutes = self._spin(1, MAX_MINUTES, (deck or DeckBudget()).minutes)
         minutes_range = QLabel()
         minutes_range.setEnabled(False)
         minutes_range.setToolTip(tr.qt_misc_time_budget_help_weekday_minutes())
@@ -667,12 +724,18 @@ class TimeBudgetDialog(QDialog):
                     return None
         decks = dict(self.settings.decks)
         for row in self.rows:
-            if row.enabled.isChecked() or row.deck_id in decks:
-                decks[row.deck_id] = DeckBudget(
-                    enabled=row.enabled.isChecked(),
-                    minutes=row.minutes.value(),
-                    overrides=self.overrides[row.deck_id],
-                )
+            budget = DeckBudget(
+                enabled=row.enabled.isChecked(),
+                minutes=row.minutes.value(),
+                overrides=self.overrides[row.deck_id],
+            )
+            if row.deck_id not in decks:
+                # an untouched deck keeps following the default time
+                if budget == (self._budget_of(row.deck_id) or DeckBudget(False)):
+                    continue
+                if not budget.enabled and self.setup.default_minutes is None:
+                    continue
+            decks[row.deck_id] = budget
         return TimeBudgetSettings(
             decks=decks,
             max_reviews_per_card=self.max_reviews.value(),
@@ -846,7 +909,7 @@ class DeckOverridesPage(QWidget):
         for day in range(WEEKDAYS):
             spin = QSpinBox(days)
             # 0 leaves the deck without a budget that day, skipping it
-            spin.setRange(0, 24 * 60)
+            spin.setRange(0, MAX_MINUTES)
             spin.setValue(set_minutes[day] if day < len(set_minutes) else minutes)
             # QLocale counts Monday as 1 and Sunday as 7
             label = QLabel(

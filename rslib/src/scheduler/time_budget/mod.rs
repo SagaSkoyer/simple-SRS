@@ -10,6 +10,9 @@
 //! arrived yet are pulled forward. Answers are still scheduled by the
 //! normal (FSRS) scheduler.
 //!
+//! The user may choose FSRS to predict recall instead ([StudySetup::use_fsrs]);
+//! see [Collection::time_budget_recall] for how that differs.
+//!
 //! A card is shown while:
 //! - time is left in the day's budget and its recall is below the maximum
 //!   desired retention, or
@@ -43,6 +46,7 @@ use super::queue::QueueEntryKind;
 use super::queue::QueuedCard;
 use super::queue::QueuedCards;
 use crate::card::CardQueue;
+use crate::card::FsrsMemoryState;
 use crate::decks::limits::RemainingLimits;
 use crate::decks::Deck;
 use crate::prelude::*;
@@ -54,6 +58,22 @@ pub(crate) const TIME_BUDGET_CONFIG_KEY: &str = "rwkvTimeBudget";
 /// continued past its goal, keyed by deck id. Kept apart from
 /// [TIME_BUDGET_CONFIG_KEY] so that saving the settings does not drop it.
 pub(crate) const TIME_BUDGET_CONTINUED_KEY: &str = "rwkvTimeBudgetContinued";
+
+/// Collection config key holding [StudySetup]. Kept apart from
+/// [TIME_BUDGET_CONFIG_KEY] so that a version that does not know it leaves it
+/// alone when it saves the settings.
+pub(crate) const STUDY_SETUP_KEY: &str = "studySetup";
+
+/// What was chosen in the onboarding; see qt/aqt/onboarding.py.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct StudySetup {
+    /// Predict recall with FSRS instead of RWKV-Instant in time budgets.
+    pub use_fsrs: bool,
+    /// Study time per day of each top-level deck without settings of its own.
+    /// Unset, such decks have no budget.
+    pub default_minutes: Option<u32>,
+}
 
 /// Revlog entries that took study time today. Filtered previews (factor 0)
 /// are not real answers.
@@ -77,6 +97,9 @@ pub(crate) struct TimeBudgetConfig {
     /// Stop introducing new cards at the daily new card limits of the deck
     /// and its subdecks. Otherwise new cards are only limited by time.
     pub limit_new_cards: bool,
+    /// Stored under a key of its own.
+    #[serde(skip)]
+    pub setup: StudySetup,
 }
 
 /// The groups a session draws from, in a configurable order.
@@ -118,6 +141,7 @@ impl Default for TimeBudgetConfig {
             ideal_max: defaults.ideal_max,
             order: DEFAULT_ORDER.to_vec(),
             limit_new_cards: defaults.limit_new_cards,
+            setup: StudySetup::default(),
         }
     }
 }
@@ -183,7 +207,30 @@ impl TimeBudgetConfig {
     /// The active budget of a deck on `weekday` (0 is Monday), with the
     /// shared limits applied where the deck does not override them.
     fn budget_for(&self, deck_id: DeckId, weekday: usize) -> Option<DeckTimeBudget> {
-        let entry = self.decks.get(&deck_id.0.to_string())?;
+        self.budget_from_entry(self.decks.get(&deck_id.0.to_string())?, weekday)
+    }
+
+    /// As [Self::budget_for], but a top-level deck without settings of its own
+    /// gets the default time, if there is one.
+    fn budget_or_default(&self, deck: &Deck, weekday: usize) -> Option<DeckTimeBudget> {
+        if deck.is_filtered() {
+            return None;
+        }
+        if self.decks.contains_key(&deck.id.0.to_string()) {
+            return self.budget_for(deck.id, weekday);
+        }
+        let minutes = self.setup.default_minutes?;
+        if deck.name.components().count() > 1 {
+            return None;
+        }
+        let entry = DeckBudgetEntry {
+            minutes,
+            ..Default::default()
+        };
+        self.budget_from_entry(&entry, weekday)
+    }
+
+    fn budget_from_entry(&self, entry: &DeckBudgetEntry, weekday: usize) -> Option<DeckTimeBudget> {
         let overrides = entry.overrides.clone().unwrap_or_default();
         Some(DeckTimeBudget {
             enabled: entry.enabled,
@@ -197,6 +244,7 @@ impl TimeBudgetConfig {
             ideal_max: overrides.ideal_max.unwrap_or(self.ideal_max),
             order: complete_order(overrides.order.as_deref().unwrap_or(&self.order)),
             limit_new_cards: overrides.limit_new_cards.unwrap_or(self.limit_new_cards),
+            use_fsrs: self.setup.use_fsrs,
         })
         .filter(DeckTimeBudget::is_active)
     }
@@ -229,6 +277,8 @@ pub(crate) struct DeckTimeBudget {
     pub order: Vec<CardGroup>,
     /// New cards stop at the daily new card limits.
     pub limit_new_cards: bool,
+    /// FSRS predicts recall, not RWKV-Instant.
+    pub use_fsrs: bool,
 }
 
 impl Default for DeckTimeBudget {
@@ -243,6 +293,7 @@ impl Default for DeckTimeBudget {
             ideal_max: 90,
             order: DEFAULT_ORDER.to_vec(),
             limit_new_cards: true,
+            use_fsrs: false,
         }
     }
 }
@@ -424,8 +475,39 @@ fn within_new_limits(cards: Vec<(CardId, DeckId)>, mut limits: NewLimits) -> Vec
 
 impl Collection {
     pub(crate) fn time_budget_config(&self) -> TimeBudgetConfig {
-        self.get_config_optional(TIME_BUDGET_CONFIG_KEY)
-            .unwrap_or_default()
+        TimeBudgetConfig {
+            setup: self
+                .get_config_optional(STUDY_SETUP_KEY)
+                .unwrap_or_default(),
+            ..self
+                .get_config_optional(TIME_BUDGET_CONFIG_KEY)
+                .unwrap_or_default()
+        }
+    }
+
+    /// Every deck with a budget on `weekday` (0 is Monday), its own or the
+    /// default.
+    fn active_time_budgets(
+        &self,
+        config: &TimeBudgetConfig,
+        weekday: usize,
+    ) -> Result<Vec<ActiveTimeBudget>> {
+        let decks = if config.setup.default_minutes.is_some() {
+            self.storage.get_all_decks()?
+        } else {
+            let mut decks = vec![];
+            for deck_id in config.active_deck_ids(weekday) {
+                decks.extend(self.storage.get_deck(deck_id)?);
+            }
+            decks
+        };
+        Ok(decks
+            .into_iter()
+            .filter_map(|deck| {
+                let budget = config.budget_or_default(&deck, weekday)?;
+                Some(ActiveTimeBudget { root: deck, budget })
+            })
+            .collect())
     }
 
     pub(crate) fn active_time_budget(
@@ -434,7 +516,9 @@ impl Collection {
     ) -> Result<Option<ActiveTimeBudget>> {
         let config = self.time_budget_config();
         let weekday = self.time_budget_weekday()?;
-        if config.active_deck_ids(weekday).next().is_none() {
+        if config.setup.default_minutes.is_none()
+            && config.active_deck_ids(weekday).next().is_none()
+        {
             return Ok(None);
         }
         let Some(deck) = self.storage.get_deck(deck_id)? else {
@@ -445,7 +529,7 @@ impl Collection {
         }
         let parents = self.storage.parent_decks(&deck)?;
         for deck in std::iter::once(deck).chain(parents) {
-            if let Some(budget) = config.budget_for(deck.id, weekday) {
+            if let Some(budget) = config.budget_or_default(&deck, weekday) {
                 return Ok(Some(ActiveTimeBudget { root: deck, budget }));
             }
         }
@@ -553,8 +637,8 @@ impl Collection {
 
     /// The lowest predicted recall of the review cards the budget could
     /// still show: the weakest card continuing would show. Every card below
-    /// it was studied (or answered as often as allowed today). Uses
-    /// RWKV-Instant, or FSRS if it cannot predict.
+    /// it was studied (or answered as often as allowed today). Uses FSRS if
+    /// chosen, or if RWKV-Instant cannot predict.
     fn time_budget_lowest_recall(
         &mut self,
         active: &ActiveTimeBudget,
@@ -564,22 +648,12 @@ impl Collection {
         if cards.is_empty() {
             return Ok(None);
         }
-        let recall = match self.predict_recall(&cards) {
-            Ok(recall) => recall,
-            Err(_) => {
-                let timing = self.timing_today()?;
-                cards
-                    .iter()
-                    .filter_map(|card| {
-                        let state = card.memory_state?;
-                        let seconds = card.seconds_since_last_review(&timing)?;
-                        Some(fsrs::current_retrievability(
-                            state.into(),
-                            seconds as f32 / 86_400.0,
-                            card.decay.unwrap_or(FSRS5_DEFAULT_DECAY),
-                        ))
-                    })
-                    .collect()
+        let recall = if active.budget.use_fsrs {
+            self.fsrs_recall(&cards)?
+        } else {
+            match self.predict_recall(&cards) {
+                Ok(recall) => recall,
+                Err(_) => self.fsrs_recall(&cards)?,
             }
         };
         Ok(recall.into_iter().min_by(f32::total_cmp))
@@ -594,24 +668,19 @@ impl Collection {
     ) -> Result<TimeBudgetStatusResponse> {
         let config = self.time_budget_config();
         let weekday = self.time_budget_weekday()?;
+        let budgets = self.active_time_budgets(&config, weekday)?;
         // Loading or replaying the model here, in the background, keeps the
         // first card of a session from waiting on it; with RWKV on all
         // decks there may be no budget deck to warm it up for.
         if check_done
-            && (config.active_deck_ids(weekday).next().is_some() || self.rwkv_options().all_decks)
+            && (budgets.iter().any(|active| !active.budget.use_fsrs)
+                || self.rwkv_options().all_decks)
         {
             self.rebuild_stale_instant_history()?;
         }
         let mut decks = vec![];
-        for deck_id in config.active_deck_ids(weekday).collect::<Vec<_>>() {
-            let budget = config.budget_for(deck_id, weekday).expect("active deck");
-            let Some(deck) = self.storage.get_deck(deck_id)? else {
-                continue;
-            };
-            if deck.is_filtered() {
-                continue;
-            }
-            let active = ActiveTimeBudget { root: deck, budget };
+        for active in budgets {
+            let deck_id = active.root.id;
             let session = self.time_budget_session(&active)?;
             // The deck list requests this in the background after showing
             // the times, so loading or replaying the model here also keeps
@@ -860,7 +929,7 @@ impl Collection {
         // A full replay (after a Forget, say) happens here, off the
         // reviewer's thread; the batch scored with the stale model is
         // replaced.
-        let rebuilt = self.rebuild_stale_instant_history()?;
+        let rebuilt = !active.budget.use_fsrs && self.rebuild_stale_instant_history()?;
         let day = self.timing_today()?.days_elapsed;
         let needed = rebuilt
             || match self.state.time_budget_batch.as_ref() {
@@ -917,7 +986,7 @@ impl Collection {
         if cards.is_empty() {
             return Ok(new_cards);
         }
-        let retrievabilities = self.predict_recall(&cards)?;
+        let retrievabilities = self.time_budget_recall(&cards, &active.budget)?;
         Ok(cards
             .iter()
             .zip(retrievabilities)
@@ -975,6 +1044,48 @@ impl Collection {
             self.all_cards_for_ids(&card_ids, false)?
         };
         Ok((cards, answers_today))
+    }
+
+    /// The recall a session orders and picks cards by, in the order the cards
+    /// were given in.
+    ///
+    /// FSRS does not model memory within a day: minutes after a failed answer
+    /// it still predicts near-certain recall, which would hide the card for
+    /// the rest of the session. So with FSRS, a card whose learning step is
+    /// due counts as forgotten, and is shown as it would be by Anki.
+    fn time_budget_recall(&mut self, cards: &[Card], budget: &DeckTimeBudget) -> Result<Vec<f32>> {
+        if !budget.use_fsrs {
+            return self.predict_recall(cards);
+        }
+        let mut recall = self.fsrs_recall(cards)?;
+        let cutoff = TimestampSecs::now().0 + self.learn_ahead_secs() as i64;
+        for (card, recall) in cards.iter().zip(&mut recall) {
+            if card.queue == CardQueue::Learn && card.due as i64 <= cutoff {
+                *recall = 0.0;
+            }
+        }
+        Ok(recall)
+    }
+
+    /// The FSRS probability of recall of each card if shown now. A card FSRS
+    /// has no memory state for is taken to be at 90% when its interval ends.
+    fn fsrs_recall(&mut self, cards: &[Card]) -> Result<Vec<f32>> {
+        let timing = self.timing_today()?;
+        Ok(cards
+            .iter()
+            .map(|card| {
+                let state = card.memory_state.unwrap_or(FsrsMemoryState {
+                    stability: card.interval.max(1) as f32,
+                    difficulty: 5.0,
+                });
+                let seconds = card.seconds_since_last_review(&timing).unwrap_or(0);
+                fsrs::current_retrievability(
+                    state.into(),
+                    seconds as f32 / 86_400.0,
+                    card.decay.unwrap_or(FSRS5_DEFAULT_DECAY),
+                )
+            })
+            .collect())
     }
 
     /// The RWKV-Instant probability of recall of each card if shown now, in
@@ -1160,6 +1271,7 @@ mod test {
             ideal_max: budget.ideal_max,
             order: budget.order,
             limit_new_cards: budget.limit_new_cards,
+            setup: StudySetup::default(),
         };
         col.set_config(TIME_BUDGET_CONFIG_KEY, &config).unwrap();
     }
@@ -1266,6 +1378,7 @@ mod test {
                 ideal_max: 90,
                 order: DEFAULT_ORDER.to_vec(),
                 limit_new_cards: true,
+                use_fsrs: false,
             }
         );
         assert_eq!(config.budget_for(DeckId(2), 0), None);
@@ -1305,6 +1418,7 @@ mod test {
                 // the deck's own order, with the group it leaves out last
                 order: vec![CardGroup::New, CardGroup::ReReview, CardGroup::FirstReview],
                 limit_new_cards: false,
+                use_fsrs: false,
             }
         );
         // Saturday has its own time
@@ -1817,6 +1931,125 @@ mod test {
         let status = col.time_budget_status(true)?;
         assert_eq!(status.decks[0].remaining_secs, -30);
         assert!(!status.decks[0].done);
+        Ok(())
+    }
+
+    fn set_setup(col: &mut Collection, use_fsrs: bool, default_minutes: Option<u32>) {
+        col.set_config(
+            STUDY_SETUP_KEY,
+            &StudySetup {
+                use_fsrs,
+                default_minutes,
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn fsrs_can_predict_recall_instead() -> Result<()> {
+        use RevlogReviewKind::*;
+        let mut col = Collection::new();
+        let deck = DeckAdder::new("Budget").add(&mut col);
+        let history = [(30, 3, Learning), (10, 3, Review)];
+        let ids = [
+            review_card(&mut col, deck.id, &history),
+            review_card(&mut col, deck.id, &history),
+            review_card(&mut col, deck.id, &history),
+        ];
+        // the histories match, so only the FSRS stability tells them apart
+        let ten_days_ago = TimestampSecs::now().adding_secs(-10 * 86_400);
+        for (id, stability) in ids.into_iter().zip([20.0, 5.0, 1000.0]) {
+            let mut card = col.storage.get_card(id)?.unwrap();
+            card.memory_state = Some(FsrsMemoryState {
+                stability,
+                difficulty: 5.0,
+            });
+            card.last_review_time = Some(ten_days_ago);
+            col.storage.update_card(&card)?;
+        }
+        set_budget(&mut col, deck.id, DeckTimeBudget::default());
+        col.set_current_deck(deck.id)?;
+        queued_ids(&mut col);
+
+        // picked up without the batch being cleared by hand; the strongest
+        // card is above the maximum recall
+        set_setup(&mut col, true, None);
+        assert_eq!(queued_ids(&mut col), vec![ids[1], ids[0]]);
+        let status = col.time_budget_status(true)?;
+        assert!(!status.decks[0].done);
+        Ok(())
+    }
+
+    #[test]
+    fn fsrs_shows_failed_cards_again_the_same_day() -> Result<()> {
+        let mut col = Collection::new();
+        let deck = DeckAdder::new("Budget").add(&mut col);
+        let id = CardAdder::new().deck(deck.id).add(&mut col)[0].id;
+        set_budget(&mut col, deck.id, DeckTimeBudget::default());
+        set_setup(&mut col, true, None);
+        col.set_current_deck(deck.id)?;
+        assert_eq!(queued_ids(&mut col), vec![id]);
+        col.answer_again();
+        assert_eq!(queued_ids(&mut col), vec![id]);
+
+        // a step that is not due yet is left alone
+        let mut card = col.storage.get_card(id)?.unwrap();
+        card.due = TimestampSecs::now().adding_secs(3 * 3600).0 as i32;
+        col.storage.update_card(&card)?;
+        col.clear_study_queues();
+        assert!(queued_ids(&mut col).is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn default_time_covers_decks_without_settings() -> Result<()> {
+        let mut col = Collection::new();
+        let own = DeckAdder::new("Own").add(&mut col);
+        let plain = DeckAdder::new("Plain").add(&mut col);
+        let child = DeckAdder::new("Plain::Child").add(&mut col);
+        let off = DeckAdder::new("Off").add(&mut col);
+        set_budget(
+            &mut col,
+            own.id,
+            DeckTimeBudget {
+                minutes: 10,
+                ..Default::default()
+            },
+        );
+        assert!(col.active_time_budget(plain.id)?.is_none());
+
+        set_setup(&mut col, false, Some(45));
+        let mut config = col.time_budget_config();
+        config.decks.insert(
+            off.id.0.to_string(),
+            DeckBudgetEntry {
+                enabled: false,
+                ..Default::default()
+            },
+        );
+        col.set_config(TIME_BUDGET_CONFIG_KEY, &config)?;
+
+        let minutes = |col: &mut Collection, id| {
+            col.active_time_budget(id)
+                .unwrap()
+                .map(|active| (active.root.id, active.budget.minutes))
+        };
+        assert_eq!(minutes(&mut col, own.id), Some((own.id, 10)));
+        assert_eq!(minutes(&mut col, plain.id), Some((plain.id, 45)));
+        // a subdeck shares its parent's time instead of getting its own
+        assert_eq!(minutes(&mut col, child.id), Some((plain.id, 45)));
+        assert_eq!(minutes(&mut col, off.id), None);
+        let listed: Vec<_> = col
+            .time_budget_status(false)?
+            .decks
+            .iter()
+            .map(|deck| deck.deck_id)
+            .collect();
+        assert!(listed.contains(&own.id.0) && listed.contains(&plain.id.0));
+        assert!(!listed.contains(&child.id.0) && !listed.contains(&off.id.0));
+        // decks added later are covered too
+        let later = DeckAdder::new("Later").add(&mut col);
+        assert_eq!(minutes(&mut col, later.id), Some((later.id, 45)));
         Ok(())
     }
 
