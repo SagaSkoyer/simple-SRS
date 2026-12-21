@@ -103,6 +103,16 @@ class TimeBudgetSettingsTest {
     }
 
     @Test
+    fun `a weekday can be set to 0 to skip the deck that day`() {
+        assertEquals(0, MIN_WEEKDAY_MINUTES, "the dialog accepts 0 for a weekday, as the desktop does")
+        val overrides = DeckOverrides(weekdayMinutes = listOf(0, 20, 20, 20, 20, 30, 0))
+        val stored = settingsWith(overrides).saved().overrides
+
+        assertEquals(overrides, stored)
+        assertEquals(0 to 30, stored.minutesRange())
+    }
+
+    @Test
     fun `a partial order is filled out with the groups it leaves out`() {
         val overrides = DeckOverrides.fromJson(JSONObject().put("order", JSONArray(listOf("reReview"))))
         assertEquals(

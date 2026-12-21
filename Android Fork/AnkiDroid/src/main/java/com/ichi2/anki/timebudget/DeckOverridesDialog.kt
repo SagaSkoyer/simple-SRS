@@ -287,7 +287,7 @@ private class DeckOverridesPage(
         if (overrideWeekdayMinutes.isChecked) {
             val times = mutableListOf<Int>()
             for ((day, field) in weekdayFields.withIndex()) {
-                times.add(field.intIn(dayName(day), 1, MAX_MINUTES) ?: return null)
+                times.add(field.intIn(dayName(day), MIN_WEEKDAY_MINUTES, MAX_MINUTES) ?: return null)
             }
             week = times
         }
