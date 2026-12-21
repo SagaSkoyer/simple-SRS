@@ -501,7 +501,7 @@ suspend fun FragmentActivity.updateDeckConfigsRaw(input: ByteArray): ByteArray {
  *
  * @return the above string, or `null` if a string could not be generated
  */
-private fun ProgressContext.toProgressText(): String? =
+fun ProgressContext.toProgressText(): String? =
     when {
         progress.hasComputeParams() -> progress.computeParams.toProgressText()
         progress.hasComputeMemory() -> progress.computeMemory.label // Updating cards: X/Y...
