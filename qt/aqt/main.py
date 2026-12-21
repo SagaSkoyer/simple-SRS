@@ -501,6 +501,8 @@ class AnkiQt(QMainWindow):
         self.taskman.run_in_background(downgrade, on_done)
 
     def loadProfile(self, onsuccess: Callable | None = None) -> None:
+        from aqt.onboarding import maybe_show_onboarding
+
         if not self.loadCollection():
             return
 
@@ -529,6 +531,8 @@ class AnkiQt(QMainWindow):
                 self._refresh_after_sync()
             if onsuccess:
                 onsuccess()
+            # after the sync, which may bring in decks and settings
+            maybe_show_onboarding(self)
             if self.safeMode:
                 # Disable all experiments in safe mode
                 self.col._experiments = {}
@@ -1462,6 +1466,11 @@ title="{}" {}>{}</button>""".format(
 
         open_time_budget_dialog(self)
 
+    def on_onboarding(self) -> None:
+        from aqt.onboarding import open_onboarding
+
+        open_onboarding(self)
+
     def on_ankiconnect(self) -> None:
         from aqt.ankiconnect import open_settings
 
@@ -1586,6 +1595,9 @@ title="{}" {}>{}</button>""".format(
         self.ankiconnect_action = QAction(tr.qt_misc_ankiconnect_menu_off(), self)
         m.menuTools.insertAction(m.actionNoteTypes, self.ankiconnect_action)
         qconnect(self.ankiconnect_action.triggered, self.on_ankiconnect)
+        onboarding = QAction(tr.qt_misc_onboarding_redo(), self)
+        m.menuTools.insertAction(m.actionNoteTypes, onboarding)
+        qconnect(onboarding.triggered, self.on_onboarding)
         m.menuTools.insertSeparator(m.actionNoteTypes)
         qconnect(m.action_check_for_updates.triggered, self.on_check_for_updates)
         qconnect(m.actionPreferences.triggered, self.onPrefs)

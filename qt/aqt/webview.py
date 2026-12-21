@@ -66,6 +66,7 @@ class AnkiWebViewKind(Enum):
     IMPORT_LOG = "import log"
     IMPORT_ANKI_PACKAGE = "anki package import"
     PREFERENCES = "preferences"
+    ONBOARDING = "onboarding"
 
 
 class AuthInterceptor(QWebEngineUrlRequestInterceptor):
