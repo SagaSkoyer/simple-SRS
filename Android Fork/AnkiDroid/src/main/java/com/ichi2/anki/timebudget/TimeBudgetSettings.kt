@@ -28,7 +28,9 @@ const val DEFAULT_IDEAL_MAX = 90
 /** Days of the week a deck can set its own time for, Monday first. */
 const val WEEKDAYS = 7
 
-// The ranges the dialogs accept, matching qt/aqt/time_budget.py. Every setting starts at 1.
+// The ranges the dialogs accept, matching qt/aqt/time_budget.py. Every setting starts at 1,
+// except a weekday's minutes, which can be 0 to skip the deck that day.
+const val MIN_WEEKDAY_MINUTES = 0
 const val MAX_MINUTES = 24 * 60
 const val MAX_REVIEWS_LIMIT = 99
 const val MIN_DR_LIMIT = 99
