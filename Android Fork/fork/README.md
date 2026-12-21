@@ -22,6 +22,9 @@ that, the app has:
 - **Completion screen**: once a budget deck is finished, the congrats page says the time goal
   was reached, with a link to keep reviewing for the rest of the day: cards are shown lowest
   predicted recall first, past the maximum DR, and new cards stay within their limits.
+- **Monthly FSRS optimization**: once a month, the deck list offers to optimize all presets (without
+  rescheduling), or to snooze until next month. Both are stored in the collection (config keys
+  `lastFsrsOptimize` and `fsrsOptimizeSnoozedMonth`), so an answer on one device counts for all.
 - **Study screen**: "Time left" and "Cards to study" instead of new/learning/review counts.
 - **Reviewer**: the next batch of cards is scored while a question is shown, in both the classic
   and the new study screen.
@@ -35,7 +38,8 @@ as on the desktop. It is not synced: each device replays its review log once.
 | File | Role |
 | --- | --- |
 | `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/` | Settings, the dialog, status helpers |
-| `AnkiDroid/src/main/res/values/time_budget.xml` | Strings (English) |
+| `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/MonthlyOptimize.kt` | Monthly FSRS optimization |
+| `AnkiDroid/src/main/res/values/time_budget.xml`, `monthly_optimize.xml` | Strings (English) |
 | `deckpicker/DisplayDeckNode.kt`, `deckpicker/DeckPickerViewModel.kt`, `widgets/DeckAdapter.kt` | Deck list |
 | `DeckPicker.kt`, `dialogs/DeckPickerContextMenu.kt`, `contextmenu/DeckPickerMenuContentProvider.kt`, `res/menu*/deck_picker.xml` | Menu entries |
 | `StudyOptionsViewModel.kt`, `StudyOptionsFragment.kt` | Study screen |

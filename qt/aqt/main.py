@@ -239,6 +239,7 @@ class AnkiQt(QMainWindow):
         self.setupSignals()
         self.setupHooks()
         self.setup_timers()
+        self.setup_monthly_optimize()
         self.updateTitleBar()
         self.setup_focus()
         # screens
@@ -538,6 +539,7 @@ class AnkiQt(QMainWindow):
                 self.col._experiments = {}
             else:
                 self.maybe_check_for_addon_updates(self.setup_auto_update)
+            self.monthly_optimize.on_profile_ready()
 
             # if self.col.experiment_enabled(ExperimentFlag.TEST_FLAG):
             #     showInfo('You have the "ping" experiment enabled')
@@ -576,6 +578,7 @@ class AnkiQt(QMainWindow):
             onsuccess()
 
         gui_hooks.profile_will_close()
+        self.monthly_optimize.on_profile_will_close()
         self.unloadCollection(callback)
 
     def _unloadProfile(self) -> None:
@@ -1185,6 +1188,11 @@ title="{}" {}>{}</button>""".format(
         from aqt.overview import Overview
 
         self.overview = Overview(self)
+
+    def setup_monthly_optimize(self) -> None:
+        from aqt.monthly_optimize import MonthlyOptimizeReminder
+
+        self.monthly_optimize = MonthlyOptimizeReminder(self)
 
     def setupReviewer(self) -> None:
         from aqt.reviewer import Reviewer

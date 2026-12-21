@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+<!-- Monthly FSRS optimization reminder. English only, matching ftl/qt/qt-misc.ftl in the desktop
+     app. -->
+<resources>
+    <string name="monthly_optimize_title">Monthly FSRS Optimization</string>
+    <string name="monthly_optimize_message">Your FSRS parameters haven\'t been optimized yet this month. Optimize them now for all decks and presets?\n\nThis fits FSRS to your latest reviews. Your cards won\'t be rescheduled: their current due dates stay the same.\n\nThis is a monthly reminder. Once you optimize or snooze, you won\'t be asked again until next month.</string>
+    <string name="monthly_optimize_optimize">Optimize All Presets</string>
+    <string name="monthly_optimize_snooze">Snooze Until Next Month</string>
+    <string name="monthly_optimize_done">All presets optimized. See you next month!</string>
+</resources>
