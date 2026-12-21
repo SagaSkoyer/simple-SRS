@@ -6,9 +6,15 @@ from __future__ import annotations
 import html
 from collections.abc import Sequence
 
-from anki.collection import OpChanges, OpChangesWithCount, OpChangesWithId
+from anki.collection import (
+    OpChanges,
+    OpChangesWithCount,
+    OpChangesWithId,
+    Progress,
+)
 from anki.decks import DeckCollapseScope, DeckDict, DeckId, UpdateDeckConfigs
 from aqt.operations import CollectionOp
+from aqt.progress import ProgressUpdate
 from aqt.qt import QWidget
 from aqt.utils import getOnlyText, tooltip, tr
 
@@ -97,6 +103,33 @@ def update_deck_configs(
     *, parent: QWidget, input: UpdateDeckConfigs
 ) -> CollectionOp[OpChanges]:
     return CollectionOp(parent, lambda col: col.decks.update_deck_configs(input))
+
+
+def on_update_deck_configs_progress(progress: Progress, update: ProgressUpdate) -> None:
+    if progress.HasField("compute_memory"):
+        val = progress.compute_memory
+        update.max = val.total_cards
+        update.value = val.current_cards
+        update.label = val.label
+    elif progress.HasField("compute_params"):
+        val2 = progress.compute_params
+        # prevent an indeterminate progress bar from appearing at the start of each preset
+        update.max = max(val2.total, 1)
+        update.value = val2.current
+        pct = str(int(val2.current / val2.total * 100) if val2.total > 0 else 0)
+        label = tr.deck_config_optimizing_preset(
+            current_count=val2.current_preset, total_count=val2.total_presets
+        )
+        if val2.reviews:
+            reviews = tr.deck_config_percent_of_reviews(pct=pct, reviews=val2.reviews)
+        else:
+            reviews = tr.qt_misc_processing()
+
+        update.label = label + "\n" + reviews
+    else:
+        return
+    if update.user_wants_abort:
+        update.abort = True
 
 
 def update_deck_dict(*, parent: QWidget, deck: DeckDict) -> CollectionOp[OpChanges]:

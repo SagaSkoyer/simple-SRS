@@ -34,7 +34,6 @@ from anki.collection import (
     NestedOpChanges,
     OpChanges,
     OpChangesOnly,
-    Progress,
     SearchNode,
 )
 from anki.decks import UpdateDeckConfigs, UpdateDeckConfigsMode
@@ -43,8 +42,8 @@ from anki.utils import dev_mode, from_json_bytes, to_json_bytes
 from aqt.changenotetype import ChangeNotetypeDialog
 from aqt.deckoptions import DeckOptionsDialog
 from aqt.operations import on_op_finished
+from aqt.operations.deck import on_update_deck_configs_progress
 from aqt.operations.deck import update_deck_configs as update_deck_configs_op
-from aqt.progress import ProgressUpdate
 from aqt.qt import *
 from aqt.utils import (
     aqt_data_path,
@@ -52,7 +51,6 @@ from aqt.utils import (
     openLink,
     show_info,
     show_warning,
-    tr,
 )
 
 # https://forums.ankiweb.net/t/anki-crash-when-using-a-specific-deck/22266
@@ -643,38 +641,10 @@ def update_deck_configs() -> bytes:
     input = UpdateDeckConfigs()
     input.ParseFromString(request.data)
 
-    def on_progress(progress: Progress, update: ProgressUpdate) -> None:
-        if progress.HasField("compute_memory"):
-            val = progress.compute_memory
-            update.max = val.total_cards
-            update.value = val.current_cards
-            update.label = val.label
-        elif progress.HasField("compute_params"):
-            val2 = progress.compute_params
-            # prevent an indeterminate progress bar from appearing at the start of each preset
-            update.max = max(val2.total, 1)
-            update.value = val2.current
-            pct = str(int(val2.current / val2.total * 100) if val2.total > 0 else 0)
-            label = tr.deck_config_optimizing_preset(
-                current_count=val2.current_preset, total_count=val2.total_presets
-            )
-            if val2.reviews:
-                reviews = tr.deck_config_percent_of_reviews(
-                    pct=pct, reviews=val2.reviews
-                )
-            else:
-                reviews = tr.qt_misc_processing()
-
-            update.label = label + "\n" + reviews
-        else:
-            return
-        if update.user_wants_abort:
-            update.abort = True
-
     def handle_on_main() -> None:
         update_deck_configs_op(parent=aqt.mw, input=input).success(
             lambda _: _on_update_deck_configs_success(input)
-        ).with_backend_progress(on_progress).run_in_background()
+        ).with_backend_progress(on_update_deck_configs_progress).run_in_background()
 
     aqt.mw.taskman.run_on_main(handle_on_main)
     return b""

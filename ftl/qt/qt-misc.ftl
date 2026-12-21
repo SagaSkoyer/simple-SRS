@@ -198,6 +198,18 @@ qt-misc-ankiconnect-api-key-placeholder = Optional
 qt-misc-ankiconnect-dangerous = Enable dangerous permissions
 qt-misc-ankiconnect-dangerous-help = Without this, applications can only read your collection and bring notes, media and packages into it. With it, they can also delete decks, notes and media, change note types and scheduling, sync, and read and write files anywhere on this computer.
 
+# Shown once a month if the FSRS parameters weren't optimized in that month yet
+qt-misc-monthly-optimize-title = Monthly FSRS Optimization
+qt-misc-monthly-optimize-message =
+    Your FSRS parameters haven't been optimized yet this month. Optimize them now for all decks and presets?
+
+    This fits FSRS to your latest reviews. Your cards won't be rescheduled: their current due dates stay the same.
+
+    This is a monthly reminder. Once you optimize or snooze, you won't be asked again until next month.
+qt-misc-monthly-optimize-optimize = Optimize All Presets
+qt-misc-monthly-optimize-snooze = Snooze Until Next Month
+qt-misc-monthly-optimize-done = All presets optimized. See you next month!
+
 ## deprecated- these strings will be removed in the future, and do not need
 ## to be translated
 
