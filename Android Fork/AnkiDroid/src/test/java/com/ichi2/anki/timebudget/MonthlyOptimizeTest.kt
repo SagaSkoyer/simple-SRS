@@ -2,9 +2,15 @@
 
 package com.ichi2.anki.timebudget
 
+import android.content.DialogInterface
+import androidx.appcompat.app.AlertDialog
+import androidx.fragment.app.DialogFragment
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ichi2.anki.DeckPicker
+import com.ichi2.anki.InitialActivity
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.anki.reopen
+import com.ichi2.anki.withDeckPicker
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
@@ -12,7 +18,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** The counterpart of qt/tests/test_monthly_optimize.py. */
 @RunWith(AndroidJUnit4::class)
@@ -113,6 +121,61 @@ class MonthlyOptimizeTest : RobolectricTest() {
         )
         assertEquals(col.sched.today, col.config.get<Int>(LAST_OPTIMIZE_KEY))
         assertFalse(col.monthlyOptimizeDue())
+    }
+
+    @Test
+    fun `the deck list asks once, and snoozing is remembered`() {
+        setupReviews()
+        withReminder { dialog ->
+            dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+            advanceRobolectricLooperUntil { !col.monthlyOptimizeDue() }
+            assertEquals(col.studyMonth().toString(), col.config.get<String>(SNOOZED_MONTH_KEY))
+            assertNull(col.config.get<Int>(LAST_OPTIMIZE_KEY))
+
+            assertNotShownAgain(this)
+        }
+    }
+
+    @Test
+    fun `the deck list optimizes without rescheduling`() {
+        setupReviews()
+        val before = schedule()
+        withReminder { dialog ->
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            advanceRobolectricLooperUntil(timeout = 30.seconds) { col.optimizedThisMonth() }
+            assertEquals(before, schedule())
+            assertNull(col.config.get<String>(SNOOZED_MONTH_KEY))
+        }
+    }
+
+    private fun DeckPicker.reminderDialog() =
+        (supportFragmentManager.findFragmentByTag(MonthlyOptimizeDialog.TAG) as? DialogFragment)?.dialog as? AlertDialog
+
+    private fun assertNotShownAgain(deckPicker: DeckPicker) {
+        MonthlyOptimizeReminder.askedMonth = null
+        deckPicker.onWindowFocusChanged(true)
+        repeat(20) {
+            Thread.sleep(10)
+            advanceRobolectricLooper()
+        }
+        assertNull(deckPicker.reminderDialog(), "snoozed")
+    }
+
+    private fun withReminder(block: DeckPicker.(AlertDialog) -> Unit) {
+        MonthlyOptimizeReminder.askedMonth = null
+        InitialActivity.setUpgradedToLatestVersion(getPreferences())
+        try {
+            withDeckPicker(deckCount = 0) { deckPicker ->
+                // Robolectric doesn't give the window focus
+                deckPicker.onWindowFocusChanged(true)
+                advanceRobolectricLooperUntil(lazyMessage = { "the reminder should be shown" }) {
+                    deckPicker.reminderDialog()?.isShowing == true
+                }
+                deckPicker.block(deckPicker.reminderDialog()!!)
+            }
+        } finally {
+            MonthlyOptimizeReminder.askedMonth = null
+        }
     }
 
     companion object {

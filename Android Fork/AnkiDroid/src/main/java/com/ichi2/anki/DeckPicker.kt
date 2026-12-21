@@ -1669,7 +1669,7 @@ open class DeckPicker :
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) monthlyOptimize.maybeAsk()
+        monthlyOptimize.onWindowFocusChanged(hasFocus)
     }
 
     override fun onResumeFragments() {

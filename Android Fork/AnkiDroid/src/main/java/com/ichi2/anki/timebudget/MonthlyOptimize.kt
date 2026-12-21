@@ -57,7 +57,8 @@ const val SNOOZED_MONTH_KEY = "fsrsOptimizeSnoozedMonth"
 @VisibleForTesting
 fun Collection.studyMonth(daysAgo: Int = 0): YearMonth {
     // the cutoff is the end of the study day
-    val today = Instant
+    val today =
+        Instant
             .ofEpochSecond(sched.dayCutoff)
             .atZone(ZoneId.systemDefault())
             .toLocalDate()
@@ -144,6 +145,7 @@ class MonthlyOptimizeReminder(
 ) {
     /** Set once startup is done, including the decision whether to sync. */
     private var ready = false
+    private var hasFocus = false
     private var check: Job? = null
 
     /** Call in `onCreate` */
@@ -161,8 +163,13 @@ class MonthlyOptimizeReminder(
         maybeAsk()
     }
 
-    /** Call when the window gains focus: on returning to the screen, or after a dialog closes. */
-    fun maybeAsk() {
+    /** The window gains focus on returning to the screen, or after a dialog closes. */
+    fun onWindowFocusChanged(hasFocus: Boolean) {
+        this.hasFocus = hasFocus
+        if (hasFocus) maybeAsk()
+    }
+
+    private fun maybeAsk() {
         if (!ready || check?.isActive == true) return
         check =
             activity.launchCatchingTask {
@@ -180,7 +187,7 @@ class MonthlyOptimizeReminder(
     /** False if the user has left the screen, or a dialog or menu is open. */
     private fun canInterrupt() =
         activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-            activity.hasWindowFocus() &&
+            hasFocus &&
             !activity.supportFragmentManager.isStateSaved
 
     private fun optimize() =
@@ -200,6 +207,7 @@ class MonthlyOptimizeReminder(
         private val SETTLE_DELAY = 1.seconds
 
         /** If the user dismisses the dialog or cancels, don't nag until the app is restarted. */
-        private var askedMonth: YearMonth? = null
+        @VisibleForTesting
+        var askedMonth: YearMonth? = null
     }
 }
