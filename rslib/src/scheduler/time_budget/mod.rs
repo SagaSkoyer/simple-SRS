@@ -20,6 +20,9 @@
 //! the budget until every card is at or above the minimum. Cards answered
 //! the configured number of times today are not shown again.
 //!
+//! A day with 0 minutes skips the deck: it keeps its (empty) budget, and no
+//! card is shown, whatever its recall, unless the user continues.
+//!
 //! New cards are shown while time is left, up to the daily new card limits
 //! of the deck and its subdecks if `limit_new_cards` is set. Once the goal is
 //! reached, the user may continue for the rest of the day
@@ -198,7 +201,7 @@ impl TimeBudgetConfig {
             order: complete_order(overrides.order.as_deref().unwrap_or(&self.order)),
             limit_new_cards: overrides.limit_new_cards.unwrap_or(self.limit_new_cards),
         })
-        .filter(DeckTimeBudget::is_active)
+        .filter(|budget| budget.enabled)
     }
 
     fn active_deck_ids(&self, weekday: usize) -> impl Iterator<Item = DeckId> + '_ {
@@ -213,7 +216,7 @@ impl TimeBudgetConfig {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct DeckTimeBudget {
     pub enabled: bool,
-    /// Desired study time per day.
+    /// Desired study time per day. 0 skips the deck that day.
     pub minutes: u32,
     /// A card answered this many times today is not shown again today.
     pub max_reviews_per_card: u32,
@@ -248,10 +251,6 @@ impl Default for DeckTimeBudget {
 }
 
 impl DeckTimeBudget {
-    fn is_active(&self) -> bool {
-        self.enabled && self.minutes > 0
-    }
-
     fn budget_secs(&self) -> i64 {
         self.minutes as i64 * 60
     }
@@ -375,16 +374,25 @@ struct SessionState {
 }
 
 impl SessionState {
+    /// The deck is given no time today, so no card is shown unless the user
+    /// continues.
+    fn skipped(&self, budget: &DeckTimeBudget) -> bool {
+        budget.minutes == 0 && !self.continued
+    }
+
     /// New cards are introduced while time is left, and once continued only
     /// within the daily new card limits.
     fn new_allowed(&self, budget: &DeckTimeBudget) -> bool {
         self.remaining_secs > 0 || (self.continued && budget.limit_new_cards)
     }
 
-    /// The recall below which reviews are shown: any recall once continued.
+    /// The recall below which reviews are shown: any recall once continued,
+    /// and none on a skipped day.
     fn threshold(&self, budget: &DeckTimeBudget) -> f32 {
         if self.continued {
             f32::INFINITY
+        } else if self.skipped(budget) {
+            0.0
         } else {
             budget.threshold(self.remaining_secs)
         }
@@ -533,18 +541,25 @@ impl Collection {
             return Ok(None);
         };
         let session = self.time_budget_session(&active)?;
+        let skipped = session.skipped(&active.budget);
         // only shown before continuing, and it scores every card
         let (lowest_recall, retention_over_time) = if session.continued {
             (None, None)
         } else {
             (
-                self.time_budget_lowest_recall(&active, deck_id)?,
+                // on a skipped day, the cards below it were not reviewed
+                if skipped {
+                    None
+                } else {
+                    self.time_budget_lowest_recall(&active, deck_id)?
+                },
                 // a year, as the stats screen shows by default
                 Some(self.current_deck_retention_over_time(365)?),
             )
         };
         Ok(Some(anki_proto::scheduler::TimeBudgetCongrats {
-            time_used_up: session.remaining_secs <= 0,
+            // a skipped day had no time to use up: nothing is left to study
+            time_used_up: session.remaining_secs <= 0 && !skipped,
             continued: session.continued,
             lowest_recall,
             retention_over_time,
@@ -619,10 +634,11 @@ impl Collection {
             let threshold = session.threshold(&active.budget);
             let new_allowed = session.new_allowed(&active.budget);
             let done = check_done
-                && !self
-                    .time_budget_candidates(&active, deck_id)?
-                    .iter()
-                    .any(|candidate| candidate.eligible(threshold, new_allowed));
+                && (session.skipped(&active.budget)
+                    || !self
+                        .time_budget_candidates(&active, deck_id)?
+                        .iter()
+                        .any(|candidate| candidate.eligible(threshold, new_allowed)));
             decks.push(time_budget_status_response::Deck {
                 deck_id: deck_id.0,
                 budget_secs: active.budget.budget_secs() as u32,
@@ -740,7 +756,12 @@ impl Collection {
         session: &SessionState,
         day: u32,
     ) -> Result<()> {
-        let candidates = self.time_budget_candidates(active, study_deck)?;
+        let candidates = if session.skipped(&active.budget) {
+            // nothing would be shown, so don't score the cards
+            vec![]
+        } else {
+            self.time_budget_candidates(active, study_deck)?
+        };
         let last_answered = self.card_answered_last_today()?;
         let selected = select_candidates(
             candidates,
@@ -1324,13 +1345,13 @@ mod test {
         .unwrap();
         assert_eq!(short.budget_for(DeckId(1), 0).unwrap().minutes, 10);
         assert_eq!(short.budget_for(DeckId(1), 3).unwrap().minutes, 45);
-        // a day set to 0 skips the deck that day
+        // a day set to 0 keeps the budget, with no time in it
         let skipped: TimeBudgetConfig = serde_json::from_str(
             r#"{"decks": {"1": {"minutes": 45, "overrides": {"weekdayMinutes": [0, 20]}}}}"#,
         )
         .unwrap();
-        assert!(skipped.budget_for(DeckId(1), 0).is_none());
-        assert_eq!(skipped.active_deck_ids(0).count(), 0);
+        assert_eq!(skipped.budget_for(DeckId(1), 0).unwrap().minutes, 0);
+        assert_eq!(skipped.active_deck_ids(0).count(), 1);
         assert_eq!(skipped.budget_for(DeckId(1), 1).unwrap().minutes, 20);
     }
 
@@ -1817,6 +1838,57 @@ mod test {
         let status = col.time_budget_status(true)?;
         assert_eq!(status.decks[0].remaining_secs, -30);
         assert!(!status.decks[0].done);
+        Ok(())
+    }
+
+    #[test]
+    fn zero_minutes_skips_the_deck_until_continued() -> Result<()> {
+        use RevlogReviewKind::*;
+        let mut col = Collection::new();
+        let deck = DeckAdder::new("Budget").add(&mut col);
+        let review = review_card(&mut col, deck.id, &[(20, 3, Learning), (10, 3, Review)]);
+        // due today, so Anki's own queue would show it
+        let due = CardAdder::new()
+            .deck(deck.id)
+            .due_dates(["0"])
+            .add(&mut col)[0]
+            .id;
+        let new_card = CardAdder::new().deck(deck.id).add(&mut col)[0].id;
+        col.set_current_deck(deck.id)?;
+        assert!(queued_ids(&mut col).contains(&due));
+
+        // every card is below the minimum, but the day is skipped
+        set_budget(
+            &mut col,
+            deck.id,
+            DeckTimeBudget {
+                minutes: 0,
+                min_dr: 100,
+                max_dr: 100,
+                ..Default::default()
+            },
+        );
+        let queue = col.get_queued_cards(100, false)?;
+        assert!(queue.cards.is_empty());
+        assert_eq!(
+            (queue.new_count, queue.learning_count, queue.review_count),
+            (0, 0, 0)
+        );
+        // the deck is still listed, with no time left
+        let status = col.time_budget_status(false)?;
+        assert_eq!(status.decks.len(), 1);
+        assert_eq!(status.decks[0].remaining_secs, 0);
+        assert!(col.time_budget_status(true)?.decks[0].done);
+        let congrats = col.congrats_info()?.time_budget.unwrap();
+        assert!(!congrats.continued && !congrats.time_used_up);
+        assert!(congrats.lowest_recall.is_none());
+
+        // the user may still choose to study
+        col.continue_time_budget()?;
+        let ids = queued_ids(&mut col);
+        assert_eq!(ids.len(), 3);
+        assert!([review, due, new_card].iter().all(|id| ids.contains(id)));
+        assert!(!col.time_budget_status(true)?.decks[0].done);
         Ok(())
     }
 

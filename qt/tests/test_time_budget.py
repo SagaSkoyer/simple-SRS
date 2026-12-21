@@ -197,6 +197,23 @@ def test_remaining_time_covers_subdecks() -> None:
         col.close()
 
 
+def test_a_day_with_zero_minutes_still_has_a_budget() -> None:
+    from aqt.time_budget import format_status
+
+    col = _collection()
+    try:
+        deck = DeckId(col.decks.id("Skipped"))
+        budget = DeckBudget(minutes=25, overrides=DeckOverrides(weekday_minutes=[0] * 7))
+        save_settings(col, TimeBudgetSettings(decks={deck: budget}))
+        # listed with 0 min, rather than falling back to the due counts
+        [status] = col.sched.time_budget_status()
+        assert (status.deck_id, status.remaining_secs) == (deck, 0)
+        assert _plain(format_status(status)) == "0 min"
+        assert remaining_for_deck(col, deck) == 0
+    finally:
+        col.close()
+
+
 def _plain(text: str) -> str:
     # strip Fluent's bidi isolation marks
     return text.replace("\u2068", "").replace("\u2069", "")

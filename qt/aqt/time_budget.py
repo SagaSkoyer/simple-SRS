@@ -845,7 +845,7 @@ class DeckOverridesPage(QWidget):
         locale = QLocale()
         for day in range(WEEKDAYS):
             spin = QSpinBox(days)
-            # 0 leaves the deck without a budget that day, skipping it
+            # 0 skips the deck that day: no cards unless the user continues
             spin.setRange(0, 24 * 60)
             spin.setValue(set_minutes[day] if day < len(set_minutes) else minutes)
             # QLocale counts Monday as 1 and Sunday as 7
