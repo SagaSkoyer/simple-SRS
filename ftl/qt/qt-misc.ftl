@@ -78,6 +78,8 @@ qt-misc-layout-horizontal-enabled = Horizontal layout enabled
 qt-misc-time-budget-title = Time Based SRS
 qt-misc-time-budget-menu = Time Based SRS
 qt-misc-time-budget-intro = Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day's time is used up. Answers are still scheduled by FSRS.
+# Shown in place of the text above when FSRS was chosen to predict recall.
+qt-misc-time-budget-intro-fsrs = Decks with a time budget are studied by the recall FSRS predicts. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day's time is used up.
 qt-misc-time-budget-deck = Deck
 qt-misc-time-budget-enabled = Enabled
 qt-misc-time-budget-minutes = Minutes per day
@@ -120,6 +122,44 @@ qt-misc-rwkv-options-title = RWKV Options
 qt-misc-rwkv-options-menu = RWKV Options
 qt-misc-rwkv-all-decks = Enable RWKV on all decks
 qt-misc-rwkv-all-decks-help = Without this, only decks with a time budget are studied with RWKV. With it, every other deck is too: its due cards are shown lowest predicted recall first, within the deck's usual daily limits.
+
+## Questions asked the first time Simple SRS is used
+
+qt-misc-onboarding-title = Welcome to Simple SRS
+# Menu item that asks the first-use questions again.
+qt-misc-onboarding-redo = Redo Onboarding Selections
+qt-misc-onboarding-step = { $current } of { $last }
+qt-misc-onboarding-back = Back
+qt-misc-onboarding-continue = Continue
+qt-misc-onboarding-finish = Finish
+qt-misc-onboarding-recommended = Recommended
+qt-misc-onboarding-not-recommended = Not recommended
+qt-misc-onboarding-used-anki = Have you used Anki before?
+qt-misc-onboarding-yes = Yes
+qt-misc-onboarding-no = No
+qt-misc-onboarding-prediction = How should Simple SRS predict what you'll remember?
+qt-misc-onboarding-neural-net = Neural net
+qt-misc-onboarding-neural-net-help = More accurate
+qt-misc-onboarding-fsrs = FSRS
+qt-misc-onboarding-fsrs-help = Anki's standard algorithm
+qt-misc-onboarding-target = How do you want to set your daily studying?
+qt-misc-onboarding-time-based = Time-based study
+qt-misc-onboarding-time-based-help = Study for a set number of minutes
+qt-misc-onboarding-due-counts = Due card counts
+qt-misc-onboarding-due-counts-help = Study time will be highly variable
+qt-misc-onboarding-deck-minutes = How long do you want to study each deck per day?
+qt-misc-onboarding-minutes-per-day = min per day
+qt-misc-onboarding-total = Total: { $minutes } min a day
+qt-misc-onboarding-no-decks-selected = No decks selected. They will all use due card counts.
+qt-misc-onboarding-default-minutes = How long do you want to study each day?
+qt-misc-onboarding-minutes-each-deck = minutes per day for each deck
+# "Placeholder Deck" is the name in qt-misc-onboarding-placeholder-deck.
+qt-misc-onboarding-placeholder-help = We'll make you a Placeholder Deck with this time. New decks will start with it too.
+qt-misc-onboarding-default-help = Decks without a time of their own will use this one. You can change any deck later in Tools > Time Based SRS.
+# Name of the deck made for a new user who has none.
+qt-misc-onboarding-placeholder-deck = Placeholder Deck
+
+##
 
 qt-misc-pin-to-top-title = Pin Window to Foreground
 qt-misc-pin-to-top-menu = Pin Window to Foreground
