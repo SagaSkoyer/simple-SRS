@@ -4,9 +4,9 @@ This repo contains a simple user-friendly fork of the Anki SRS program.
 
 ## Features
 
-* Simplified new user onboarding for any new learners setting up Anki for the very first time
-* Neural net (RWKV) review mode is optionally enabled for more accurate scheduling. This model runs in the background during reviews to remain user-responsive during reviews, and can be run on most PCs and Android smartphones without issue
-* Always cross-compatible with Anki decks and collections (no effort to switch back and forth, just launch your preferred application)
+- Simplified new user onboarding for any new learners setting up Anki for the very first time
+- Neural net (RWKV) review mode is optionally enabled for more accurate scheduling. This model runs in the background during reviews to remain user-responsive during reviews, and can be run on most PCs and Android smartphones without issue
+- Always cross-compatible with Anki decks and collections (no effort to switch back and forth, just launch your preferred application)
 
 ## Time based reviews
 
