@@ -1,33 +1,13 @@
-# Anki
+# Simple SRS
 
-[![Build Status](https://github.com/ankitects/anki/actions/workflows/ci.yml/badge.svg)](https://github.com/ankitects/anki/actions/workflows/ci.yml)
-[![Documentation](https://img.shields.io/badge/docs-dev--docs.ankiweb.net-blue)](https://dev-docs.ankiweb.net)
-[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=ankitects_anki&metric=coverage)](https://sonarcloud.io/summary/new_code?id=ankitects_anki)
+This repo contains a simple user-friendly fork of the Anki SRS program.
 
-This repo contains the source code for the computer version of
-[Anki](https://apps.ankiweb.net).
+## Features
 
-## About
+* Simplified new user onboarding for any new learners setting up Anki for the very first time
+* Neural net (RWKV) review mode is optionally enabled for more accurate scheduling. This model runs in the background during reviews to remain user-responsive during reviews, and can be run on most PCs and Android smartphones without issue
+* Always cross-compatible with Anki decks and collections (no effort to switch back and forth, just launch your preferred application)
 
-Anki is a spaced repetition program. Please see the [website](https://apps.ankiweb.net) to learn more.
+## Time based reviews
 
-## Getting Started
-
-### Contributing
-
-Want to contribute to Anki? Check out the [Contribution Guidelines](./docs/contributing.md).
-
-For more information on building and developing, please see [Development](./docs/development.md).
-
-#### Contributors
-
-The following people have contributed to Anki: [CONTRIBUTORS](./CONTRIBUTORS)
-
-### Anki Betas
-
-If you'd like to try development builds of Anki but don't feel comfortable
-building the code, please see [Anki betas](https://betas.ankiweb.net/).
-
-## License
-
-Anki's license: [LICENSE](./LICENSE)
+If you like Anki's method for due cards, you can keep using it in this fork. However, we recommend users **_instead_** manage their daily study time per deck through our a better workflow of setting your daily study time per deck. In this way, you adjust your study time and instead just manage the rolling average of retention % to either increase your daily average study time, or slow your new card counts.
