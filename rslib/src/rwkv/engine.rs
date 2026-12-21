@@ -3845,7 +3845,7 @@ impl SrsModel {
         &self,
         items: &[ReviewPredictionQueryRef<'_>],
     ) -> io::Result<Vec<f32>> {
-        #[cfg(all(target_os = "macos", not(test)))]
+        #[cfg(target_os = "macos")]
         {
             self.review_retrievability_query_refs_batched(items)
         }
@@ -8187,7 +8187,7 @@ impl Norm {
         let group_size = self.dim / self.groups;
 
         #[cfg(target_arch = "aarch64")]
-        if group_size.is_multiple_of(4) && group_size * self.groups == self.dim {
+        if group_size % 4 == 0 && group_size * self.groups == self.dim {
             assert!(self.weight.len() == self.dim && self.bias.len() == self.dim);
             let mut row = 0;
             // SAFETY: aarch64 guarantees NEON support. Each call reads and
@@ -8714,8 +8714,6 @@ fn sigmoid(value: f32) -> f32 {
 // exp(-0.5), rounded to f32.
 #[cfg(target_os = "macos")]
 const QUERY_DECAY_SCALE: f32 = 0.606_530_67;
-
-/// Scalar reference for `query_decay_batch_in_place()`.
 
 // Batched query-only activations. On macOS they use Accelerate's vectorized
 // transcendental functions, which may differ from the scalar ones in the last
