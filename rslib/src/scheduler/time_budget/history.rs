@@ -844,7 +844,10 @@ mod test {
     }
 
     fn predict_all(col: &mut Collection, cards: &[Card]) -> Result<Vec<f32>> {
-        let timing = col.timing_today()?;
+        let mut timing = col.timing_today()?;
+        // the recall falls by the second, so the clock must not move between
+        // the predictions a test compares
+        timing.now = timing.next_day_at;
         let queries: Vec<_> = cards
             .iter()
             .map(|card| QueryCard {
