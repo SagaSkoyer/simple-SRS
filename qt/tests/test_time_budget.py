@@ -203,7 +203,9 @@ def test_a_day_with_zero_minutes_still_has_a_budget() -> None:
     col = _collection()
     try:
         deck = DeckId(col.decks.id("Skipped"))
-        budget = DeckBudget(minutes=25, overrides=DeckOverrides(weekday_minutes=[0] * 7))
+        budget = DeckBudget(
+            minutes=25, overrides=DeckOverrides(weekday_minutes=[0] * 7)
+        )
         save_settings(col, TimeBudgetSettings(decks={deck: budget}))
         # listed with 0 min, rather than falling back to the due counts
         [status] = col.sched.time_budget_status()
