@@ -113,7 +113,7 @@ qt-misc-time-budget-overrides-intro = Ticked settings replace the shared ones fo
 qt-misc-time-budget-overrides-open = Deck overrides for { $deck }
 qt-misc-time-budget-overrides-back = Back
 qt-misc-time-budget-weekday-minutes = Minutes per day per week
-qt-misc-time-budget-help-weekday-minutes = Set the time aside for each day of the week, in place of the deck's single daily time.
+qt-misc-time-budget-help-weekday-minutes = Set the time aside for each day of the week, in place of the deck's single daily time. Set a day to 0 to skip the deck that day.
 qt-misc-time-budget-minutes-range = { $min }-{ $max }
 
 qt-misc-rwkv-options-title = RWKV Options

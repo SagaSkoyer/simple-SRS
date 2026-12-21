@@ -1324,6 +1324,14 @@ mod test {
         .unwrap();
         assert_eq!(short.budget_for(DeckId(1), 0).unwrap().minutes, 10);
         assert_eq!(short.budget_for(DeckId(1), 3).unwrap().minutes, 45);
+        // a day set to 0 skips the deck that day
+        let skipped: TimeBudgetConfig = serde_json::from_str(
+            r#"{"decks": {"1": {"minutes": 45, "overrides": {"weekdayMinutes": [0, 20]}}}}"#,
+        )
+        .unwrap();
+        assert!(skipped.budget_for(DeckId(1), 0).is_none());
+        assert_eq!(skipped.active_deck_ids(0).count(), 0);
+        assert_eq!(skipped.budget_for(DeckId(1), 1).unwrap().minutes, 20);
     }
 
     #[test]
