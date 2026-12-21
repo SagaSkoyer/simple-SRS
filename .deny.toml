@@ -14,6 +14,10 @@ ignore = [
   "RUSTSEC-2025-0080", # unic-common
   "RUSTSEC-2025-0094", # unic-ucd-category
   "RUSTSEC-2025-0098", # unic-ucd-version
+  # unmaintained, with no fixed version to move to. Neither has a known
+  # vulnerability.
+  "RUSTSEC-2026-0543", # chrono
+  "RUSTSEC-2026-0441", # pin-utils (used by dependencies only)
 ]
 
 [licenses]
