@@ -1,9 +1,9 @@
 <!--
-Copyright: Ankitects Pty Ltd and contributors
+Copyright: Anki Software, LLC and contributors
 License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 -->
 <script lang="ts">
-    import TitledContainer from "$lib/components/TitledContainer.svelte";
+    import TitledContainer from "#lib/components/TitledContainer.svelte";
 
     // When title is null (default), the graph is inlined, not having TitledContainer wrapper.
     export let title: string | null = null;

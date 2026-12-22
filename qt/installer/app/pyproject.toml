@@ -10,7 +10,10 @@ bundle = "io.github.sagaskoyer"
 url = "https://github.com/SagaSkoyer/anki-time-fork"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
-author = "Saga"
+authors = [
+  { "name" = "Saga" },
+]
+env_manager = "uv"
 
 [tool.briefcase.app.anki]
 formal_name = "Simple SRS"
@@ -57,9 +60,11 @@ cleanup_paths = [
 ]
 console_app = false
 use_full_install_path = false
+allow_subprocesses = true
 
 permission.microphone = "The microphone will only be used when you tap the record button."
 permission.camera = "Add-ons may access your camera."
+permission.bluetooth = "Add-ons may connect to Bluetooth devices."
 
 [tool.briefcase.app.anki.macOS]
 universal_build = false
@@ -68,6 +73,11 @@ entitlement."com.apple.security.cs.allow-jit" = true
 entitlement."com.apple.security.cs.disable-executable-page-protection" = true
 entitlement."com.apple.security.cs.allow-dyld-environment-variables" = true
 entitlement."com.apple.security.device.audio-input" = true
+support_revision = "19"
+stub_binary_revision = "18"
+
+[tool.briefcase.app.anki.linux]
+support_revision = "3.13.18+20261110"
 
 [tool.briefcase.app.anki.linux.flatpak]
 supported = false
@@ -75,6 +85,8 @@ supported = false
 [tool.briefcase.app.anki.windows]
 create_desktop_shortcut = true
 min_os_version = "17763"
+support_revision = "17"
+stub_binary_revision = "13"
 
 [tool.briefcase.app.anki.iOS]
 supported = false
@@ -90,7 +102,7 @@ description = "Anki deck package"
 extension = "apkg"
 icon = "resources/anki"
 mime_type = "application/x-apkg"
-url = "https://docs.ankiweb.net/exporting.html#deck-apkg"
+url = "https://docs.ankiweb.net/manual/exporting#deck-apkg"
 macOS.CFBundleTypeRole = "Editor"
 
 [tool.briefcase.app.anki.document_type.colpkg]
@@ -98,7 +110,7 @@ description = "Anki collection package"
 extension = "colpkg"
 icon = "resources/anki"
 mime_type = "application/x-colpkg"
-url = "https://docs.ankiweb.net/exporting.html#collection-colpkg"
+url = "https://docs.ankiweb.net/manual/exporting#collection-colpkg"
 macOS.CFBundleTypeRole = "Editor"
 
 [tool.briefcase.app.anki.document_type.ankiaddon]
@@ -106,5 +118,5 @@ description = "Anki add-on package"
 extension = "ankiaddon"
 icon = "resources/anki"
 mime_type = "application/x-ankiaddon"
-url = "https://addon-docs.ankiweb.net/sharing.html"
+url = "https://docs.ankiweb.net/addons/sharing"
 macOS.CFBundleTypeRole = "Editor"

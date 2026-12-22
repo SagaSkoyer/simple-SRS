@@ -1,4 +1,4 @@
-// Copyright: Ankitects Pty Ltd and contributors
+// Copyright: Anki Software, LLC and contributors
 // License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
 use std::cell::LazyCell;
@@ -36,6 +36,7 @@ const IGNORED_FOLDERS: &[&str] = &[
     ".mypy_cache",
     "./extra",
     "./ts/.svelte-kit",
+    "./ts/node_modules",
     "./.venv",
     "./qt/installer/windows-template",
     "./qt/installer/mac-template",
@@ -51,6 +52,7 @@ fn main() -> Result<()> {
     let stamp = args.next().unwrap();
     let mut ctx = LintContext::new(want_fix);
     ctx.check_rust_licenses()?;
+    ctx.check_ts_licenses()?;
     ctx.walk_folders(Path::new("."))?;
     if ctx.found_problems {
         std::process::exit(1);
@@ -109,7 +111,7 @@ impl LintContext {
         if self.nonstandard_headers.contains(&path) {
             return Ok(());
         }
-        let missing = !head.contains("Ankitects Pty Ltd and contributors");
+        let missing = !head.contains("Anki Software, LLC and contributors");
         if missing {
             if self.want_fix {
                 LazyCell::force(&self.unstaged_changes);
@@ -137,7 +139,7 @@ impl LintContext {
 
     fn check_rust_licenses(&mut self) -> Result<()> {
         let license_path = Path::new("cargo/licenses.json");
-        let licenses = generate_licences()?;
+        let licenses = generate_rust_licences()?;
         let existing_licenses = read_to_string(license_path)?;
         if licenses != existing_licenses {
             if self.want_fix {
@@ -145,6 +147,21 @@ impl LintContext {
                 write_file(license_path, licenses)?;
             } else {
                 println!("cargo/licenses.json is out of date; run ./ninja fix:minilints");
+                self.found_problems = true;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_ts_licenses(&mut self) -> Result<()> {
+        let license_path = Path::new("ts/licenses.json");
+        let licenses = generate_ts_licenses()?;
+        let existing_licenses = read_to_string(license_path)?;
+        if licenses != existing_licenses {
+            if self.want_fix {
+                write_file(license_path, licenses)?;
+            } else {
+                println!("ts/licenses.json is out of date; run ./ninja fix:minilints");
                 self.found_problems = true;
             }
         }
@@ -174,18 +191,18 @@ fn head_of_file(path: &Utf8Path) -> Result<String> {
 fn fix_copyright(path: &Utf8Path) -> Result<()> {
     let header = match path.extension().unwrap() {
         "py" => {
-            r#"# Copyright: Ankitects Pty Ltd and contributors
+            r#"# Copyright: Anki Software, LLC and contributors
 # License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 "#
         }
         "ts" | "rs" | "mjs" => {
-            r#"// Copyright: Ankitects Pty Ltd and contributors
+            r#"// Copyright: Anki Software, LLC and contributors
 // License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 "#
         }
         "svelte" => {
             r#"<!--
-Copyright: Ankitects Pty Ltd and contributors
+Copyright: Anki Software, LLC and contributors
 License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 -->
 "#
@@ -210,7 +227,7 @@ fn check_for_unstaged_changes() {
     }
 }
 
-fn generate_licences() -> Result<String> {
+fn generate_rust_licences() -> Result<String> {
     Command::run("cargo install cargo-license@0.7.0")?;
     let output = Command::run_with_output([
         "cargo-license",
@@ -234,4 +251,22 @@ fn generate_licences() -> Result<String> {
         .collect();
 
     Ok(serde_json::to_string_pretty(&filtered)?)
+}
+
+fn generate_ts_licenses() -> Result<String> {
+    let bundled = if cfg!(windows) {
+        "out/extracted/node/yarn.cmd"
+    } else {
+        "out/extracted/node/bin/yarn"
+    };
+    let yarn = if Path::new(bundled).exists() {
+        bundled
+    } else if cfg!(windows) {
+        "yarn.cmd"
+    } else {
+        "yarn"
+    };
+    let output = Command::run_with_output([yarn, "run", "generate-licenses"])?;
+
+    Ok(output.stdout)
 }
