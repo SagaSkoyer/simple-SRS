@@ -21,7 +21,9 @@ If you like Anki's method for due cards, you can keep using it in this fork. How
 
 ![Deck list showing the minutes left today for decks with a daily study time, and card counts for the others](docs/images/time-based-deck-list.png)
 
-After setting a number of minutes per deck, the deck list shows the time left today instead of the standard new/learning/due counts. Cards you are most likely to have forgotten are shown first, and `0 min` means that deck is done for today. Decks without a daily study time keep Anki's usual counts, so you can mix both methods if desired -- for example if one deck is for your university classes where a "90%" is truly important, or decks where study time simply doesn't make sense for other reasons.
+After setting a number of minutes per deck, the deck list shows the time left today instead of the standard new/learning/due counts. Cards are shown in order from least likely to remember -> most likely to remember, working your way up the retention %probability.
+
+Decks without a daily study time keep Anki's usual counts, so you can mix both methods if desired -- for example if one deck is for your university classes where a "90%" is truly important, or decks where study time simply doesn't make sense for other reasons.
 
 ![Retention Over Time graph with the target range, the ideal range, and the zones above and below the target](docs/images/retention-over-time.png)
 
