@@ -98,7 +98,8 @@ AnkiDroid uses Anki's Rust core through
 [Anki-Android-Backend](https://github.com/ankidroid/Anki-Android-Backend), which has the core as
 its `anki` submodule. `build-apk.sh` checks out the backend at a fixed commit, puts this
 repository in place of the submodule, applies `backend.patch` (build one architecture, skip the
-unit-test library), builds it, and then builds the app against it (`local_backend=true`).
+unit-test library, use the same prost versions as this repository's core), builds it, and then
+builds the app against it (`local_backend=true`).
 
 ## Updating AnkiDroid
 
