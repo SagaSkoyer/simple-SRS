@@ -22,10 +22,10 @@ title: "ビルドシステム"
 
 ビルドプロセスで問題が起きた場合:
 
-- `./ninja pylib -v` などを使うと、実行されたコマンドを確認できます。
+- `./tools/ninja pylib -v` などを使うと、実行されたコマンドを確認できます。
 - `N2_OUTPUT_SUCCESS=1` を設定すると、正常終了したコマンドの出力を確認できます。
-- `./ninja qt/anki -d explain` などを使うと、ターゲットの再ビルドが発生した理由を確認できます。
-- `./ninja -- -t browse wheels` などを使うと、ビルドグラフを確認できます。
+- `./tools/ninja qt/anki -d explain` などを使うと、ターゲットの再ビルドが発生した理由を確認できます。
+- `./tools/ninja -- -t browse wheels` などを使うと、ビルドグラフを確認できます。
 - ビルドのパフォーマンスは[こちら](https://discourse.cmake.org/t/profiling-build-performance/2443/3)を参考にプロファイルできます。
 
 ## パッケージ化に関する注意

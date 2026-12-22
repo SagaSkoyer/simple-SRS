@@ -37,7 +37,7 @@ Examples:
 
 ### Checklist (minimum)
 
-- [ ] I ran `./ninja check` or an equivalent relevant check locally.
+- [ ] I ran `./tools/ninja check` or an equivalent relevant check locally.
 - [ ] I added or updated tests when the change is non-trivial or behavior changed.
 
 ### Details

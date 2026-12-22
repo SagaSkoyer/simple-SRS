@@ -10,7 +10,7 @@ on:
     paths:
       - "Cargo.lock"
       - "**/Cargo.toml"
-      - ".deny.toml"
+      - ".cargo/deny.toml"
   schedule:
     - cron: '0 0 * * *'
 

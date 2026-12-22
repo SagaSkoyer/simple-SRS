@@ -201,7 +201,7 @@ flowchart TD
 
 ## just でリリースを実行する
 
-`release.just` に定義された `release` モジュールは、準備スクリプトと `release.yml` の起動をまとめています。`release::prepare` はローカルで実行し、`--ref` は不要です。それ以外のレシピは `release.yml` を起動するため、リリースブランチを指す `--ref` が必要です。
+`tools/release.just` に定義された `release` モジュールは、準備スクリプトと `release.yml` の起動をまとめています。`release::prepare` はローカルで実行し、`--ref` は不要です。それ以外のレシピは `release.yml` を起動するため、リリースブランチを指す `--ref` が必要です。
 
 利用可能なレシピと引数を確認するには、`just --list --list-submodules` を実行してください。
 

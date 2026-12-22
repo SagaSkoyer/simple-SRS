@@ -56,7 +56,7 @@ Actions は SHA で固定されています。SHA 固定の Actions に対する
 
 ## Rust のアドバイザリ（`cargo-deny`）
 
-CI は `Cargo.lock`、`Cargo.toml`、`.deny.toml` を変更する push と PR で `cargo deny check` を実行します。特にクレートが Git 依存関係の先にある場合、失敗が Dependabot によるものに見えても、Dependabot だけでは解決できないことがあります。
+CI は `Cargo.lock`、`Cargo.toml`、`.cargo/deny.toml` を変更する push と PR で `cargo deny check` を実行します。特にクレートが Git 依存関係の先にある場合、失敗が Dependabot によるものに見えても、Dependabot だけでは解決できないことがあります。
 
 実例: [RUSTSEC-2026-0258](https://github.com/ankitects/anki/issues/5364)では、このリポジトリの1行を変更するのではなく、[ankitects/linkcheck](https://github.com/ankitects/linkcheck) のフォーク内で `reqwest` を更新する必要がありました。
 
@@ -67,7 +67,7 @@ CI は `Cargo.lock`、`Cargo.toml`、`.deny.toml` を変更する push と PR �
     - `Cargo.toml` の `rev` を新しい値にします。
     - `cargo update -p <crate>`（およびアドバイザリに記載されたほかのクレート）を実行して `Cargo.lock` を更新します。
 4. push する前に、ローカルで `cargo deny check` を実行します。
-5. 更新がどうしてもできない場合に限り、`.deny.toml` の `[advisories] ignore` に ID を追加し、理由と代替案をコメントで記載します。既存の除外設定も同じ形式です。コメントなしでアドバイザリを無視しないでください。
+5. 更新がどうしてもできない場合に限り、`.cargo/deny.toml` の `[advisories] ignore` に ID を追加し、理由と代替案をコメントで記載します。既存の除外設定も同じ形式です。コメントなしでアドバイザリを無視しないでください。
 
 Dependabot は Git の `rev` 固定を更新できません。こうした更新は常に手動で行います。
 

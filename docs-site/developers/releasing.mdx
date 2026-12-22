@@ -264,7 +264,7 @@ signed and published:
 
 ## Running releases with just
 
-The `release` module defined in `release.just` wraps both the prepare script and
+The `release` module defined in `tools/release.just` wraps both the prepare script and
 the `release.yml` dispatches. `release::prepare` runs locally and takes no
 `--ref`. Every other recipe dispatches `release.yml` and requires an explicit
 `--ref` argument pointing to the release branch.

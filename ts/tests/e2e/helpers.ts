@@ -92,7 +92,7 @@ export function bridgeCalls(page: Page): Promise<string[]> {
 // on the returned object. Pass the message class/type directly and it decodes
 // the binary postData from the intercepted Playwright Request.
 //
-// Requires that out/ts/lib/generated/ was built (./ninja ts or equivalent).
+// Requires that out/ts/lib/generated/ was built (./tools/ninja ts or equivalent).
 // ---------------------------------------------------------------------------
 
 type BinaryDecodable<T> = {

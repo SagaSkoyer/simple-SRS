@@ -30,7 +30,7 @@
     "mypy-type-checker.reportingScope": "custom",
     "mypy-type-checker.args": ["--config-file=${workspaceFolder}/.mypy.ini"],
     // extraPaths is required despite mypy_path being set in .mypy.ini
-    "mypy-type-checker.extraPaths": ["pylib", "out/pylib", "qt", "out/qt", "ftl", "pylib/tools", "python"],
+    "mypy-type-checker.extraPaths": ["pylib", "out/pylib", "qt", "out/qt", "ftl", "pylib/tools"],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportMissingModuleSource": "none"
     },

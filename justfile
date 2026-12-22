@@ -1,6 +1,6 @@
 set windows-shell := ["pwsh", "-NoLogo", "-NoProfileLoadTime", "-Command"]
 
-mod release
+mod release 'tools/release.just'
 
 # Show available commands
 default:
@@ -16,7 +16,7 @@ run *args:
 
 # Build and run Anki in optimized (release) mode
 run-optimized *args:
-    {{ if os() == "windows" { "$env:RELEASE='1'; .\\run.bat" } else { "RELEASE=1 ./run" } }} {{ args }}
+    {{ if os() == "windows" { "$env:RELEASE='1'; .\\tools\\run.bat" } else { "RELEASE=1 ./tools/run" } }} {{ args }}
 
 # Watch web sources and rebuild/reload Anki's web stack on change (macOS/Linux)
 web-watch:
@@ -189,8 +189,8 @@ docs-release:
 
 # Helpers to get the right commands for the platform
 
-ninja := if os() == "windows" { "tools\\ninja" } else { "./ninja" }
-run_script := if os() == "windows" { ".\\run.bat" } else { "./run" }
+ninja := if os() == "windows" { "tools\\ninja.bat" } else { "./tools/ninja" }
+run_script := if os() == "windows" { ".\\tools\\run.bat" } else { "./tools/run" }
 playwright_env := if os() == "windows" { "set PLAYWRIGHT_BROWSERS_PATH=out\\playwright-browsers&&" } else { "PLAYWRIGHT_BROWSERS_PATH=out/playwright-browsers" }
 yarn := if os() == "windows" { "out\\extracted\\node\\yarn.cmd" } else { "out/extracted/node/bin/yarn" }
 uv := env("UV_BINARY", if os() == "windows" { "out\\extracted\\uv\\uv" } else { "out/extracted/uv/uv" })

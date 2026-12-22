@@ -178,7 +178,7 @@ pub fn check_rust(build: &mut Build) -> Result<()> {
         CargoFormat {
             inputs: inputs.clone(),
             check_only: true,
-            working_dir: Some("cargo/format"),
+            working_dir: Some("tools/cargo/format"),
         },
     )?;
     build.add_action(
@@ -186,7 +186,7 @@ pub fn check_rust(build: &mut Build) -> Result<()> {
         CargoFormat {
             inputs: inputs.clone(),
             check_only: false,
-            working_dir: Some("cargo/format"),
+            working_dir: Some("tools/cargo/format"),
         },
     )?;
 
@@ -249,7 +249,7 @@ pub fn check_minilints(build: &mut Build) -> Result<()> {
             "{target,extra,.mypy_cache,node_modules,ts/.svelte-kit,ts/node_modules}/**"
         ],
         "Cargo.lock",
-        "cargo/licenses.json",
+        "tools/cargo/licenses.json",
         ":node_modules",
         "ts/licenses.json",
     ];

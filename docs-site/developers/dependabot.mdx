@@ -58,7 +58,7 @@ Actions are pinned by SHA. Dependabot **security alerts are not generated for SH
 
 ## Rust advisories (`cargo-deny`)
 
-CI runs `cargo deny check` on pushes and on PRs that touch `Cargo.lock`, `Cargo.toml`, or `.deny.toml`. Failures often look like Dependabot work but are not something Dependabot can finish, especially when the crate sits behind a git dependency.
+CI runs `cargo deny check` on pushes and on PRs that touch `Cargo.lock`, `Cargo.toml`, or `.cargo/deny.toml`. Failures often look like Dependabot work but are not something Dependabot can finish, especially when the crate sits behind a git dependency.
 
 Worked example: [RUSTSEC-2026-0258](https://github.com/ankitects/anki/issues/5364) needed a `reqwest` bump inside the [ankitects/linkcheck](https://github.com/ankitects/linkcheck) fork, not a one-line change in this repo.
 
@@ -69,7 +69,7 @@ Worked example: [RUSTSEC-2026-0258](https://github.com/ankitects/anki/issues/536
     - Point `Cargo.toml` at the new `rev`.
     - Run `cargo update -p <crate>` (and any other crates the advisory names) so `Cargo.lock` moves.
 4. Run `cargo deny check` locally before pushing.
-5. Only if a bump is not feasible, add the id to `.deny.toml` `[advisories] ignore` with a comment stating why and what the alternative is. Existing ignores follow that pattern. Do not silence an advisory without a comment.
+5. Only if a bump is not feasible, add the id to `.cargo/deny.toml` `[advisories] ignore` with a comment stating why and what the alternative is. Existing ignores follow that pattern. Do not silence an advisory without a comment.
 
 Dependabot cannot update git `rev` pins. Those bumps are always manual.
 

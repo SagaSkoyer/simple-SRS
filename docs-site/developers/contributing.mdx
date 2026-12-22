@@ -158,9 +158,9 @@ python3 -m pre_commit install --hook-type pre-push
 (`pre-commit` alone only works if that executable is on your `PATH`, for example
 after `pip install --user pre-commit` or with your virtual environment activated.)
 
-The bundled hook runs `./ninja check` on **pre-push** (not on every commit),
+The bundled hook runs `./tools/ninja check` on **pre-push** (not on every commit),
 because the full check suite can take a long time. You can still run
-`./ninja check` manually at any time.
+`./tools/ninja check` manually at any time.
 
 You may need to ensure your usual shell `PATH` is visible to the hook (for
 example if tools such as `ninja` are installed outside standard locations),

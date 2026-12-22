@@ -26,7 +26,7 @@ You'll need Rust to be installed, which is required as part of the build process
 ### Build First
 
 Code completion partly depends on files that are generated as part of the
-regular build process, so for things to work correctly, use './run' or
+regular build process, so for things to work correctly, use './tools/run' or
 'tools/build' prior to using code completion.
 
 ## Visual Studio Code
@@ -38,7 +38,7 @@ development, please head to the project root and then run:
 
 ```
 mkdir .vscode && cd .vscode
-ln -sf ../.vscode.dist/* .
+ln -sf ../tools/editor/vscode/* .
 ```
 
 ### Installing Recommended Extensions
@@ -51,11 +51,11 @@ see and install a number of recommended extensions.
 ### Setting up Python environment
 
 To make PyCharm recognize `anki` and `aqt` imports, you need to add source paths to _Settings > Project Structure_.
-You can copy the provided .idea.dist directory to set up the paths automatically:
+You can copy the provided tools/editor/idea directory to set up the paths automatically:
 
 ```
 mkdir .idea && cd .idea
-ln -sf ../.idea.dist/* .
+ln -sf ../tools/editor/idea/* .
 ```
 
 You also need to add a new Python interpreter under _Settings > Python > Interpreter_ pointing to the Python executable under `out/pyenv` (available after building Anki).

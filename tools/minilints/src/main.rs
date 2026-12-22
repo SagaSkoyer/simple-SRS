@@ -138,7 +138,7 @@ impl LintContext {
     }
 
     fn check_rust_licenses(&mut self) -> Result<()> {
-        let license_path = Path::new("cargo/licenses.json");
+        let license_path = Path::new("tools/cargo/licenses.json");
         let licenses = generate_rust_licences()?;
         let existing_licenses = read_to_string(license_path)?;
         if licenses != existing_licenses {
@@ -146,7 +146,9 @@ impl LintContext {
                 check_cargo_deny()?;
                 write_file(license_path, licenses)?;
             } else {
-                println!("cargo/licenses.json is out of date; run ./ninja fix:minilints");
+                println!(
+                    "tools/cargo/licenses.json is out of date; run ./tools/ninja fix:minilints"
+                );
                 self.found_problems = true;
             }
         }
@@ -161,7 +163,7 @@ impl LintContext {
             if self.want_fix {
                 write_file(license_path, licenses)?;
             } else {
-                println!("ts/licenses.json is out of date; run ./ninja fix:minilints");
+                println!("ts/licenses.json is out of date; run ./tools/ninja fix:minilints");
                 self.found_problems = true;
             }
         }

@@ -227,9 +227,9 @@ pub fn check_python(build: &mut Build) -> Result<()> {
         },
     )?;
 
-    let ruff_folders = &["qt/aqt", "ftl", "pylib/tools", "tools", "python"];
+    let ruff_folders = &["qt/aqt", "ftl", "pylib/tools", "tools"];
     let ruff_deps = inputs![
-        glob!["{pylib,ftl,qt,python,tools}/**/*.py"],
+        glob!["{pylib,ftl,qt,tools}/**/*.py"],
         ":pylib:anki",
         ":qt:aqt"
     ];
