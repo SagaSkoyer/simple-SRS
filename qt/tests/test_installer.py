@@ -15,6 +15,7 @@ from tools.build_installer import (
     build,
     bundle_fcitx,
     export_constraints,
+    get_app_formal_name,
     get_briefcase_config_args,
     get_briefcase_environ,
     get_briefcase_output_format,
@@ -126,6 +127,13 @@ def test_mac_sources_path_uses_formal_name(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr("sys.platform", "darwin")
     app_bundle = get_briefcase_sources_path(tmp_path).parent.parent
     assert app_bundle.name == "Simple SRS.app"
+
+
+def test_app_formal_name_missing_raises(monkeypatch, tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[tool.briefcase]\nproject_name = "X"\n')
+    monkeypatch.setattr("tools.build_installer.app_dir", tmp_path)
+    with pytest.raises(RuntimeError, match="No formal_name"):
+        get_app_formal_name()
 
 
 @pytest.mark.parametrize(
