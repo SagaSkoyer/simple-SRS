@@ -54,8 +54,9 @@ if [ "$(git -C "$BACKEND" rev-parse -q --verify HEAD || true)" != "$BACKEND_COMM
     git -C "$BACKEND" fetch -q --depth 1 origin "$BACKEND_COMMIT"
     git -C "$BACKEND" checkout -q --force --detach FETCH_HEAD
 fi
-# build switches: one architecture, no host library for unit tests
-git -C "$BACKEND" checkout -q -- build_rust
+# build switches (one architecture, no host library for unit tests), and the prost versions that
+# this repository's core uses
+git -C "$BACKEND" checkout -q -- build_rust rslib-bridge Cargo.lock
 git -C "$BACKEND" apply "$FORK_DIR/backend.patch"
 
 echo "*** Core: $(git -C "$REPO" log -1 --format='%h %s')"

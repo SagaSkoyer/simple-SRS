@@ -1,4 +1,4 @@
-# Copyright: Ankitects Pty Ltd and contributors
+# Copyright: Anki Software, LLC and contributors
 # License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
 from __future__ import annotations
@@ -10,8 +10,10 @@ import os
 import re
 import sys
 import time
+import weakref
 from collections.abc import Callable, Sequence
 from enum import Enum
+from types import MethodType
 from typing import TYPE_CHECKING, Any, Type, cast
 
 from google.protobuf.json_format import MessageToDict
@@ -27,7 +29,7 @@ from aqt.operations import OpChanges
 from aqt.qt import *
 from aqt.qt import sip
 from aqt.theme import theme_manager
-from aqt.utils import askUser, is_gesture_or_zoom_event, openLink, showInfo, tr
+from aqt.utils import is_gesture_or_zoom_event, openLink, tr
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +71,21 @@ class AnkiWebViewKind(Enum):
     ONBOARDING = "onboarding"
 
 
+def _is_internal_url(url: QUrl) -> bool:
+    from aqt import mw
+
+    server = QUrl(mw.serverURL())
+    if url.scheme() == server.scheme() and url.authority() == server.authority():
+        return True
+    # Vite server
+    return (
+        bool(hmr_mode)
+        and url.scheme() == "http"
+        and url.host() == "127.0.0.1"
+        and url.port() == 5173
+    )
+
+
 class AuthInterceptor(QWebEngineUrlRequestInterceptor):
     _api_enabled = False
 
@@ -79,8 +96,29 @@ class AuthInterceptor(QWebEngineUrlRequestInterceptor):
     def interceptRequest(self, info):
         from aqt.mediasrv import _APIKEY
 
-        if self._api_enabled and info.requestUrl().host() == "127.0.0.1":
+        if (
+            self._api_enabled
+            and _is_internal_url(info.requestUrl())
+            and info.resourceType()
+            == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeXhr
+            and info.requestMethod() == b"POST"
+        ):
             info.setHttpHeader(b"Authorization", f"Bearer {_APIKEY}".encode("utf-8"))
+
+
+class WebviewIdInterceptor(QWebEngineUrlRequestInterceptor):
+    def __init__(self, webview: AnkiWebView, webview_id: int):
+        self.webview_id = webview_id
+        super().__init__(webview)
+
+    def interceptRequest(self, info):
+        if (
+            _is_internal_url(info.requestUrl())
+            and info.resourceType()
+            == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeXhr
+            and info.requestMethod() == b"POST"
+        ):
+            info.setHttpHeader(b"Anki-Webview-Id", str(self.webview_id).encode("utf-8"))
 
 
 def _create_bridge_script() -> QWebEngineScript:
@@ -123,6 +161,16 @@ _bridge_script = _create_bridge_script()
 
 _profile_with_api_access: QWebEngineProfile | None = None
 _profile_without_api_access: QWebEngineProfile | None = None
+
+
+def _js_dialog(
+    text: str, buttons: QMessageBox.StandardButton, icon: QMessageBox.Icon
+) -> QMessageBox:
+    from aqt import mw
+
+    mb = QMessageBox(icon, "Anki", text, buttons, mw.app.activeWindow() or mw)
+    mb.setTextFormat(Qt.TextFormat.PlainText)
+    return mb
 
 
 class AnkiWebPage(QWebEnginePage):
@@ -253,13 +301,17 @@ class AnkiWebPage(QWebEnginePage):
     ) -> bool:
         from aqt.mediasrv import get_sveltekit_route
 
-        if (
-            not self.open_links_externally
-            or "_anki/pages" in url.path()
-            or url.path() == "/_anki/legacyPageData"
-            or get_sveltekit_route(url.path()[1:])
-        ):
+        if not self.open_links_externally:
             return super().acceptNavigationRequest(url, navType, isMainFrame)
+
+        if _is_internal_url(url):
+            path = url.path()
+            if (
+                path.startswith("/_anki/pages/")
+                or path == "/_anki/legacyPageData"
+                or get_sveltekit_route(path[1:])
+            ):
+                return super().acceptNavigationRequest(url, navType, isMainFrame)
 
         if not isMainFrame:
             return True
@@ -287,13 +339,23 @@ class AnkiWebPage(QWebEnginePage):
         if text is None:
             return
 
-        showInfo(text)
+        dialog = _js_dialog(
+            text,
+            QMessageBox.StandardButton.Ok,
+            QMessageBox.Icon.Information,
+        )
+        dialog.exec()
 
     def javaScriptConfirm(self, frame: Any, text: str | None) -> bool:
         if text is None:
             return False
 
-        return askUser(text)
+        dialog = _js_dialog(
+            text,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.Icon.Question,
+        )
+        return dialog.exec() == QMessageBox.StandardButton.Yes
 
 
 # Add-ons
@@ -362,6 +424,31 @@ class WebContent:
 ##########################################################################
 
 
+def _weak_hook_handler(
+    hook: Any, method: Callable[..., Any], description: str
+) -> Callable[..., Any]:
+    """Wrap a webview's bound method for registration on a global hook.
+
+    The hook only holds a weak reference to the webview, so a webview that is
+    destroyed without a cleanup() call is not kept alive by the hook,
+    and its handler removes itself the next time the hook fires.
+    """
+    ref = weakref.WeakMethod(cast(MethodType, method))
+
+    def handler(*args: Any, **kwargs: Any) -> None:
+        bound = ref()
+        if bound is not None and not sip.isdeleted(
+            cast(sip.simplewrapper, bound.__self__)
+        ):
+            bound(*args, **kwargs)
+            return
+        logger.warning("%s was destroyed without a cleanup() call", description)
+        # hooks iterate over the live handler list, so defer the removal
+        QTimer.singleShot(0, lambda: hook.remove(handler))
+
+    return handler
+
+
 class AnkiWebView(QWebEngineView):
     allow_drops = False
     _kind: AnkiWebViewKind
@@ -372,10 +459,13 @@ class AnkiWebView(QWebEngineView):
         title: str = "",  # used by add-ons; in Anki code use kind instead to set title
         kind: AnkiWebViewKind = AnkiWebViewKind.DEFAULT,
     ) -> None:
+        from aqt import mw
+
         QWebEngineView.__init__(self, parent=parent)
         self._kind = kind
         self.set_title(kind.value)
         self.setPage(AnkiWebPage(self._onBridgeCmd, kind, self))
+        mw.mediaServer.register_webview(self)
         # reduce flicker
         self.page().setBackgroundColor(theme_manager.qcolor(colors.CANVAS))
 
@@ -391,33 +481,16 @@ class AnkiWebView(QWebEngineView):
         self.resetHandlers()
         self._filterSet = False
 
-        # NOTE: avoiding the use of self in `unhook` is load-bearing!
-        subscriptions: list[tuple[Any, Callable[..., Any]]] = [
+        description = f"{type(self).__name__} ({kind.value})"
+        self._hook_subscriptions: list[tuple[Any, Callable[..., Any]]] = []
+        for hook, method in (
             (gui_hooks.theme_did_change, self.on_theme_did_change),
             (gui_hooks.body_classes_need_update, self.on_body_classes_need_update),
             (gui_hooks.operation_did_execute, self.on_operation_did_execute),
-        ]
-        for hook, handler in subscriptions:
+        ):
+            handler = _weak_hook_handler(hook, method, description)
             hook.append(handler)
-        self._hook_subscriptions = subscriptions
-        name = type(self).__name__
-
-        # add-on webviews may be destroyed without cleanup() being called
-        def unhook(_obj: QObject | None = None) -> None:
-            try:
-                if subscriptions:
-                    logger.warning(
-                        "%s (%s) was destroyed without a cleanup() call",
-                        name,
-                        kind.value,
-                    )
-                while subscriptions:
-                    hook, handler = subscriptions.pop()
-                    hook.remove(handler)
-            except Exception:
-                pass  # app/interpreter teardown
-
-        qconnect(self.destroyed, unhook)
+            self._hook_subscriptions.append((hook, handler))
         qconnect(self.loadFinished, self._on_load_finished)
 
     def _on_load_finished(self) -> None:
@@ -590,6 +663,14 @@ class AnkiWebView(QWebEngineView):
         settings.setAttribute(
             QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, value
         )
+
+    def setClipboardEnabled(self, value: bool) -> None:
+        settings = self.settings()
+        assert settings is not None
+        settings.setAttribute(
+            QWebEngineSettings.WebAttribute.JavascriptCanAccessClipboard, value
+        )
+        settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanPaste, value)
 
     def _getQtIntScale(self, screen: QWidget) -> int:
         # try to detect if Qt has scaled the screen
@@ -997,7 +1078,7 @@ html {{ {font} }}
     def on_operation_did_execute(
         self, changes: OpChanges, handler: object | None
     ) -> None:
-        if handler is self.parentWidget():
+        if handler is self:
             return
 
         changes_json = to_json_bytes(MessageToDict(changes)).decode()
