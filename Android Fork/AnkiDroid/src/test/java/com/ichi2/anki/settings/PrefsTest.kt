@@ -19,6 +19,15 @@ import kotlin.reflect.KVisibility
 import kotlin.reflect.full.memberProperties
 
 class PrefsTest {
+    /** Simple SRS: these are off by default in AnkiDroid */
+    @Test
+    fun `new study screen with 'Hard' and 'Easy' hidden is the default`() {
+        val prefs = inMemoryPrefs(SPMockBuilder().createSharedPreferences())
+
+        assertThat(prefs.isNewStudyScreenEnabled, equalTo(true))
+        assertThat(prefs.hideHardAndEasyButtons, equalTo(true))
+    }
+
     @Test
     fun `getters and setters use the same key`() {
         val readKeys = mutableListOf<String>()

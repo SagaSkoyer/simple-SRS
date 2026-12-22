@@ -130,7 +130,7 @@ class ReviewCompletionTest : RobolectricTest() {
                 assertTrue(onKeyUp(KeyEvent.KEYCODE_S, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_S)))
                 advanceRobolectricLooperUntil { shadow.peekNextStartedActivity() != null }
                 val review = assertNotNull(shadow.nextStartedActivityForResult)
-                assertEquals(Reviewer::class.java.name, review.intent.component?.className)
+                assertEquals(Reviewer.getIntent(this).component, review.intent.component)
                 shadow.clearNextStartedActivities()
                 finishCards()
                 val selected = col.decks.selected()

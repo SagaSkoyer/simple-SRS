@@ -392,7 +392,7 @@ open class PrefsRepository protected constructor(
     val showAnswerFeedback by booleanPref(R.string.show_answer_feedback_key, defaultValue = true)
     var showAnswerButtons by booleanPref(R.string.show_answer_buttons_key, true)
     val keepScreenOn by booleanPref(R.string.keep_screen_on_preference, defaultValue = false)
-    var hideHardAndEasyButtons by booleanPref(R.string.hide_hard_and_easy_key, defaultValue = false)
+    var hideHardAndEasyButtons by booleanPref(R.string.hide_hard_and_easy_key, defaultValue = true)
     var answerButtonsUseThemeColors by booleanPref(R.string.answer_buttons_theme_colors_key, defaultValue = false)
 
     @set:VisibleForTesting
@@ -462,7 +462,7 @@ open class PrefsRepository protected constructor(
             isDeveloperOptionsEnabledByUser = value
         }
 
-    var isNewStudyScreenEnabled by booleanPref(R.string.new_reviewer_options_key, false)
+    var isNewStudyScreenEnabled by booleanPref(R.string.new_reviewer_options_key, true)
 
     @set:VisibleForTesting
     var devIsCardBrowserFragmented: Boolean by booleanPref(R.string.dev_card_browser_fragmented, false)
