@@ -11,7 +11,7 @@ This repo contains a user-friendly fork of the [Anki](https://github.com/ankitec
 - **Neural net (RWKV) review mode** is optionally enabled for more accurate scheduling. This model runs in the background during reviews to remain user-responsive during reviews, and can be run on most PCs and Android smartphones without issue -- you don't need high end or new hardware.
 - _Coming soon:_ **Leech identification** and management tools using predictive models
 
-## Feature: Set study time per day
+## Recommended: Set study time per day (optional)
 
 I made this because I realized Anki's default use pattern of forcing a set card review count per day doesn't align with most language learner's goals or daily schedules.
 
