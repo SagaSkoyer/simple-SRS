@@ -51,9 +51,9 @@ jobs:
           persist-credentials: false
           allow-unsafe-pr-checkout: true
 
-      # Overwrite sonar-project.properties with the trusted version from the
-      # default branch so a fork PR cannot redirect sonar.host.url to steal
-      # the token.
+      # Install the trusted copy of .github/sonar-project.properties from the
+      # default branch in the root, where the scanner reads it, so a fork PR
+      # cannot redirect sonar.host.url to steal the token.
       - name: Prepare trusted configuration directory
         run: rm -rf .sonar-trusted
 
@@ -62,7 +62,7 @@ jobs:
           repository: ${{ github.repository }}
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: |
-            sonar-project.properties
+            .github/sonar-project.properties
             .version
           sparse-checkout-cone-mode: false
           path: .sonar-trusted
@@ -71,7 +71,7 @@ jobs:
       - name: Install trusted SonarCloud configuration
         run: |
           rm -f sonar-project.properties
-          cp .sonar-trusted/sonar-project.properties sonar-project.properties
+          cp .sonar-trusted/.github/sonar-project.properties sonar-project.properties
           # New code is measured since the previous version, so the analysed
           # version has to follow releases. Read it from the trusted checkout,
           # as a fork must not be able to inject scanner arguments.

@@ -44,8 +44,8 @@ build or test contributor code.
    fails closed instead of becoming a branch analysis.
 2. It checks out the exact commit tested by CI. Fork source is read only by the
    scanner and is never built, installed, or used as tooling.
-3. It replaces `sonar-project.properties` with the default branch's trusted
-   copy, preventing a fork from changing the server or enabling build tools.
+3. It installs `.github/sonar-project.properties` from the default branch as the root
+   `sonar-project.properties`, preventing a fork from changing the server or enabling build tools.
    The analysed version comes from the same trusted checkout of `.version`, so
    that new code is measured since the previous release rather than since a
    constant version.

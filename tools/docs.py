@@ -563,7 +563,7 @@ def run_convert(args: argparse.Namespace) -> None:
     print("")
     print(f"Imported {len(to_move)} pages to {language_code_path_str}/{tab_folder}.")
     print(
-        "Please run ./check to format the newly imported pages before submitting any changes"
+        "Please run ./tools/check to format the newly imported pages before submitting any changes"
     )
 
 

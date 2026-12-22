@@ -21,7 +21,7 @@ $ sudo apt install bash grep findutils curl gcc gcc-12 g++ make git rsync
 
 ビルド時または起動時にエラーが出た場合は、まず次のように起動してみてください。
 
-QT_DEBUG_PLUGINS=1 ./run
+QT_DEBUG_PLUGINS=1 ./tools/run
 
 不足しているライブラリが表示されることがあります。その場合はパッケージマネージャーでインストールしてください。たとえば Debian では、次のライブラリが必要になる場合があります。
 
@@ -52,7 +52,7 @@ Anki の実行には新しいバージョンの glibc が必要です。
 
 musl を使うディストリビューションでは Anki は動作しません。
 
-希望する場合は、Qt 6.2 以降のシステム Qt ライブラリを使えます。システムライブラリ（例: `sudo apt install python3-pyqt6.qt\{quick,webengine\} python3-venv pyqt6-dev-tools`）をインストールした後、インストール先（例: `/usr/lib/python3/dist-packages`）を確認してください。最近の Ubuntu では、`sudo apt remove python3-protobuf` も必要です。その後、`./run` などのコマンドを実行する前に、Anki がパッケージを見つけられるよう次のように設定します。
+希望する場合は、Qt 6.2 以降のシステム Qt ライブラリを使えます。システムライブラリ（例: `sudo apt install python3-pyqt6.qt\{quick,webengine\} python3-venv pyqt6-dev-tools`）をインストールした後、インストール先（例: `/usr/lib/python3/dist-packages`）を確認してください。最近の Ubuntu では、`sudo apt remove python3-protobuf` も必要です。その後、`./tools/run` などのコマンドを実行する前に、Anki がパッケージを見つけられるよう次のように設定します。
 
 ```
 export PYTHONPATH=/usr/lib/python3/dist-packages

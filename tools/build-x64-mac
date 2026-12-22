@@ -6,5 +6,5 @@ rustup target add x86_64-apple-darwin
 
 export MAC_X86=1
 
-RELEASE=2 ./ninja wheels:anki
+RELEASE=2 ./tools/ninja wheels:anki
 echo "wheels are in out/wheels"

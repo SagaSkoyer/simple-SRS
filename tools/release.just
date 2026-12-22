@@ -1,5 +1,8 @@
 set windows-shell := ["pwsh", "-NoLogo", "-NoProfileLoadTime", "-Command"]
 
+# Recipes run from the project root, not from tools/
+set working-directory := ".."
+
 version := `cat .version`
 
 # Prepare a release: validate version, check CI, update .version

@@ -20,7 +20,7 @@ IDE を使い始める前に、いくつか準備があります。
 
 ### 先にビルドする
 
-コード補完では通常のビルドプロセスで生成されるファイルも使います。正しく動作させるため、コード補完を使う前に `./run` または `tools/build` を実行してください。
+コード補完では通常のビルドプロセスで生成されるファイルも使います。正しく動作させるため、コード補完を使う前に `./tools/run` または `tools/build` を実行してください。
 
 ## Visual Studio Code
 
@@ -30,7 +30,7 @@ Anki の開発に適した既定のワークスペース設定を使うには、
 
 ```
 mkdir .vscode && cd .vscode
-ln -sf ../.vscode.dist/* .
+ln -sf ../tools/editor/vscode/* .
 ```
 
 ### 推奨拡張機能をインストールする
@@ -41,11 +41,11 @@ ln -sf ../.vscode.dist/* .
 
 ### Python 環境を設定する
 
-PyCharm に `anki` と `aqt` のインポートを認識させるには、「Settings」>「Project Structure」でソースパスを追加します。用意されている `.idea.dist` ディレクトリをコピーすると、パスを自動設定できます。
+PyCharm に `anki` と `aqt` のインポートを認識させるには、「Settings」>「Project Structure」でソースパスを追加します。用意されている `tools/editor/idea` ディレクトリをコピーすると、パスを自動設定できます。
 
 ```
 mkdir .idea && cd .idea
-ln -sf ../.idea.dist/* .
+ln -sf ../tools/editor/idea/* .
 ```
 
 また、「Settings」>「Python」>「Interpreter」で新しい Python インタープリターを追加し、Anki のビルド後に利用できる `out/pyenv` 内の Python 実行ファイルを指定します。

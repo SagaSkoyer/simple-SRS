@@ -57,7 +57,7 @@ Platform-specific requirements:
 From the top level of Anki's source folder:
 
 ```
-./run
+./tools/run
 ```
 
 (`.\run` on Windows)
@@ -74,27 +74,27 @@ If Anki fails to start, you may need to install [extra libraries](/manual/platfo
 To run all tests at once, from the top-level folder:
 
 ```
-./ninja check
+./tools/ninja check
 ```
 
 (`tools\ninja check` on Windows).
 
 You can also run specific checks. For example, if you see during the checks
-that `check:svelte:editor` is failing, you can use `./ninja check:svelte:editor`
-to re-run that check, or `./ninja check:svelte` to re-run all Svelte checks.
+that `check:svelte:editor` is failing, you can use `./tools/ninja check:svelte:editor`
+to re-run that check, or `./tools/ninja check:svelte` to re-run all Svelte checks.
 
 ## Fixing formatting
 
 When formatting issues are reported, they can be fixed with
 
 ```
-./ninja format
+./tools/ninja format
 ```
 
 ## Fixing ruff/eslint/copyright header issues
 
 ```
-./ninja fix
+./tools/ninja fix
 ```
 
 ## Fixing clippy issues
@@ -109,7 +109,7 @@ If you want to add files or folders to the project tree that should be excluded 
 
 ## Optimized builds
 
-The `./run` command will create a non-optimized build by default. This is faster
+The `./tools/run` command will create a non-optimized build by default. This is faster
 to compile, but will mean Anki will run slower.
 
 To run Anki in optimized mode, use:
@@ -123,7 +123,7 @@ the build much slower.
 
 ## Building redistributable wheels
 
-The `./run` method described in the platform-specific instructions is a shortcut
+The `./tools/run` method described in the platform-specific instructions is a shortcut
 for starting Anki directly from the build folder. For regular study, it's recommended
 you build Python wheels and then install them into your own python venv. This is also
 a good idea if you wish to install extra tools from PyPi that Anki's build process

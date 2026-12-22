@@ -203,7 +203,7 @@ jobs:
           path: out/installer/dist/
 
       - name: Build wheels
-        run: ./ninja wheels:anki
+        run: ./tools/ninja wheels:anki
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
@@ -259,7 +259,7 @@ jobs:
           path: out/installer/dist/
 
       - name: Build wheels
-        run: ./ninja wheels:anki
+        run: ./tools/ninja wheels:anki
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
@@ -280,7 +280,7 @@ jobs:
         uses: ./.github/actions/setup-anki
 
       - name: Build app
-        run: tools\ninja installer:build
+        run: tools\ninja.bat installer:build
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         if: always()
@@ -354,7 +354,7 @@ jobs:
           path: out/installer/dist/
 
       - name: Build wheels
-        run: tools\ninja wheels:anki
+        run: tools\ninja.bat wheels:anki
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
@@ -376,7 +376,7 @@ jobs:
         uses: ./.github/actions/setup-anki
 
       - name: Build app
-        run: tools\ninja installer:build
+        run: tools\ninja.bat installer:build
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         if: always()
@@ -392,7 +392,7 @@ jobs:
             !out/installer/logs/
 
       - name: Build wheels
-        run: tools\ninja wheels:anki
+        run: tools\ninja.bat wheels:anki
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
@@ -470,7 +470,7 @@ jobs:
 
       - name: Package installer
         run: |
-          tools\ninja pyenv
+          tools\ninja.bat pyenv
           out\pyenv\scripts\python.exe qt\tools\build_installer.py --version ${{ needs.prepare.outputs.pep440_version }} package
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
@@ -593,7 +593,7 @@ jobs:
 
       # Upload both anki and aqt wheels; the pure-Python aqt wheel is the same on all platforms
       - name: Build wheels
-        run: ./ninja wheels
+        run: ./tools/ninja wheels
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:

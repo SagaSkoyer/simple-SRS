@@ -1,5 +1,5 @@
 @echo off
-pushd "%~dp0"
+pushd "%~dp0.."
 
 set PYTHONWARNINGS=default
 set PYTHONPYCACHEPREFIX=out\pycache
@@ -11,6 +11,6 @@ set ANKI_API_HOST=127.0.0.1
 
 @if not defined PYENV set PYENV=out\pyenv
   
-call tools\ninja pylib qt || exit /b 1
+call tools\ninja.bat pylib qt || exit /b 1
 %PYENV%\Scripts\python tools\run.py %* || exit /b 1
 popd

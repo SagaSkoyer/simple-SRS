@@ -230,7 +230,7 @@ jobs:
       - name: Ensure libs importable
         env:
           SKIP_RUN: "1"
-        run: ./run
+        run: ./tools/run
 
       - name: Upload coverage for SonarCloud
         if: >-

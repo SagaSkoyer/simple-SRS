@@ -42,7 +42,7 @@ https://betas.ankiweb.net/
 Anki のソースフォルダーのルートから次を実行します。
 
 ```
-./run
+./tools/run
 ```
 
 （Windows では `.\run`）
@@ -58,25 +58,25 @@ Anki が起動しない場合は、[追加ライブラリ](/manual/platform/linu
 すべてのテストを一度に実行するには、プロジェクトのルートで次を実行します。
 
 ```
-./ninja check
+./tools/ninja check
 ```
 
 （Windows では `tools\ninja check`。）
 
-特定のチェックだけを実行することもできます。たとえば、チェック中に `check:svelte:editor` が失敗した場合は、`./ninja check:svelte:editor` でそのチェックを再実行するか、`./ninja check:svelte` ですべての Svelte チェックを実行できます。
+特定のチェックだけを実行することもできます。たとえば、チェック中に `check:svelte:editor` が失敗した場合は、`./tools/ninja check:svelte:editor` でそのチェックを再実行するか、`./tools/ninja check:svelte` ですべての Svelte チェックを実行できます。
 
 ## フォーマットを修正する
 
 フォーマットの問題が報告された場合は、次を実行して修正できます。
 
 ```
-./ninja format
+./tools/ninja format
 ```
 
 ## Ruff、ESLint、著作権ヘッダーの問題を修正する
 
 ```
-./ninja fix
+./tools/ninja fix
 ```
 
 ## Clippy の問題を修正する
@@ -91,7 +91,7 @@ cargo clippy --fix
 
 ## 最適化ビルド
 
-既定では、`./run` は最適化されていないビルドを作成します。コンパイルは速くなりますが、Anki の実行速度は遅くなります。
+既定では、`./tools/run` は最適化されていないビルドを作成します。コンパイルは速くなりますが、Anki の実行速度は遅くなります。
 
 最適化モードで Anki を実行するには、次を使います。
 
@@ -103,7 +103,7 @@ cargo clippy --fix
 
 ## 再配布可能な wheel をビルドする
 
-プラットフォーム別の手順で説明した `./run` は、ビルドフォルダーから Anki を直接起動する簡易方法です。通常の学習には、Python wheel をビルドし、自分の Python 仮想環境にインストールすることをおすすめします。Anki のビルドプロセスで使われない追加ツールを PyPI からインストールする場合にも適しています。
+プラットフォーム別の手順で説明した `./tools/run` は、ビルドフォルダーから Anki を直接起動する簡易方法です。通常の学習には、Python wheel をビルドし、自分の Python 仮想環境にインストールすることをおすすめします。Anki のビルドプロセスで使われない追加ツールを PyPI からインストールする場合にも適しています。
 
 Mac/Linux で wheel をビルドするには、次を実行します。
 
@@ -161,7 +161,7 @@ just docs-rust
 
 ## 環境変数
 
-Anki の起動前に `ANKIDEV` を設定すると、標準出力に追加のログメッセージが表示され、自動バックアップが無効になります。テスト用のプロファイル以外では使わないでください。`./run` を使うと自動で有効になります。
+Anki の起動前に `ANKIDEV` を設定すると、標準出力に追加のログメッセージが表示され、自動バックアップが無効になります。テスト用のプロファイル以外では使わないでください。`./tools/run` を使うと自動で有効になります。
 
 `TRACESQL` を設定すると、すべての SQL 文が実行時に表示されます。
 

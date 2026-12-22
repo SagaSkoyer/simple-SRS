@@ -15,12 +15,12 @@ Brief notes for people used to the existing Bazel build system:
 - Ensure Rust is installed via rustup: https://rustup.rs/
 - Remove the .bazel and node_modules folders from your existing checkout
 
-- Run with ./run
-- Run tests with './ninja check' (tools\ninja on Windows)
-- Format files with './ninja format'
-- Fix eslint/copyright issues with './ninja fix'
-- Targets are hierarchical, so './ninja check:jest:deck-options' will run
-  the Jest tests for ts/deck-options, and './ninja check:jest' will run all
+- Run with ./tools/run
+- Run tests with './tools/ninja check' (tools\ninja on Windows)
+- Format files with './tools/ninja format'
+- Fix eslint/copyright issues with './tools/ninja fix'
+- Targets are hierarchical, so './tools/ninja check:jest:deck-options' will run
+  the Jest tests for ts/deck-options, and './tools/ninja check:jest' will run all
   Jest tests.
 
 <!-- <<<<end>>>> -->
