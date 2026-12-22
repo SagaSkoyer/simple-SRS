@@ -21,13 +21,13 @@ I don't really care, on a given day, whether my retention is 90%, 87%, or 93%. I
 
 If you like Anki's method for due cards, you can keep using it in this fork. However, I strongly recommend users **_instead_** manage their daily study time per deck through this updated workflow of setting your daily study time per deck.
 
-<img src="docs/images/time-based-deck-list.png" alt="Deck list showing the minutes left today for decks with a daily study time, and card counts for the others" width="280">
+<img src="docs/images/time-based-deck-list.png" alt="Deck list showing the minutes left today for decks with a daily study time, and card counts for the others" width="380">
 
 After setting a number of minutes per deck, the deck list shows the time left today instead of the standard new/learning/due counts. Cards are shown in order from least likely to remember -> most likely to remember, working your way up the retention %probability.
 
 Decks without a daily study time keep Anki's usual counts, so you can mix both methods if desired -- for example if one deck is for your university classes where a "90%" is truly important, or decks where study time simply doesn't make sense for other reasons.
 
-<img src="docs/images/retention-over-time.png" alt="Retention Over Time graph with the target range, the ideal range, and the zones above and below the target" width="280">
+<img src="docs/images/retention-over-time.png" alt="Retention Over Time graph with the target range, the ideal range, and the zones above and below the target" width="380">
 
 The **Retention Over Time** graph in the stats screen, and at the completion of the day's reviews, shows your rolling pass rate over the previous 14 days. Check where the line sits and adjust:
 
