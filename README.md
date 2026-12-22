@@ -9,7 +9,7 @@ This repo contains a user-friendly fork of the [Anki](https://github.com/ankitec
 - **Simplified new user onboarding** for any new learners setting up Anki for the very first time
 - Always **cross-compatible with Anki** decks, addons, and collections _(no effort to switch back and forth, just launch your preferred application, you can install the program and your decks will be available by default)_
 - **Neural net (RWKV) review mode** is optionally enabled for more accurate scheduling. This model runs in the background during reviews to remain user-responsive during reviews, and can be run on most PCs and Android smartphones without issue -- you don't need high end or new hardware.
-- _Coming soon:_ **Better leech management**
+- _Coming soon:_ **Leech identification** and management tools using predictive models
 
 ## Feature: Set study time per day
 
