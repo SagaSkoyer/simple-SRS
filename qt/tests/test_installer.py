@@ -120,6 +120,14 @@ def test_sources_path(monkeypatch, tmp_path: Path, platform: str, root: str) -> 
     assert sources_path.name == root
 
 
+def test_mac_sources_path_uses_formal_name(monkeypatch, tmp_path: Path) -> None:
+    # Briefcase names the macOS bundle after formal_name, so renaming the app
+    # must not leave the build looking inside a stale "Anki.app"
+    monkeypatch.setattr("sys.platform", "darwin")
+    app_bundle = get_briefcase_sources_path(tmp_path).parent.parent
+    assert app_bundle.name == "Simple SRS.app"
+
+
 @pytest.mark.parametrize(
     "platform, output_format",
     [("linux", ["linux", "zip"]), ("win32", ["windows", "visualstudio"])],

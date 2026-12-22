@@ -2,7 +2,7 @@
 
 This repo contains a user-friendly fork of the [Anki](https://github.com/ankitects/anki) SRS program with additional features from [Jona's fork](https://github.com/JSchoreels/anki/releases), some new features I've added, and an overall design goal to better support both power-users and brand new Anki users.
 
-**To Install:** Pull the latest Windows or Android APK installer from the [releases page](https://github.com/SagaSkoyer/simple-SRS/releases). On Windows the program to search for launching is 'Simple SRS'. You don't need to uninstall Anki but only one of the two can be running at a time.
+**To Install:** Pull the latest Windows, macOS or Android APK installer from the [releases page](https://github.com/SagaSkoyer/simple-SRS/releases). On Windows the program to search for launching is 'Simple SRS'. On macOS the app isn't notarized, so the macOS release notes explain how to open it the first time. You don't need to uninstall Anki but only one of the two can be running at a time.
 
 ## Features
 

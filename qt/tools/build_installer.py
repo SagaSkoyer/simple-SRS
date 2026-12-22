@@ -10,6 +10,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Sequence
 
@@ -98,6 +99,13 @@ def get_briefcase_output_format() -> list[str]:
     return []
 
 
+def get_app_formal_name() -> str:
+    """The app's formal_name, which Briefcase also gives the macOS .app bundle."""
+    with open(app_dir / "pyproject.toml", "rb") as f:
+        config = tomllib.load(f)
+    return str(config["tool"]["briefcase"]["app"]["anki"]["formal_name"])
+
+
 def get_briefcase_sources_path(out_dir: Path) -> Path:
     """
     Get the directory where Briefcase's `app`/`app_packages` directories are written.
@@ -121,7 +129,7 @@ def get_briefcase_sources_path(out_dir: Path) -> Path:
             / "anki"
             / "macos"
             / "app"
-            / "Anki.app"
+            / f"{get_app_formal_name()}.app"
             / "Contents"
             / "Resources"
         )
