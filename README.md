@@ -15,9 +15,9 @@ This repo contains a user-friendly fork of the [Anki](https://github.com/ankitec
 
 I made this because I realized Anki's default use pattern of forcing a set card review count per day doesn't align with most language learner's goals or daily schedules.
 
-I don't really care, on a given day, whether my retention is 90%, 87%, or 93%. Instead, it makes much more sense to set a specified amount per-deck of study time per day and to manage the trendline of _"with 30 minutes per day of study, is my retention going up or down, relative to ideal efficiency?"_ -- and depending on that trendline, I can either increase/decrease the amount of cards I'm adding each day and/or my study time as needed.
+I don't really care, on a given day, whether my retention is 90%, 87%, or 93%. Instead, it makes much more sense to set a specified amount per-deck of study time per day and to manage the trendline of _"with 30 minutes per day of study, is my retention going up or down, relative to ideal efficiency?"_ Depending on whether my observed retention is trending up or down relative to my goals, I can either adjust the amount of cards I'm adding each day or my study time as needed.
 
-If you like Anki's method for due cards, you can keep using it in this fork. However, I strongly recommend users **_instead_** manage their daily study time per deck through this updated workflow of setting your daily study time per deck.
+If you like Anki's method for due cards, you can keep using it in this fork. However, I strongly recommend users try managing their daily study time per deck through this updated workflow of setting your daily study time per deck & managing your floating retention% instead.
 
 <img src="docs/images/time-based-deck-list.png" alt="Deck list showing the minutes left today for decks with a daily study time, and card counts for the others" width="380">
 
