@@ -52,6 +52,9 @@ jobs:
     # releases this workflow creates itself are skipped (they already have the installers)
     if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'macos-')
     strategy:
+      # one installer failing (or finding no runner) must not cancel the other, so that
+      # "Re-run failed jobs" can finish the release without rebuilding both
+      fail-fast: false
       matrix:
         include:
           - runner: macos-15

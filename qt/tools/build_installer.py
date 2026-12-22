@@ -7,10 +7,10 @@ import argparse
 import compileall
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 from typing import Sequence
 
@@ -101,9 +101,12 @@ def get_briefcase_output_format() -> list[str]:
 
 def get_app_formal_name() -> str:
     """The app's formal_name, which Briefcase also gives the macOS .app bundle."""
-    with open(app_dir / "pyproject.toml", "rb") as f:
-        config = tomllib.load(f)
-    return str(config["tool"]["briefcase"]["app"]["anki"]["formal_name"])
+    # a regex rather than tomllib, which the Python 3.10 that mypy checks against lacks
+    pyproject = (app_dir / "pyproject.toml").read_text(encoding="utf-8")
+    match = re.search(r'^formal_name = "([^"]+)"$', pyproject, re.MULTILINE)
+    if not match:
+        raise RuntimeError(f"No formal_name in {app_dir / 'pyproject.toml'}")
+    return match.group(1)
 
 
 def get_briefcase_sources_path(out_dir: Path) -> Path:
