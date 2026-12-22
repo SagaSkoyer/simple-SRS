@@ -1,6 +1,8 @@
 # Simple SRS
 
-This repo contains a simple user-friendly fork of the Anki SRS program.
+This repo contains a simple user-friendly fork of the [Anki](https://github.com/ankitects/anki) SRS program in addition to [Jona's fork](https://github.com/JSchoreels/anki/releases).
+
+**To Install:** Pull the latest Windows or Android APK installer from the [releases page](https://github.com/SagaSkoyer/simple-SRS/releases)
 
 ## Features
 
