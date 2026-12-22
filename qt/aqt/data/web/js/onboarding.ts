@@ -211,7 +211,8 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                             value: false,
                             title: tr.dueCounts,
                             help: tr.dueCountsHelp,
-                            recommended: false,
+                            // only the neural net depends on a set study time
+                            recommended: state.useFsrs ? undefined : false,
                         },
                     ]),
                 ]];
