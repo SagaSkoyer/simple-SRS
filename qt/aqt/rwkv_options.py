@@ -1,7 +1,8 @@
 # Copyright: Anki Software, LLC and contributors
 # License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
-"""RWKV settings that apply outside of time budgets.
+"""The SRS Advanced Options dialog, and the RWKV settings in it that apply
+outside of time budgets.
 
 With "Enable RWKV on all decks", a deck that no time budget covers is also
 studied weakest-first: its due cards are shown lowest predicted recall
@@ -72,6 +73,12 @@ class RwkvOptionsDialog(QDialog):
         help_label.setEnabled(False)
         layout.addWidget(help_label)
 
+        redo_onboarding = QPushButton(tr.qt_misc_onboarding_redo(), self)
+        # so that Enter still means OK
+        redo_onboarding.setAutoDefault(False)
+        qconnect(redo_onboarding.clicked, self.on_redo_onboarding)
+        layout.addWidget(redo_onboarding, alignment=Qt.AlignmentFlag.AlignLeft)
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -84,6 +91,11 @@ class RwkvOptionsDialog(QDialog):
 
     def options_from_dialog(self) -> RwkvOptions:
         return RwkvOptions(all_decks=self.all_decks.isChecked())
+
+    def on_redo_onboarding(self) -> None:
+        # closed first, as the answers replace the settings shown here
+        self.reject()
+        self.mw.on_onboarding()
 
     def accept(self) -> None:
         assert self.mw.col is not None

@@ -118,15 +118,15 @@ qt-misc-time-budget-weekday-minutes = Minutes per day per week
 qt-misc-time-budget-help-weekday-minutes = Set the time aside for each day of the week, in place of the deck's single daily time. Set a day to 0 to skip the deck that day.
 qt-misc-time-budget-minutes-range = { $min }-{ $max }
 
-qt-misc-rwkv-options-title = RWKV Options
-qt-misc-rwkv-options-menu = RWKV Options
+qt-misc-rwkv-options-title = SRS Advanced Options
+qt-misc-rwkv-options-menu = SRS Advanced Options
 qt-misc-rwkv-all-decks = Enable RWKV on all decks
 qt-misc-rwkv-all-decks-help = Without this, only decks with a time budget are studied with RWKV. With it, every other deck is too: its due cards are shown lowest predicted recall first, within the deck's usual daily limits.
 
 ## Questions asked the first time Simple SRS is used
 
 qt-misc-onboarding-title = Welcome to Simple SRS
-# Menu item that asks the first-use questions again.
+# Button in SRS Advanced Options that asks the first-use questions again.
 qt-misc-onboarding-redo = Redo Onboarding Selections
 qt-misc-onboarding-step = { $current } of { $last }
 qt-misc-onboarding-back = Back
@@ -138,15 +138,15 @@ qt-misc-onboarding-used-anki = Have you used Anki before?
 qt-misc-onboarding-yes = Yes
 qt-misc-onboarding-no = No
 qt-misc-onboarding-prediction = How should Simple SRS predict what you'll remember?
-qt-misc-onboarding-neural-net = Neural net
-qt-misc-onboarding-neural-net-help = More accurate
+qt-misc-onboarding-neural-net = Neural net (RWKV)
+qt-misc-onboarding-neural-net-help = More accurate algorithm
 qt-misc-onboarding-fsrs = FSRS
 qt-misc-onboarding-fsrs-help = Anki's standard algorithm
 qt-misc-onboarding-target = How do you want to set your daily studying?
 qt-misc-onboarding-time-based = Time-based study
-qt-misc-onboarding-time-based-help = Study for a set number of minutes
-qt-misc-onboarding-due-counts = Due card counts
-qt-misc-onboarding-due-counts-help = Study time will be highly variable
+qt-misc-onboarding-time-based-help = Study for a specified amount of minutes per deck each day
+qt-misc-onboarding-due-counts = Classic Anki
+qt-misc-onboarding-due-counts-help = Study time will be highly variable across days, not recommended if using neural net predictions
 qt-misc-onboarding-deck-minutes = How long do you want to study each deck per day?
 qt-misc-onboarding-minutes-per-day = min per day
 qt-misc-onboarding-total = Total: { $minutes } min a day
