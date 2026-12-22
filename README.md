@@ -29,8 +29,8 @@ Decks without a daily study time keep Anki's usual counts, so you can mix both m
 
 The **Retention Over Time** graph in the stats screen, and at the completion of the day's reviews, shows your rolling pass rate over the previous 14 days. Check where the line sits and adjust:
 
-| Retention                 | What to do                                                          |
-| ------------------------- | ------------------------------------------------------------------- |
-| Above the target (yellow) | Add more new cards per day, or lower your daily study time          |
+| Retention                 | What to do                                                                |
+| ------------------------- | ------------------------------------------------------------------------- |
+| Above the target (yellow) | Add more new cards per day, or lower your daily study time                |
 | Within the target (green) | You're in an efficient state, which is fine. Keep an eye on up/down trend |
-| Below the target (red)    | Add fewer new cards per day, and/or increase your daily study time      |
+| Below the target (red)    | Add fewer new cards per day, and/or increase your daily study time        |
