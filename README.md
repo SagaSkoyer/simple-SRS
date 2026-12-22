@@ -1,6 +1,6 @@
 # Simple SRS
 
-This repo contains a simple user-friendly fork of the [Anki](https://github.com/ankitects/anki) SRS program in addition to [Jona's fork](https://github.com/JSchoreels/anki/releases).
+This repo contains a simple user-friendly fork of the [Anki](https://github.com/ankitects/anki) SRS program with additional features from [Jona's fork](https://github.com/JSchoreels/anki/releases), some I've added myself, and an overall design goal to better support both power-users and brand new Anki users.
 
 **To Install:** Pull the latest Windows 'Simple SRS' or Android APK installer from the [releases page](https://github.com/SagaSkoyer/simple-SRS/releases).
 
@@ -9,6 +9,7 @@ This repo contains a simple user-friendly fork of the [Anki](https://github.com/
 - Simplified new user onboarding for any new learners setting up Anki for the very first time
 - Always cross-compatible with Anki decks and collections _(no effort to switch back and forth, just launch your preferred application, you can install the program and your decks will be available by default)_
 - Neural net (RWKV) review mode is optionally enabled for more accurate scheduling. This model runs in the background during reviews to remain user-responsive during reviews, and can be run on most PCs and Android smartphones without issue -- you don't need high end or new hardware.
+- _Coming soon:_ Better leech management
 
 ## Feature: Set study time per day
 
