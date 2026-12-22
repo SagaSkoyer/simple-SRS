@@ -24,8 +24,8 @@ Give a deck a number of minutes per day, and the deck list shows the **time left
 
 The **Retention Over Time** graph in the stats screen shows your pass rate over the previous 14 days. Check where the line sits and adjust:
 
-| Retention | What to do |
-| --- | --- |
-| Above the target (yellow) | Add more new cards per day, or lower your daily study time |
+| Retention                 | What to do                                                          |
+| ------------------------- | ------------------------------------------------------------------- |
+| Above the target (yellow) | Add more new cards per day, or lower your daily study time          |
 | Within the target (green) | Keep going. The striped band is the ideal range, 80%–90% by default |
-| Below the target (red) | Add fewer new cards per day, or increase your daily study time |
+| Below the target (red)    | Add fewer new cards per day, or increase your daily study time      |
