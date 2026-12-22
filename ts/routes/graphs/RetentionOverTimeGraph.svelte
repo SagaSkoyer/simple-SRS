@@ -89,17 +89,11 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
             </div>
             <div>
                 <span class="swatch target"></span>
-                {tr.statisticsRetentionOverTimeTargetBand({
-                    min: String(Math.round(band.min * 100)),
-                    max: String(Math.round(band.max * 100)),
-                })}
+                {tr.statisticsRetentionOverTimeTargetBand()}
             </div>
             <div>
                 <span class="swatch ideal"></span>
-                {tr.statisticsRetentionOverTimeIdealBand({
-                    min: String(Math.round(band.idealMin * 100)),
-                    max: String(Math.round(band.idealMax * 100)),
-                })}
+                {tr.statisticsRetentionOverTimeIdealBand()}
             </div>
             <div>
                 <span class="swatch below"></span>
