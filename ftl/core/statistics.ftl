@@ -140,14 +140,15 @@ statistics-retention-over-time-title = Retention Over Time
 statistics-retention-over-time-subtitle = Pass rate over the previous 14 days, for cards with an interval > 1 day.
 # Tooltip line, eg "Retention: 91.2% (120 reviews)"
 statistics-retention-over-time-value = Retention: { $percent }% ({ $reviews } reviews)
-# Caption under the graph. min/max are the minimum and maximum desired
-# retention set in the deck's RWKV time budget.
-statistics-retention-over-time-target-band = Target retention from this deck's time budget: { $min }%–{ $max }%
-# Caption under the graph, beside a hatched swatch. min/max bound the band
-# inside the target retention that the time budget aims for.
-statistics-retention-over-time-ideal-band = Ideal retention inside the target: { $min }%–{ $max }%
-statistics-retention-over-time-above-target = Higher than target retention: Add more cards per day, or lower time per day
-statistics-retention-over-time-below-target = Lower than target retention: Add less cards per day, or increase daily study time
+# Captions under the graph, each beside a swatch in the color of the band it
+# describes. The acceptable band is the range between the minimum and maximum
+# desired retention set in the deck's RWKV time budget.
+statistics-retention-over-time-above-target = Higher retention (inefficient): Add more cards per day, or decrease study time per day
+statistics-retention-over-time-target-band = Acceptable retention rate
+# Beside a hatched swatch: the part of the acceptable band that the time budget
+# aims for.
+statistics-retention-over-time-ideal-band = Ideal retention rate
+statistics-retention-over-time-below-target = Lower than target retention: Add less cards per day, or increase study time per day
 
 ##
 
