@@ -3,6 +3,7 @@
 package com.ichi2.anki.timebudget
 
 import android.content.Context
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -298,7 +299,7 @@ private class TimeBudgetDialog(
     ): View {
         val block = context.column()
         val row = context.row()
-        block.setPaddingRelative(indent(limit.parentNames.size), 0, 0, 0)
+        block.setPaddingRelative(indent(limit.parentNames.size + 1), 0, 0, 0)
         val name = context.paragraph(limit.basename)
         val arrow = if (hasSubdecks) subdecksButton(limit) else null
         val value = limitButton(limit)
@@ -323,6 +324,12 @@ private class TimeBudgetDialog(
 
     private fun limitButton(limit: DeckNewLimit) =
         Button(context, null, android.R.attr.borderlessButtonStyle).apply {
+            // underlined like the minutes, as it can be changed too
+            val field = EditText(context)
+            background = field.background
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, field.textSize)
+            typeface = field.typeface
             setOnClickListener { editLimit(limit.deckId) }
         }
 

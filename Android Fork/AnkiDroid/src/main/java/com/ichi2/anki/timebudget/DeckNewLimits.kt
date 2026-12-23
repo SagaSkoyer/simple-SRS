@@ -48,7 +48,7 @@ data class DeckNewLimit(
 /** The new card limit of every normal deck, each parent directly before its subdecks. */
 fun Collection.newCardLimits(): List<DeckNewLimit> {
     val presetLimits = decks.allConfig().associate { it.id to it.new.perDay }
-    val decksById = decks.all().associateBy { it.id }
+    val decksById = decks.getAllLegacy().associateBy { it.id }
     val day = sched.today
     return decks.allNamesAndIds(skipEmptyDefault = true, includeFiltered = false).map { entry ->
         val deck = decksById.getValue(entry.id)
