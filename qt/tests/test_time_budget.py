@@ -4,16 +4,22 @@
 import os
 import tempfile
 
+import pytest
+
 from anki.collection import Collection
 from anki.decks import DeckId
 from aqt.time_budget import (
     DeckBudget,
+    DeckNewLimit,
     DeckOverrides,
     TimeBudgetSettings,
+    capping_parent,
     format_remaining,
     load_settings,
+    new_card_limits,
     remaining_for_deck,
     save_settings,
+    set_new_card_limit,
 )
 
 
@@ -268,3 +274,135 @@ def test_done_is_only_worked_out_when_asked() -> None:
         assert col.sched.time_budget_status(check_done=True)[0].done
     finally:
         col.close()
+
+
+def test_new_card_limits_use_the_preset_until_overridden() -> None:
+    col = _collection()
+    try:
+        child = DeckId(col.decks.id("Languages::Spanish"))
+
+        def limits() -> dict[str, DeckNewLimit]:
+            return {deck.name: deck for deck in new_card_limits(col)}
+
+        # each parent comes directly before its subdecks
+        assert list(limits()) == ["Languages", "Languages::Spanish"]
+        assert limits()["Languages::Spanish"].override is None
+        assert limits()["Languages::Spanish"].limit == 100
+
+        # 0 is a limit too
+        set_new_card_limit(col, child, 0)
+        assert limits()["Languages::Spanish"].limit == 0
+        assert limits()["Languages"].override is None
+
+        set_new_card_limit(col, child, None)
+        assert limits()["Languages::Spanish"].override is None
+
+        deck = col.decks.get(child)
+        assert deck is not None
+        deck["newLimitToday"] = {"limit": 3, "today": col.sched.today}
+        col.decks.update_dict(deck)
+        assert limits()["Languages::Spanish"].today == 3
+        # yesterday's no longer counts
+        deck["newLimitToday"] = {"limit": 3, "today": col.sched.today - 1}
+        col.decks.update_dict(deck)
+        assert limits()["Languages::Spanish"].today is None
+    finally:
+        col.close()
+
+
+def test_the_lowest_limit_above_a_deck_caps_it() -> None:
+    decks = {
+        name: DeckNewLimit(DeckId(0), name, preset=100, override=override)
+        for name, override in (("A", 30), ("A::B", 10), ("A::B::C", 20), ("D", None))
+    }
+    assert capping_parent(decks["A::B::C"], decks) is decks["A::B"]
+    assert capping_parent(decks["A::B"], decks) is None
+    assert capping_parent(decks["A"], decks) is None
+
+
+@pytest.fixture
+def dialog(qapp, mw, monkeypatch):
+    """The dialog on a collection with a parent, its subdeck and another deck,
+    saving limits at once rather than in the background."""
+    from aqt import time_budget
+    from aqt.qt import QWidget
+
+    class Window(QWidget):
+        def reset(self) -> None:
+            pass
+
+    class ImmediateOp:
+        def __init__(self, parent, op) -> None:
+            self.result = op(window.col)
+
+        def success(self, callback):
+            self.callback = callback
+            return self
+
+        def run_in_background(self) -> None:
+            self.callback(self.result)
+
+    window = Window()
+    window.col = _collection()
+    window.col.decks.id("Languages::Spanish")
+    window.col.decks.id("Other")
+    monkeypatch.setattr(time_budget, "CollectionOp", ImmediateOp)
+    monkeypatch.setattr(time_budget, "restoreGeom", lambda *_args: None)
+    monkeypatch.setattr(time_budget, "saveGeom", lambda *_args: None)
+    dialog = time_budget.TimeBudgetDialog(window)
+    yield dialog
+    dialog.close()
+    window.col.close()
+
+
+def _row_of(dialog, name: str) -> int:
+    return [deck.name for deck in dialog.limits].index(name)
+
+
+def test_subdecks_are_shown_when_their_parent_is_expanded(dialog) -> None:
+    child = _row_of(dialog, "Languages::Spanish")
+    assert dialog.table.isRowHidden(child)
+    dialog.arrows["Languages"].click()
+    assert not dialog.table.isRowHidden(child)
+    dialog.arrows["Languages"].click()
+    assert dialog.table.isRowHidden(child)
+    # only top-level decks have a time
+    assert [row.name for row in dialog.rows] == ["Languages", "Other"]
+
+
+def test_a_limit_is_saved_without_accepting_the_dialog(dialog) -> None:
+    from aqt.qt import QKeyEvent, Qt
+
+    dialog.arrows["Languages"].click()
+    child = dialog.limit_cells[_row_of(dialog, "Languages::Spanish")]
+    child.value.click()
+    child.spin.setValue(150)
+    enter = QKeyEvent(
+        QKeyEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier
+    )
+    child.spin.keyPressEvent(enter)
+    # Enter must not reach the dialog, which would close it
+    assert enter.isAccepted() and dialog.isVisible()
+    assert child.value.text() == "150"
+    assert "100" in _plain(child.note.text())
+    limits = {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
+    assert limits["Languages::Spanish"].override == 150
+
+    child.value.click()
+    child.use_preset.click()
+    limits = {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
+    assert limits["Languages::Spanish"].override is None
+
+
+def test_ok_saves_a_limit_that_is_still_being_edited(dialog) -> None:
+    parent = dialog.limit_cells[_row_of(dialog, "Languages")]
+    other = dialog.limit_cells[_row_of(dialog, "Other")]
+    # opened but not changed: the deck keeps following its preset
+    other.value.click()
+    parent.value.click()
+    parent.spin.setValue(40)
+    col = dialog.mw.col
+    dialog.accept()
+    limits = {deck.name: deck for deck in new_card_limits(col)}
+    assert limits["Languages"].override == 40
+    assert limits["Other"].override is None

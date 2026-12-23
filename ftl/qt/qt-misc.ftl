@@ -82,7 +82,20 @@ qt-misc-time-budget-intro = Decks with a time budget are studied with RWKV-Insta
 qt-misc-time-budget-intro-fsrs = Decks with a time budget are studied by the recall FSRS predicts. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day's time is used up.
 qt-misc-time-budget-deck = Deck
 qt-misc-time-budget-enabled = Enabled
-qt-misc-time-budget-minutes = Minutes per day
+qt-misc-time-budget-minutes = Max minutes per day
+qt-misc-time-budget-new-limit = Max new cards per day
+qt-misc-time-budget-new-limit-edit = Change the max new cards per day of { $deck }
+# Shown while editing the limit of a deck that does not use its preset's.
+qt-misc-time-budget-new-limit-use-preset = Use preset ({ $limit })
+# Shown below the limit of a subdeck when a deck above it ($deck) has a lower one.
+qt-misc-time-budget-new-limit-capped = Capped at { $limit } by { $deck }
+qt-misc-time-budget-new-limit-today = Today only: { $limit }
+qt-misc-time-budget-new-limit-saved-note = New card maximums are saved as soon as you press Save. Everything else is saved with OK.
+# $setting is the label of the "Respect deck new card limit" setting.
+qt-misc-time-budget-new-limits-off = "{ $setting }" is off, so these maximums don't limit time based study.
+qt-misc-time-budget-expand-all = Expand all
+qt-misc-time-budget-collapse-all = Collapse all
+qt-misc-time-budget-toggle-subdecks = Show or hide the subdecks of { $deck }
 qt-misc-time-budget-max-reviews = Max reviews per card per day
 qt-misc-time-budget-min-dr = Minimum DR %
 qt-misc-time-budget-max-dr = Maximum DR %

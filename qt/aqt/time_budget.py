@@ -17,11 +17,11 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 import aqt
 from anki.cards import Card
-from anki.collection import Collection
+from anki.collection import Collection, OpChanges
 from anki.decks import DeckId
 from anki.scheduler.base import TimeBudgetDeck
 from aqt import gui_hooks
-from aqt.operations import QueryOp
+from aqt.operations import CollectionOp, QueryOp
 from aqt.qt import *
 from aqt.utils import disable_help_button, restoreGeom, saveGeom, showWarning, tr
 
@@ -303,6 +303,85 @@ def top_level_decks(col: Collection) -> list[tuple[DeckId, str]]:
     ]
 
 
+MAX_NEW_PER_DAY = 9999
+
+
+@dataclass
+class DeckNewLimit:
+    """The most new cards a deck may introduce per day."""
+
+    deck_id: DeckId
+    name: str
+    # the limit of the deck's preset
+    preset: int
+    # the deck's own limit, used in place of the preset's
+    override: int | None = None
+    # a limit for today alone, used in place of both
+    today: int | None = None
+
+    @property
+    def limit(self) -> int:
+        """The regular limit: the deck's own, or its preset's."""
+        return self.preset if self.override is None else self.override
+
+    @property
+    def basename(self) -> str:
+        return self.name.rsplit("::", 1)[-1]
+
+    @property
+    def parent_names(self) -> list[str]:
+        """The names of the decks above this one, outermost first."""
+        parts = self.name.split("::")
+        return ["::".join(parts[:end]) for end in range(1, len(parts))]
+
+
+def new_card_limits(col: Collection) -> list[DeckNewLimit]:
+    """The new card limit of every normal deck, each parent directly before
+    its subdecks."""
+    preset_limits = {
+        int(preset["id"]): int(preset["new"]["perDay"])
+        for preset in col.decks.all_config()
+    }
+    decks = {int(deck["id"]): deck for deck in col.decks.all()}
+    day = col.sched.today
+    limits = []
+    for entry in col.decks.all_names_and_ids(
+        skip_empty_default=True, include_filtered=False
+    ):
+        deck = decks[entry.id]
+        today = deck.get("newLimitToday")
+        limits.append(
+            DeckNewLimit(
+                deck_id=DeckId(entry.id),
+                name=entry.name,
+                # a deck whose preset is missing uses the default one
+                preset=preset_limits.get(int(deck["conf"]), preset_limits[1]),
+                override=deck.get("newLimit"),
+                today=today["limit"] if today and today["today"] == day else None,
+            )
+        )
+    return limits
+
+
+def capping_parent(
+    deck: DeckNewLimit, by_name: dict[str, DeckNewLimit]
+) -> DeckNewLimit | None:
+    """The deck above this one that holds it below its own limit, if any."""
+    parents = [by_name[name] for name in deck.parent_names if name in by_name]
+    lowest = min(parents, key=lambda parent: parent.limit, default=None)
+    return lowest if lowest is not None and lowest.limit < deck.limit else None
+
+
+def set_new_card_limit(
+    col: Collection, deck_id: DeckId, limit: int | None
+) -> OpChanges:
+    """Give a deck a new card limit of its own, or None to use its preset's."""
+    deck = col.decks.get(deck_id, default=False)
+    assert deck is not None
+    deck["newLimit"] = limit
+    return col.decks.update_dict(deck)
+
+
 def remaining_secs_by_deck(status: Sequence[TimeBudgetDeck]) -> dict[DeckId, int]:
     return {DeckId(deck.deck_id): deck.remaining_secs for deck in status}
 
@@ -338,15 +417,140 @@ def remaining_for_deck(col: Collection, deck_id: DeckId) -> int | None:
     return None
 
 
+class LimitSpinBox(QSpinBox):
+    """Enter saves and Escape cancels, without closing the dialog."""
+
+    submitted = pyqtSignal()
+    cancelled = pyqtSignal()
+
+    def keyPressEvent(self, event: QKeyEvent | None) -> None:
+        assert event is not None
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            event.accept()
+            self.interpretText()
+            self.submitted.emit()
+        elif event.key() == Qt.Key.Key_Escape:
+            event.accept()
+            self.cancelled.emit()
+        else:
+            super().keyPressEvent(event)
+
+
+class NewLimitCell(QWidget):
+    """A deck's new card limit: click the number to change it."""
+
+    FIELD_WIDTH = 80
+
+    def __init__(
+        self,
+        deck_name: str,
+        on_edit: Callable[[], None],
+        on_save: Callable[[int | None], None],
+        on_resize: Callable[[], None],
+    ) -> None:
+        super().__init__()
+        self._on_resize = on_resize
+        self.editing = False
+        self._overridden = False
+        self._note = ""
+
+        label = tr.qt_misc_time_budget_new_limit_edit(deck=deck_name)
+        self.value = QPushButton()
+        self.value.setToolTip(label)
+        self.value.setFixedWidth(self.FIELD_WIDTH)
+        qconnect(self.value.clicked, lambda _checked=False: on_edit())
+        self.spin = LimitSpinBox()
+        self.spin.setRange(0, MAX_NEW_PER_DAY)
+        self.spin.setFixedWidth(self.FIELD_WIDTH)
+        self.spin.setAccessibleName(label)
+        self.save = QPushButton(tr.actions_save())
+        self.cancel = QPushButton(tr.actions_cancel())
+        self.use_preset = QPushButton()
+        self.note = QLabel()
+        # Enter in the dialog should press OK, not one of these
+        for button in (self.value, self.save, self.cancel, self.use_preset):
+            button.setAutoDefault(False)
+
+        def save() -> None:
+            self.spin.interpretText()
+            on_save(self.spin.value())
+
+        qconnect(self.spin.submitted, save)
+        qconnect(self.spin.cancelled, self.stop_editing)
+        qconnect(self.save.clicked, lambda _checked=False: save())
+        qconnect(self.cancel.clicked, lambda _checked=False: self.stop_editing())
+        qconnect(self.use_preset.clicked, lambda _checked=False: on_save(None))
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 2, 4, 2)
+        layout.setSpacing(2)
+        fields = QHBoxLayout()
+        for widget in (self.value, self.spin, self.save, self.cancel):
+            fields.addWidget(widget)
+        fields.addStretch(1)
+        layout.addLayout(fields)
+        layout.addWidget(self.use_preset, alignment=Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.note)
+        # room for the buttons, so the column stays put when editing starts
+        margins = layout.contentsMargins()
+        self.setMinimumWidth(
+            self.FIELD_WIDTH
+            + self.save.sizeHint().width()
+            + self.cancel.sizeHint().width()
+            + 2 * max(fields.spacing(), 6)
+            + margins.left()
+            + margins.right()
+        )
+        self._refresh()
+
+    def show_limit(self, deck: DeckNewLimit, note: str) -> None:
+        self.value.setText(str(deck.limit))
+        self.use_preset.setText(
+            tr.qt_misc_time_budget_new_limit_use_preset(limit=str(deck.preset))
+        )
+        self._overridden = deck.override is not None
+        self._note = note
+        self.note.setText(note)
+        self.editing = False
+        self._refresh()
+
+    def start_editing(self) -> None:
+        self.editing = True
+        self.spin.setValue(int(self.value.text()))
+        self._refresh()
+        self.spin.setFocus()
+        self.spin.selectAll()
+
+    def stop_editing(self) -> None:
+        self.editing = False
+        self._refresh()
+
+    def pending_limit(self) -> int | None:
+        """A number typed but not saved yet."""
+        if not self.editing:
+            return None
+        self.spin.interpretText()
+        value = self.spin.value()
+        return None if value == int(self.value.text()) else value
+
+    def _refresh(self) -> None:
+        self.value.setVisible(not self.editing)
+        self.spin.setVisible(self.editing)
+        self.save.setVisible(self.editing)
+        self.cancel.setVisible(self.editing)
+        self.use_preset.setVisible(self.editing and self._overridden)
+        self.note.setVisible(bool(self._note) and not self.editing)
+        self._on_resize()
+
+
 @dataclass
 class DeckRow:
-    """The widgets of one row of the deck table."""
+    """The widgets of a top-level deck's row of the deck table."""
 
     deck_id: DeckId
     name: str
     enabled: QCheckBox
     enabled_cell: QWidget
-    name_item: QTableWidgetItem
     minutes: QSpinBox
     # shown in the minutes column instead when a week of times is set
     minutes_range: QLabel
@@ -354,13 +558,19 @@ class DeckRow:
 
 
 class TimeBudgetDialog(QDialog):
-    """Time per top-level deck, with the shared limits behind a toggle and
-    each deck's overrides behind its cog."""
+    """Time per top-level deck and new cards per deck, with the shared limits
+    behind a toggle and each deck's overrides behind its cog.
+
+    New card limits belong to the decks, not to these settings, so each is
+    saved on its own as it is changed."""
 
     COL_ENABLED = 0
     COL_DECK = 1
     COL_MINUTES = 2
-    COL_OVERRIDES = 3
+    COL_NEW_CARDS = 3
+    COL_OVERRIDES = 4
+    INDENT = 20
+    GEOMETRY_KEY = "timeBudgets2"
     DISABLED_OPACITY = 0.5
     # the cog only stands out for a deck that overrides something
     COG_UNSET_OPACITY = 0.3
@@ -376,7 +586,10 @@ class TimeBudgetDialog(QDialog):
         assert col is not None
         self.settings = load_settings(col)
         self.setup = load_setup(col)
-        self.decks = top_level_decks(col)
+        self.limits = new_card_limits(col)
+        self.decks = [
+            (deck.deck_id, deck.name) for deck in self.limits if not deck.parent_names
+        ]
 
         # Each deck's overrides are edited on their own page, which takes
         # the place of the deck list until it is closed again.
@@ -400,28 +613,71 @@ class TimeBudgetDialog(QDialog):
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
-        self.table = QTableWidget(len(self.decks), 4, self)
+        parent_names = {name for deck in self.limits for name in deck.parent_names}
+        if parent_names:
+            links = QHBoxLayout()
+            for text, expanded in (
+                (tr.qt_misc_time_budget_expand_all(), parent_names),
+                (tr.qt_misc_time_budget_collapse_all(), set[str]()),
+            ):
+                button = QToolButton(self)
+                button.setText(text)
+                button.setAutoRaise(True)
+                qconnect(
+                    button.clicked,
+                    lambda _checked=False, names=expanded: self._set_expanded(names),
+                )
+                links.addWidget(button)
+            links.addStretch(1)
+            layout.addLayout(links)
+
+        self.table = QTableWidget(len(self.limits), 5, self)
         self.table.setHorizontalHeaderLabels(
             [
                 tr.qt_misc_time_budget_enabled(),
                 tr.qt_misc_time_budget_deck(),
                 tr.qt_misc_time_budget_minutes(),
+                tr.qt_misc_time_budget_new_limit(),
                 "",
             ]
         )
         vertical = self.table.verticalHeader()
         if vertical is not None:
             vertical.setVisible(False)
+            # a row grows with the note or the buttons below its limit
+            vertical.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header = self.table.horizontalHeader()
         if header is not None:
             header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             header.setSectionResizeMode(self.COL_DECK, QHeaderView.ResizeMode.Stretch)
         self.rows: list[DeckRow] = []
-        for row, (did, name) in enumerate(self.decks):
-            self._populate_row(row, did, name, self._budget_of(did))
+        # per table row, unlike `rows`, which has the top-level decks only
+        self.name_cells: list[QWidget] = []
+        self.limit_cells: list[NewLimitCell] = []
+        self.arrows: dict[str, QToolButton] = {}
+        self.expanded: set[str] = set()
+        for table_row, deck in enumerate(self.limits):
+            self._populate_name(table_row, deck, has_subdecks=deck.name in parent_names)
+            if not deck.parent_names:
+                self._populate_row(
+                    table_row, deck.deck_id, deck.name, self._budget_of(deck.deck_id)
+                )
+            self._populate_limit(table_row, deck)
         for row in range(len(self.rows)):
             self._update_row(row)
+        self._show_limits()
+        self._set_expanded(set())
         layout.addWidget(self.table)
+        saved_note = QLabel(tr.qt_misc_time_budget_new_limit_saved_note())
+        saved_note.setWordWrap(True)
+        layout.addWidget(saved_note)
+        self.limits_off = QLabel(
+            tr.qt_misc_time_budget_new_limits_off(
+                setting=tr.qt_misc_time_budget_limit_new_cards()
+            )
+        )
+        self.limits_off.setWordWrap(True)
+        layout.addWidget(self.limits_off)
 
         self.advanced_toggle = QToolButton(self)
         self.advanced_toggle.setCheckable(True)
@@ -475,6 +731,11 @@ class TimeBudgetDialog(QDialog):
         self.limit_new_cards = QCheckBox(tr.qt_misc_time_budget_limit_new_cards(), self)
         self.limit_new_cards.setChecked(self.settings.limit_new_cards)
         self.limit_new_cards.setToolTip(tr.qt_misc_time_budget_help_limit_new_cards())
+        self.limits_off.setVisible(not self.settings.limit_new_cards)
+        qconnect(
+            self.limit_new_cards.toggled,
+            lambda checked: self.limits_off.setVisible(not checked),
+        )
         form.addRow(self.limit_new_cards)
 
         # card order: drag to reorder
@@ -506,8 +767,9 @@ class TimeBudgetDialog(QDialog):
         layout.addWidget(buttons)
         self.stack.addWidget(main_page)
 
-        self.resize(600, 400)
-        restoreGeom(self, "timeBudgets")
+        self.resize(860, 520)
+        # a new key, as a size saved before the new cards column is too narrow
+        restoreGeom(self, self.GEOMETRY_KEY)
         self.show()
 
     def _budget_of(self, deck_id: DeckId) -> DeckBudget | None:
@@ -539,46 +801,129 @@ class TimeBudgetDialog(QDialog):
             spin.setSuffix(suffix)
         return spin
 
-    def _populate_row(
-        self, row: int, deck_id: DeckId, name: str, deck: DeckBudget | None
-    ) -> None:
-        # The table shows its cell widgets when laying out, so each widget
-        # sits in a container whose contents can be hidden or faded.
-        def container(*widgets: QWidget) -> QWidget:
-            cell = QWidget(self.table)
-            layout = QHBoxLayout(cell)
-            layout.setContentsMargins(0, 0, 0, 0)
-            for widget in widgets:
-                widget.setParent(cell)
-                layout.addWidget(widget)
-            return cell
+    def _container(self, *widgets: QWidget) -> QWidget:
+        """The table shows its cell widgets when laying out, so each widget
+        sits in a container whose contents can be hidden or faded."""
+        cell = QWidget(self.table)
+        layout = QHBoxLayout(cell)
+        layout.setContentsMargins(0, 0, 0, 0)
+        for widget in widgets:
+            widget.setParent(cell)
+            layout.addWidget(widget)
+        return cell
 
+    def _populate_name(
+        self, table_row: int, deck: DeckNewLimit, has_subdecks: bool
+    ) -> None:
+        arrow = QToolButton()
+        arrow.setAutoRaise(True)
+        arrow.setArrowType(Qt.ArrowType.RightArrow)
+        if has_subdecks:
+            tip = tr.qt_misc_time_budget_toggle_subdecks(deck=deck.basename)
+            arrow.setToolTip(tip)
+            arrow.setAccessibleName(tip)
+            qconnect(
+                arrow.clicked,
+                lambda _checked=False: self._set_expanded(self.expanded ^ {deck.name}),
+            )
+            self.arrows[deck.name] = arrow
+        else:
+            # keeps its place, so that names line up
+            policy = arrow.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            arrow.setSizePolicy(policy)
+            arrow.hide()
+        label = QLabel(deck.basename)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setToolTip(deck.name)
+        cell = self._container(arrow, label)
+        layout = cell.layout()
+        assert isinstance(layout, QHBoxLayout)
+        layout.setContentsMargins(self.INDENT * len(deck.parent_names), 0, 0, 0)
+        layout.addStretch(1)
+        self.table.setCellWidget(table_row, self.COL_DECK, cell)
+        self.name_cells.append(cell)
+
+    def _populate_limit(self, table_row: int, deck: DeckNewLimit) -> None:
+        cell = NewLimitCell(
+            deck.basename,
+            on_edit=lambda: self._edit_limit(table_row),
+            on_save=lambda limit: self._save_limit(deck.deck_id, limit),
+            on_resize=lambda: self.table.resizeRowToContents(table_row),
+        )
+        self.table.setCellWidget(table_row, self.COL_NEW_CARDS, cell)
+        self.limit_cells.append(cell)
+
+    def _set_expanded(self, names: set[str]) -> None:
+        """Show the subdecks of the named decks only."""
+        self.expanded = set(names)
+        for name, arrow in self.arrows.items():
+            arrow.setArrowType(
+                Qt.ArrowType.DownArrow
+                if name in self.expanded
+                else Qt.ArrowType.RightArrow
+            )
+        for table_row, deck in enumerate(self.limits):
+            hidden = not self.expanded.issuperset(deck.parent_names)
+            if hidden:
+                self.limit_cells[table_row].stop_editing()
+            self.table.setRowHidden(table_row, hidden)
+
+    def _show_limits(self) -> None:
+        by_name = {deck.name: deck for deck in self.limits}
+        for deck, cell in zip(self.limits, self.limit_cells):
+            note = ""
+            if deck.today is not None:
+                note = tr.qt_misc_time_budget_new_limit_today(limit=str(deck.today))
+            elif parent := capping_parent(deck, by_name):
+                note = tr.qt_misc_time_budget_new_limit_capped(
+                    limit=str(parent.limit), deck=parent.basename
+                )
+            cell.show_limit(deck, note)
+
+    def _edit_limit(self, table_row: int) -> None:
+        for cell in self.limit_cells:
+            cell.stop_editing()
+        self.limit_cells[table_row].start_editing()
+
+    def _save_limit(self, deck_id: DeckId, limit: int | None) -> None:
+        def on_saved(_changes: OpChanges) -> None:
+            assert self.mw.col is not None
+            limits = {deck.deck_id: deck for deck in new_card_limits(self.mw.col)}
+            self.limits = [limits.get(deck.deck_id, deck) for deck in self.limits]
+            self._show_limits()
+
+        CollectionOp(
+            parent=self, op=lambda col: set_new_card_limit(col, deck_id, limit)
+        ).success(on_saved).run_in_background()
+
+    def _populate_row(
+        self, table_row: int, deck_id: DeckId, name: str, deck: DeckBudget | None
+    ) -> None:
+        container = self._container
+        index = len(self.rows)
         enabled = QCheckBox()
         enabled.setChecked(deck is not None and deck.enabled)
         enabled_cell = container(enabled)
         enabled_cell.layout().setAlignment(Qt.AlignmentFlag.AlignCenter)  # type: ignore[union-attr]
-        self.table.setCellWidget(row, self.COL_ENABLED, enabled_cell)
-
-        item = QTableWidgetItem(name)
-        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        self.table.setItem(row, self.COL_DECK, item)
+        self.table.setCellWidget(table_row, self.COL_ENABLED, enabled_cell)
 
         minutes = self._spin(1, MAX_MINUTES, (deck or DeckBudget()).minutes)
         minutes_range = QLabel()
         minutes_range.setEnabled(False)
         minutes_range.setToolTip(tr.qt_misc_time_budget_help_weekday_minutes())
         self.table.setCellWidget(
-            row, self.COL_MINUTES, container(minutes, minutes_range)
+            table_row, self.COL_MINUTES, container(minutes, minutes_range)
         )
 
         cog = QToolButton()
         cog.setText("\N{GEAR}\N{VARIATION SELECTOR-16}")
         cog.setAutoRaise(True)
         cog.setToolTip(tr.qt_misc_time_budget_overrides_open(deck=name))
-        qconnect(cog.clicked, lambda _checked=False, row=row: self._show_overrides(row))
+        qconnect(cog.clicked, lambda _checked=False: self._show_overrides(index))
         cog_cell = container(cog)
         cog_cell.layout().setAlignment(Qt.AlignmentFlag.AlignRight)  # type: ignore[union-attr]
-        self.table.setCellWidget(row, self.COL_OVERRIDES, cog_cell)
+        self.table.setCellWidget(table_row, self.COL_OVERRIDES, cog_cell)
 
         self.rows.append(
             DeckRow(
@@ -586,13 +931,12 @@ class TimeBudgetDialog(QDialog):
                 name=name,
                 enabled=enabled,
                 enabled_cell=enabled_cell,
-                name_item=item,
                 minutes=minutes,
                 minutes_range=minutes_range,
                 cog=cog,
             )
         )
-        qconnect(enabled.toggled, lambda _checked, row=row: self._update_row(row))
+        qconnect(enabled.toggled, lambda _checked: self._update_row(index))
 
     def _update_row(self, index: int) -> None:
         """Fades a deck that is not enabled and hides its settings, and
@@ -604,9 +948,11 @@ class TimeBudgetDialog(QDialog):
         effect = QGraphicsOpacityEffect(row.enabled_cell)
         effect.setOpacity(opacity)
         row.enabled_cell.setGraphicsEffect(effect)
-        colour = self.table.palette().color(QPalette.ColorRole.Text)
-        colour.setAlphaF(opacity)
-        row.name_item.setForeground(colour)
+        for deck, name_cell in zip(self.limits, self.name_cells):
+            if deck.name.split("::", 1)[0] == row.name:
+                name_effect = QGraphicsOpacityEffect(name_cell)
+                name_effect.setOpacity(opacity)
+                name_cell.setGraphicsEffect(name_effect)
 
         overrides = self.overrides[row.deck_id]
         span = overrides.minutes_range()
@@ -753,12 +1099,16 @@ class TimeBudgetDialog(QDialog):
             return
         assert self.mw.col is not None
         save_settings(self.mw.col, settings)
-        saveGeom(self, "timeBudgets")
+        # a number typed without pressing Save would otherwise be lost
+        for deck, cell in zip(self.limits, self.limit_cells):
+            if (limit := cell.pending_limit()) is not None:
+                set_new_card_limit(self.mw.col, deck.deck_id, limit)
+        saveGeom(self, self.GEOMETRY_KEY)
         super().accept()
         self.mw.reset()
 
     def reject(self) -> None:
-        saveGeom(self, "timeBudgets")
+        saveGeom(self, self.GEOMETRY_KEY)
         super().reject()
 
 

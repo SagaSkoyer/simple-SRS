@@ -3,8 +3,11 @@
 package com.ichi2.anki.timebudget
 
 import android.content.Context
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
@@ -15,29 +18,25 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import com.ichi2.anki.CollectionManager.withCol
+import com.ichi2.anki.CommonString
 import com.ichi2.anki.R
+import com.ichi2.anki.common.utils.dp
 import com.ichi2.anki.launchCatchingTask
 import com.ichi2.anki.libanki.DeckId
+import com.ichi2.anki.observability.undoableOp
 
 /**
- * The time per top-level deck, with the limits shared by all enabled decks behind a toggle and
- * each deck's overrides behind its cog.
+ * The time per top-level deck and new cards per deck, with the limits shared by all enabled decks
+ * behind a toggle and each deck's overrides behind its cog.
+ * New card limits belong to the decks, not to these settings, so each is saved as it is changed.
  * The Android counterpart of TimeBudgetDialog in qt/aqt/time_budget.py.
  *
  * @param onSaved called after the settings were saved, eg. to refresh the deck list
  */
 fun FragmentActivity.showTimeBudgetDialog(onSaved: () -> Unit) {
     launchCatchingTask {
-        val (settings, decks) =
-            withCol {
-                val topLevelDecks =
-                    decks
-                        .allNamesAndIds(skipEmptyDefault = true, includeFiltered = false)
-                        .filter { "::" !in it.name }
-                        .map { it.id to it.name }
-                loadTimeBudgetSettings() to topLevelDecks
-            }
-        TimeBudgetDialog(this@showTimeBudgetDialog, settings, decks) { updated ->
+        val (settings, limits) = withCol { loadTimeBudgetSettings() to newCardLimits() }
+        TimeBudgetDialog(this@showTimeBudgetDialog, settings, limits) { updated ->
             launchCatchingTask {
                 withCol { saveTimeBudgetSettings(updated) }
                 onSaved()
@@ -56,14 +55,32 @@ private class DeckRowViews(
     val cog: ImageButton,
 )
 
+/** The widgets that show one deck's new card limit, for top-level decks and subdecks alike. */
+private class NewLimitViews(
+    /** The whole of a subdeck's row, or the block of a top-level deck. */
+    val row: View,
+    /** The deck's name, faded with its top-level deck. Null for that deck itself. */
+    val name: View?,
+    val value: Button,
+    val note: TextView,
+    /** Shows and hides the subdecks. Null for a deck without any. */
+    val arrow: ImageButton?,
+)
+
 private class TimeBudgetDialog(
-    private val context: Context,
+    private val context: FragmentActivity,
     private val settings: TimeBudgetSettings,
-    private val decks: List<Pair<DeckId, String>>,
+    private var limits: List<DeckNewLimit>,
     private val onSave: (TimeBudgetSettings) -> Unit,
 ) {
     private val padding = context.timeBudgetPadding
+    private val decks: List<Pair<DeckId, String>> =
+        limits.filter { it.parentNames.isEmpty() }.map { it.deckId to it.name }
     private val rows = mutableMapOf<DeckId, DeckRowViews>()
+    private val limitViews = mutableMapOf<DeckId, NewLimitViews>()
+
+    /** The names of the decks whose subdecks are shown. */
+    private var expanded = emptySet<String>()
     private lateinit var advanced: LinearLayout
     private lateinit var advancedToggle: TextView
     private lateinit var maxReviews: EditText
@@ -114,9 +131,32 @@ private class TimeBudgetDialog(
         if (decks.isEmpty()) {
             content.addView(context.paragraph(context.getString(R.string.time_budget_no_decks)))
         }
-        for ((did, name) in decks) {
-            content.addView(deckRow(did, name, settings.decks[did]))
+        val parents = limits.flatMap { it.parentNames }.toSet()
+        for (deck in limits) {
+            val hasSubdecks = deck.name in parents
+            content.addView(
+                if (deck.parentNames.isEmpty()) {
+                    deckBlock(deck, settings.decks[deck.deckId], hasSubdecks)
+                } else {
+                    subdeckRow(deck, hasSubdecks)
+                },
+            )
         }
+        for ((did, _) in decks) updateRow(did)
+        showLimits()
+        setExpanded(emptySet())
+        if (limits.isNotEmpty()) {
+            content.addView(context.helpText(R.string.time_budget_new_limit_saved_note))
+        }
+        val limitsOff =
+            context.paragraph(
+                context.getString(
+                    R.string.time_budget_new_limits_off,
+                    context.getString(R.string.time_budget_limit_new_cards),
+                ),
+            )
+        limitsOff.isVisible = !settings.limitNewCards
+        content.addView(limitsOff)
 
         advancedToggle =
             TextView(context).apply {
@@ -170,6 +210,7 @@ private class TimeBudgetDialog(
             CheckBox(context).apply {
                 setText(R.string.time_budget_limit_new_cards)
                 isChecked = settings.limitNewCards
+                setOnCheckedChangeListener { _, checked -> limitsOff.isVisible = !checked }
             }
         advanced.addView(limitNewCards)
         advanced.addView(context.helpText(R.string.time_budget_help_limit_new_cards))
@@ -190,12 +231,17 @@ private class TimeBudgetDialog(
         return ScrollView(context).apply { addView(content) }
     }
 
-    private fun deckRow(
-        did: DeckId,
-        name: String,
+    /** A top-level deck: its name, with its time and its new card limit on lines below. */
+    private fun deckBlock(
+        limit: DeckNewLimit,
         deck: DeckBudget?,
+        hasSubdecks: Boolean,
     ): View {
+        val did = limit.deckId
+        val name = limit.name
+        val block = context.column()
         val row = context.row()
+        val arrow = if (hasSubdecks) subdecksButton(limit) else null
         val enabled =
             CheckBox(context).apply {
                 text = name
@@ -218,12 +264,156 @@ private class TimeBudgetDialog(
         enabled.setOnCheckedChangeListener { _, _ -> updateRow(did) }
 
         row.addView(enabled, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        row.addView(minutesLabel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        row.addView(minutes, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
-        row.addView(minutesRange, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         row.addView(cog, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        updateRow(did)
-        return row
+        if (arrow != null) {
+            row.addView(arrow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        block.addView(row)
+
+        val minutesRow = context.row()
+        minutesRow.setPaddingRelative(indent(1), 0, 0, 0)
+        minutesRow.addView(minutesLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        minutesRow.addView(minutes, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
+        minutesRow.addView(minutesRange, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        block.addView(minutesRow)
+
+        val value = limitButton(limit)
+        val note = context.paragraph("").apply { gravity = Gravity.END }
+        val limitRow = context.row()
+        limitRow.setPaddingRelative(indent(1), 0, 0, 0)
+        limitRow.addView(
+            context.helpText(R.string.time_budget_new_limit),
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+        )
+        limitRow.addView(value, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
+        block.addView(limitRow)
+        block.addView(note)
+        limitViews[did] = NewLimitViews(row = block, name = null, value = value, note = note, arrow = arrow)
+        return block
+    }
+
+    /** A subdeck, which shares its top-level deck's time but has a new card limit of its own. */
+    private fun subdeckRow(
+        limit: DeckNewLimit,
+        hasSubdecks: Boolean,
+    ): View {
+        val block = context.column()
+        val row = context.row()
+        block.setPaddingRelative(indent(limit.parentNames.size + 1), 0, 0, 0)
+        val name = context.paragraph(limit.basename)
+        val arrow = if (hasSubdecks) subdecksButton(limit) else null
+        val value = limitButton(limit)
+        val note = context.paragraph("").apply { gravity = Gravity.END }
+        row.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (arrow != null) {
+            row.addView(arrow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        row.addView(value, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
+        block.addView(row)
+        block.addView(note)
+        limitViews[limit.deckId] = NewLimitViews(row = block, name = name, value = value, note = note, arrow = arrow)
+        return block
+    }
+
+    private fun indent(level: Int) = (INDENT_DP * level).dp.toPx(context)
+
+    private fun subdecksButton(limit: DeckNewLimit) =
+        context.iconButton(R.drawable.ic_expand_more_black_24dp_xml, "") {
+            setExpanded(if (limit.name in expanded) expanded - limit.name else expanded + limit.name)
+        }
+
+    private fun limitButton(limit: DeckNewLimit) =
+        Button(context, null, android.R.attr.borderlessButtonStyle).apply {
+            // underlined like the minutes, as it can be changed too
+            val field = EditText(context)
+            background = field.background
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, field.textSize)
+            typeface = field.typeface
+            setOnClickListener { editLimit(limit.deckId) }
+        }
+
+    /** Shows the subdecks of the named decks only. */
+    private fun setExpanded(names: Set<String>) {
+        expanded = names
+        for (limit in limits) {
+            val views = limitViews.getValue(limit.deckId)
+            views.row.isVisible = expanded.containsAll(limit.parentNames)
+            val open = limit.name in expanded
+            views.arrow?.setImageResource(
+                if (open) R.drawable.ic_expand_less_black_24dp else R.drawable.ic_expand_more_black_24dp_xml,
+            )
+            views.arrow?.contentDescription =
+                context.getString(
+                    if (open) R.string.time_budget_hide_subdecks else R.string.time_budget_show_subdecks,
+                    limit.basename,
+                )
+        }
+    }
+
+    private fun showLimits() {
+        val byName = limits.associateBy { it.name }
+        for (limit in limits) {
+            val views = limitViews.getValue(limit.deckId)
+            val parent = limit.cappingParent(byName)
+            val note =
+                when {
+                    limit.today != null -> context.getString(R.string.time_budget_new_limit_today, limit.today)
+                    parent != null -> context.getString(R.string.time_budget_new_limit_capped, parent.limit, parent.basename)
+                    else -> null
+                }
+            views.value.text = limit.limit.toString()
+            views.value.contentDescription =
+                context.getString(R.string.time_budget_new_limit_edit, limit.basename, limit.limit)
+            views.note.text = note
+            views.note.isVisible = note != null
+        }
+    }
+
+    private fun editLimit(did: DeckId) {
+        val limit = limits.first { it.deckId == did }
+        val field = context.numberField(limit.limit)
+        val content =
+            context.column().apply {
+                setPadding(padding, padding / 2, padding, 0)
+                addView(context.labelledField(context.getString(R.string.time_budget_new_limit), null, field))
+            }
+        val builder =
+            AlertDialog
+                .Builder(context)
+                .setTitle(limit.basename)
+                .setView(content)
+                .setPositiveButton(CommonString.save, null)
+                .setNegativeButton(android.R.string.cancel, null)
+        if (limit.override != null) {
+            builder.setNeutralButton(context.getString(R.string.time_budget_new_limit_use_preset, limit.preset)) { _, _ ->
+                saveLimit(did, null)
+            }
+        }
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            // validate before closing
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value =
+                    field.intIn(context.getString(R.string.time_budget_new_limit), 0, MAX_NEW_PER_DAY)
+                        ?: return@setOnClickListener
+                dialog.dismiss()
+                saveLimit(did, value)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun saveLimit(
+        did: DeckId,
+        value: Int?,
+    ) {
+        context.launchCatchingTask {
+            undoableOp { setNewCardLimit(did, value) }
+            val updated = withCol { newCardLimits() }.associateBy { it.deckId }
+            limits = limits.map { updated[it.deckId] ?: it }
+            showLimits()
+        }
     }
 
     /**
@@ -235,7 +425,14 @@ private class TimeBudgetDialog(
         val checked = row.enabled.isChecked
         val span = overrides.getValue(did).minutesRange()
         // unticked rows are faded, and time only applies to enabled decks
-        row.enabled.alpha = if (checked) 1f else DISABLED_ROW_ALPHA
+        val alpha = if (checked) 1f else DISABLED_ROW_ALPHA
+        row.enabled.alpha = alpha
+        val name = decks.first { it.first == did }.second
+        for (limit in limits) {
+            if (limit.parentNames.firstOrNull() == name) {
+                limitViews.getValue(limit.deckId).name?.alpha = alpha
+            }
+        }
         row.minutesLabel.isVisible = checked
         row.minutes.isVisible = checked && span == null
         row.minutesRange.isVisible = checked && span != null
@@ -387,6 +584,9 @@ private class TimeBudgetDialog(
         )
     }
 }
+
+/** How far each level of subdecks is set in. */
+private const val INDENT_DP = 16
 
 /** A retention band of two ends that must stay in order. */
 internal enum class RetentionBand {
