@@ -228,7 +228,8 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
 
     function ankiconnect(): [string, HTMLElement[]] {
         const addon = element("p", { className: "hint" }, tr.ankiconnectAddon);
-        addon.hidden = !state.ankiconnectAddon;
+        // someone new to Anki would not know about add-ons
+        addon.hidden = !(state.usedAnki && state.ankiconnectAddon);
         return [tr.ankiconnect, [
             element("p", { className: "hint intro" }, tr.ankiconnectHelp),
             choice("ankiconnect", [
