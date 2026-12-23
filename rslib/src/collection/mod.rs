@@ -40,6 +40,7 @@ pub struct CollectionBuilder {
     server: Option<bool>,
     tr: Option<I18n>,
     check_integrity: bool,
+    fsrs_always_on: bool,
     progress_handler: Option<Arc<Mutex<ProgressState>>>,
 }
 
@@ -71,6 +72,7 @@ impl CollectionBuilder {
             server,
             state: CollectionState {
                 progress: self.progress_handler.clone().unwrap_or_default(),
+                fsrs_always_on: self.fsrs_always_on,
                 ..Default::default()
             },
         };
@@ -115,6 +117,14 @@ impl CollectionBuilder {
         self
     }
 
+    /// Treat FSRS as enabled, whatever the collection's config says. The apps
+    /// always use this. Nothing is written when opening, as that could make an
+    /// out of date collection look newer than the one it will sync with.
+    pub fn set_fsrs_always_on(&mut self, always_on: bool) -> &mut Self {
+        self.fsrs_always_on = always_on;
+        self
+    }
+
     /// If provided, progress info will be written to the provided mutex, and
     /// can be tracked on a separate thread.
     pub fn set_shared_progress_state(&mut self, state: Arc<Mutex<ProgressState>>) -> &mut Self {
@@ -146,6 +156,8 @@ pub struct CollectionState {
     /// identical backups.
     pub(crate) last_backup_modified: Option<TimestampMillis>,
     pub(crate) progress: Arc<Mutex<ProgressState>>,
+    /// See [CollectionBuilder::set_fsrs_always_on].
+    pub(crate) fsrs_always_on: bool,
 }
 
 pub struct Collection {
@@ -173,6 +185,7 @@ impl Collection {
             .set_media_paths(self.media_folder.clone(), self.media_db.clone())
             .set_server(self.server)
             .set_tr(self.tr.clone())
+            .set_fsrs_always_on(self.state.fsrs_always_on)
             .set_shared_progress_state(self.state.progress.clone());
         builder
     }
