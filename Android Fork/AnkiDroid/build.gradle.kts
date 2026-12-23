@@ -251,8 +251,8 @@ android {
                 resValue("string", "app_name", project.property("customName").toString())
             }
 
-            resValue("color", "anki_foreground_icon_color_0", "#FF29B6F6")
-            resValue("color", "anki_foreground_icon_color_1", "#FF0288D1")
+            resValue("color", "anki_foreground_icon_color_0", "#FF9D9D9D")
+            resValue("color", "anki_foreground_icon_color_1", "#FF717171")
         }
 
         create("benchmark") {
