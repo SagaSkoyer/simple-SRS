@@ -203,7 +203,7 @@ jobs:
           path: out/installer/dist/
 
       - name: Build wheels
-        run: ./tools/ninja wheels:anki
+        run: ./ninja wheels:anki
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
@@ -259,7 +259,7 @@ jobs:
           path: out/installer/dist/
 
       - name: Build wheels
-        run: ./tools/ninja wheels:anki
+        run: ./ninja wheels:anki
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
@@ -593,7 +593,7 @@ jobs:
 
       # Upload both anki and aqt wheels; the pure-Python aqt wheel is the same on all platforms
       - name: Build wheels
-        run: ./tools/ninja wheels
+        run: ./ninja wheels
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:

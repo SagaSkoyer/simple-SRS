@@ -8,5 +8,5 @@
 
 set -e
 
-./tools/ninja qt
+./ninja qt
 ./out/pyenv/bin/python tools/reload_webviews.py

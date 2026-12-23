@@ -189,7 +189,7 @@ docs-release:
 
 # Helpers to get the right commands for the platform
 
-ninja := if os() == "windows" { "tools\\ninja.bat" } else { "./tools/ninja" }
+ninja := if os() == "windows" { "tools\\ninja.bat" } else { "./ninja" }
 run_script := if os() == "windows" { ".\\tools\\run.bat" } else { "./tools/run" }
 playwright_env := if os() == "windows" { "set PLAYWRIGHT_BROWSERS_PATH=out\\playwright-browsers&&" } else { "PLAYWRIGHT_BROWSERS_PATH=out/playwright-browsers" }
 yarn := if os() == "windows" { "out\\extracted\\node\\yarn.cmd" } else { "out/extracted/node/bin/yarn" }

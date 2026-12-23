@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ ! -x out/pyenv/bin/python ]]; then
-    echo "out/pyenv/bin/python was not found. Run ./tools/ninja check:pytest:aqt first." >&2
+    echo "out/pyenv/bin/python was not found. Run ./ninja check:pytest:aqt first." >&2
     exit 1
 fi
 

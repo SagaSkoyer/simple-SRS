@@ -32,4 +32,4 @@ if [ -n "${SIGN_IDENTITY:-}" ]; then
     codesign --sign "$SIGN_IDENTITY" --force --options runtime --timestamp "$OUTPUT_DIR/lame/lame"
 fi
 
-./tools/ninja audio_wheel
+./ninja audio_wheel
