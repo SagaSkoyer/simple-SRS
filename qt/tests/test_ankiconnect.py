@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
 from types import SimpleNamespace
 
@@ -64,10 +63,7 @@ class _FakeServer:
 def test_set_enabled_starts_and_stops_and_is_kept() -> None:
     saved_mw, saved_server = aqt.mw, ankiconnect._State.server
     with tempfile.TemporaryDirectory() as base:
-        mw = SimpleNamespace(
-            pm=SimpleNamespace(base=base),
-            addonManager=SimpleNamespace(all_addon_meta=lambda: []),
-        )
+        mw = SimpleNamespace(pm=SimpleNamespace(base=base))
         aqt.mw = mw  # type: ignore
         config._Cache.config = None
         ankiconnect._State.server = server = _FakeServer()
@@ -82,36 +78,34 @@ def test_set_enabled_starts_and_stops_and_is_kept() -> None:
             aqt.mw = saved_mw
 
 
-class _FakeAddonManager:
-    def __init__(self, *addons: str) -> None:
-        self.metas = [
-            SimpleNamespace(dir_name=addon, enabled=True, human_name=lambda: "name")
-            for addon in addons
-        ]
-
-    def all_addon_meta(self) -> list[SimpleNamespace]:
-        return self.metas
-
-    def toggleEnabled(self, module: str, enable: bool) -> None:
-        for meta in self.metas:
-            if meta.dir_name == module:
-                meta.enabled = enable
-
-
-def test_disabled_addon_conflicts_until_restart(monkeypatch) -> None:
-    addon = ankiconnect.CONFLICTING_ADDONS[0]
-    manager = _FakeAddonManager(addon, "other")
-    mw = SimpleNamespace(addonManager=manager)
-    monkeypatch.setitem(sys.modules, addon, SimpleNamespace())
-
-    assert ankiconnect.disable_addons(mw) is True  # type: ignore
-    assert [meta.enabled for meta in manager.metas] == [False, True]
-    assert ankiconnect.conflicting_addon(mw) is not None  # type: ignore
-
-    # not loaded after a restart
-    monkeypatch.delitem(sys.modules, addon)
-    assert ankiconnect.conflicting_addon(mw) is None  # type: ignore
-    assert ankiconnect.disable_addons(mw) is False  # type: ignore
+def test_addon_sites_are_imported_once() -> None:
+    addon_config = {"webCorsOriginList": ["http://localhost", "https://example.com"]}
+    saved_mw = aqt.mw
+    with tempfile.TemporaryDirectory() as base:
+        mw = SimpleNamespace(
+            pm=SimpleNamespace(base=base),
+            addonManager=SimpleNamespace(
+                allAddons=lambda: [ankiconnect.REPLACED_ADDONS[0]],
+                getConfig=lambda addon: addon_config,
+            ),
+        )
+        aqt.mw = mw  # type: ignore
+        config._Cache.config = None
+        try:
+            config.update({"webCorsOriginList": ["https://mine.example"]})
+            ankiconnect.import_allowed_sites(mw)  # type: ignore
+            assert config.load()["webCorsOriginList"] == [
+                "https://mine.example",
+                "http://localhost",
+                "https://example.com",
+            ]
+            # one removed afterwards does not come back
+            config.update({"webCorsOriginList": ["http://localhost"]})
+            ankiconnect.import_allowed_sites(mw)  # type: ignore
+            assert config.load()["webCorsOriginList"] == ["http://localhost"]
+        finally:
+            config._Cache.config = None
+            aqt.mw = saved_mw
 
 
 def _contract() -> dict:

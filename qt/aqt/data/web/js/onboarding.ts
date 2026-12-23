@@ -17,8 +17,6 @@ interface OnboardingState {
     useFsrs: boolean;
     timeBased: boolean;
     ankiconnect: boolean;
-    // whether the AnkiConnect add-on is on, which is turned off at the end
-    ankiconnectAddon: boolean;
     defaultMinutes: number;
     maxMinutes: number;
     decks: OnboardingDeck[];
@@ -227,9 +225,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     }
 
     function ankiconnect(): [string, HTMLElement[]] {
-        const addon = element("p", { className: "hint" }, tr.ankiconnectAddon);
-        // someone new to Anki would not know about add-ons
-        addon.hidden = !(state.usedAnki && state.ankiconnectAddon);
         return [tr.ankiconnect, [
             element("p", { className: "hint intro" }, tr.ankiconnectHelp),
             choice("ankiconnect", [
@@ -241,7 +236,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                 },
                 { value: false, title: tr.no, help: tr.ankiconnectNoHelp },
             ]),
-            addon,
             element("p", { className: "hint later" }, tr.ankiconnectLater),
         ]];
     }

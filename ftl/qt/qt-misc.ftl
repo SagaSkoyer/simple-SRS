@@ -151,9 +151,6 @@ qt-misc-onboarding-ankiconnect = Enable AnkiConnect?
 qt-misc-onboarding-ankiconnect-help = This will allow websites and external tools to send cards to Anki.
 qt-misc-onboarding-ankiconnect-yes-help = External tools can create cards for you.
 qt-misc-onboarding-ankiconnect-no-help = External tools will be unable to connect.
-# Shown if the AnkiConnect add-on is installed.
-qt-misc-onboarding-ankiconnect-addon = Your AnkiConnect add-on doesn't work with Simple SRS, so it will be turned off. This also applies to regular Anki, which shares its add-ons.
-qt-misc-onboarding-ankiconnect-addon-off = The AnkiConnect add-on was turned off. Restart Simple SRS for this to take effect.
 qt-misc-onboarding-ankiconnect-later = You can change this anytime in Tools > AnkiConnect.
 qt-misc-onboarding-deck-minutes = How long do you want to study each deck per day?
 qt-misc-onboarding-minutes-per-day = min per day
@@ -190,7 +187,6 @@ qt-misc-ankiconnect-enable-help = AnkiConnect lets other applications and websit
 qt-misc-ankiconnect-listening = Listening on { $address }
 qt-misc-ankiconnect-stopped = Off
 qt-misc-ankiconnect-failed = Could not start: { $error }
-qt-misc-ankiconnect-addon-conflict = Off while the AnkiConnect add-on is enabled, as only one can listen. To use the built-in one, disable the add-on in Tools > Add-ons, then restart Simple SRS.
 qt-misc-ankiconnect-allowed-sites = Allowed sites
 qt-misc-ankiconnect-allowed-sites-help = Websites listed here can use AnkiConnect. Any other site asks for permission the first time it connects, and is added here if you allow it. Browser extensions and local pages are allowed while http://localhost is listed; * allows every site.
 qt-misc-ankiconnect-ignored-sites = Ignored sites

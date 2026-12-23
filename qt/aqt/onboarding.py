@@ -35,7 +35,7 @@ from aqt.time_budget import (
     save_setup,
     top_level_decks,
 )
-from aqt.utils import disable_help_button, restoreGeom, saveGeom, showInfo, tr
+from aqt.utils import disable_help_button, restoreGeom, saveGeom, tr
 from aqt.webview import AnkiWebView, AnkiWebViewKind
 
 if TYPE_CHECKING:
@@ -214,7 +214,6 @@ def _strings() -> dict[str, str]:
         "ankiconnectHelp": tr.qt_misc_onboarding_ankiconnect_help(),
         "ankiconnectYesHelp": tr.qt_misc_onboarding_ankiconnect_yes_help(),
         "ankiconnectNoHelp": tr.qt_misc_onboarding_ankiconnect_no_help(),
-        "ankiconnectAddon": tr.qt_misc_onboarding_ankiconnect_addon(),
         "ankiconnectLater": tr.qt_misc_onboarding_ankiconnect_later(),
         "deckMinutes": tr.qt_misc_onboarding_deck_minutes(),
         "defaultMinutes": tr.qt_misc_onboarding_default_minutes(),
@@ -260,7 +259,6 @@ class OnboardingDialog(QDialog):
         state = {
             **page_state(mw.col),
             "ankiconnect": ankiconnect.config.enabled(),
-            "ankiconnectAddon": bool(ankiconnect.enabled_addons(mw)),
         }
         data = {"tr": _strings(), "state": state}
         # a deck name must not be able to end the script
@@ -279,7 +277,6 @@ class OnboardingDialog(QDialog):
             answers = Answers.from_json(json.loads(cmd.removeprefix("finish:")))
             mw = self.mw
             self.accept()
-            needs_restart = ankiconnect.disable_addons(mw)
             ankiconnect.set_enabled(mw, answers.ankiconnect)
 
             def on_applied() -> None:
@@ -287,8 +284,6 @@ class OnboardingDialog(QDialog):
                 # screens refresh once their window has focus, which nothing
                 # in it has had yet on first use
                 mw.web.setFocus()
-                if needs_restart:
-                    showInfo(tr.qt_misc_onboarding_ankiconnect_addon_off(), parent=mw)
 
             # turning on FSRS goes through every card
             QueryOp(
