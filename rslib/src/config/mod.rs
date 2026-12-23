@@ -339,6 +339,21 @@ mod test {
     }
 
     #[test]
+    fn remaining_counts_and_button_times_are_off_by_default() {
+        let mut col = Collection::new();
+        for key in [
+            BoolKey::ShowRemainingDueCountsInStudy,
+            BoolKey::ShowIntervalsAboveAnswerButtons,
+        ] {
+            // new collections store a value
+            assert_eq!(col.get_config_optional::<bool, _>(key), Some(false));
+            // and a missing one is treated the same way
+            col.remove_config(key).unwrap();
+            assert!(!col.get_config_bool(key));
+        }
+    }
+
+    #[test]
     fn get_set() {
         let mut col = Collection::new();
 
