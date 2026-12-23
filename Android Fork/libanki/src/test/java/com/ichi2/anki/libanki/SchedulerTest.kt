@@ -113,8 +113,8 @@ open class SchedulerTest : InMemoryAnkiTest() {
         // give the child deck a different configuration
         val c2 = col.decks.addConfigReturningId("new conf")
         col.decks.setConfigIdForDeckDict(col.decks.getLegacy(deck2)!!, c2)
-        // both confs have defaulted to a limit of 20
-        Assert.assertEquals(20, col.sched.newCount().toLong())
+        // both confs have defaulted to a limit of 100, so every card is available
+        Assert.assertEquals(30, col.sched.newCount().toLong())
         // first card we get comes from parent
         val c = col.sched.card!!
         Assert.assertEquals(1, c.did)

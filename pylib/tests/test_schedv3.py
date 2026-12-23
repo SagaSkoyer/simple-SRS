@@ -92,8 +92,8 @@ def test_newLimits():
     # give the child deck a different configuration
     c2 = col.decks.add_config_returning_id("new conf")
     col.decks.set_config_id_for_deck_dict(col.decks.get(deck2), c2)
-    # both confs have defaulted to a limit of 20
-    assert col.sched.newCount == 20
+    # both confs have defaulted to a limit of 100, so every card is available
+    assert col.sched.newCount == 30
     # first card we get comes from parent
     c = col.sched.getCard()
     assert c.did == 1

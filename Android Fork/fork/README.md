@@ -13,7 +13,7 @@ repository's Rust core (`rslib`), which contains the RWKV-Instant engine with it
 that, the app has:
 
 - **RWKV Time Budgets** in the deck list's menu (⋮) and in each deck's long-press menu: minutes
-  per day for each top-level deck, and, under advanced settings, max reviews per card per day,
+  per day for each top-level deck, new cards per day for each deck and subdeck, and, under advanced settings, max reviews per card per day,
   minimum/maximum DR, the card order and whether new cards stop at the deck's (and subdecks')
   daily new card limit. The settings are stored in the collection (config key
   `rwkvTimeBudget`), so they sync through AnkiWeb with the desktop app.

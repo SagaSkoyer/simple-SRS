@@ -7,7 +7,16 @@
     <string name="time_budget_title">Time Based SRS</string>
     <string name="time_budget_intro">Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day\'s time is used up. Answers are still scheduled by FSRS.</string>
     <string name="time_budget_enabled">Enabled</string>
-    <string name="time_budget_minutes">Minutes per day</string>
+    <string name="time_budget_minutes">Max minutes per day</string>
+    <string name="time_budget_new_limit">Max new cards per day</string>
+    <string name="time_budget_new_limit_edit">Change the max new cards per day of %1$s, now %2$d</string>
+    <string name="time_budget_new_limit_use_preset">Use preset (%d)</string>
+    <string name="time_budget_new_limit_capped">Capped at %1$d by %2$s</string>
+    <string name="time_budget_new_limit_today">Today only: %d</string>
+    <string name="time_budget_new_limit_saved_note">New card maximums are saved as soon as you press Save. Everything else is saved with OK.</string>
+    <string name="time_budget_new_limits_off">“%s” is off, so these maximums don\'t limit time based study.</string>
+    <string name="time_budget_show_subdecks">Show the subdecks of %s</string>
+    <string name="time_budget_hide_subdecks">Hide the subdecks of %s</string>
     <string name="time_budget_max_reviews">Max reviews per card per day</string>
     <string name="time_budget_min_dr">Minimum DR %</string>
     <string name="time_budget_max_dr">Maximum DR %</string>
