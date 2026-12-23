@@ -41,7 +41,7 @@ pub struct DeckConfig {
 const DEFAULT_DECK_CONFIG_INNER: DeckConfigInner = DeckConfigInner {
     learn_steps: Vec::new(),
     relearn_steps: Vec::new(),
-    new_per_day: 20,
+    new_per_day: 100,
     reviews_per_day: 9999,
     new_per_day_minimum: 0,
     initial_ease: 2.5,

@@ -258,7 +258,7 @@ impl Default for NewConfSchema11 {
             initial_factor: INITIAL_EASE_FACTOR_THOUSANDS,
             ints: NewCardIntervals::default(),
             order: NewCardOrderSchema11::default(),
-            per_day: 20,
+            per_day: 100,
             other: Default::default(),
         }
     }
@@ -583,6 +583,13 @@ mod test {
         assert_eq!(&s11.lapse.other.keys().collect_vec(), empty);
 
         Ok(())
+    }
+
+    #[test]
+    fn new_presets_allow_100_new_cards_a_day() {
+        // presets can be created from either default
+        assert_eq!(DeckConfig::default().inner.new_per_day, 100);
+        assert_eq!(DeckConfSchema11::default().new.per_day, 100);
     }
 
     #[test]
