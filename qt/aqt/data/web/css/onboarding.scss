@@ -302,6 +302,18 @@ li {
     margin: 14px auto 0;
     text-align: center;
     color: var(--fg-subtle);
+
+    /* between the question and its options */
+    &.intro {
+        max-width: none;
+        margin: -12px auto 24px;
+        text-wrap: balance;
+    }
+
+    &.later {
+        font-weight: 700;
+        color: var(--fg);
+    }
 }
 
 @media (max-width: 480px) {

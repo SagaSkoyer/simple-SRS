@@ -1123,7 +1123,8 @@ title="{}" {}>{}</button>""".format(
         if not self.safeMode:
             self.addonManager.loadAddons()
 
-        # after add-ons, so it can stand aside for the AnkiConnect add-on
+        # after add-ons, whose folder it takes the allowed sites of the AnkiConnect
+        # add-on from
         from aqt.ankiconnect import setup as setup_ankiconnect
 
         setup_ankiconnect(self)

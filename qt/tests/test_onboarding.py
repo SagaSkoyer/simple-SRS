@@ -107,6 +107,7 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
         {
             **state,
             "usedAnki": True,
+            "ankiconnect": True,
             "decks": [
                 {**state["decks"][0], "minutes": 20},
                 {**state["decks"][1], "enabled": False},

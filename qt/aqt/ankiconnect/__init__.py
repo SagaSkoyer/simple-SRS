@@ -7,7 +7,7 @@ The AnkiConnect add-on (https://git.foosoft.net/alex/anki-connect), which lets
 other applications and websites use the collection through a local HTTP API,
 ships with Simple SRS. It is on by default; Tools > AnkiConnect shows whether
 it is listening and opens its settings, where it can be turned off and the
-sites it allows are listed.
+sites it allows are listed. The first-use questions ask about it as well.
 
 Unless "Enable dangerous permissions" is ticked there, clients can only use
 the actions listed in permissions.py: reading the collection, and bringing
@@ -20,7 +20,6 @@ allowlist, and dialog.py is the settings dialog.
 
 from __future__ import annotations
 
-import sys
 from typing import TYPE_CHECKING, Any
 
 from aqt.ankiconnect import config
@@ -29,9 +28,12 @@ from aqt.utils import showWarning, tr
 if TYPE_CHECKING:
     import aqt.main
 
-# The AnkiWeb add-on and its development build. While one is loaded it holds
-# the port, so the built-in copy stays off rather than fight it for it.
-CONFLICTING_ADDONS = ("2055492159", "AnkiConnectDev")
+# The AnkiWeb add-on and its development build. They don't work with Simple SRS
+# and would take the port, so they are not loaded. They are not disabled, as
+# Anki uses the same add-ons folder.
+REPLACED_ADDONS = ("2055492159", "AnkiConnectDev")
+
+ADDON_SITES_IMPORTED_KEY = "addonSitesImported"
 
 
 class _State:
@@ -41,16 +43,30 @@ class _State:
     error: str | None = None
 
 
-def conflicting_addon(mw: aqt.main.AnkiQt) -> str | None:
-    """The name of a loaded AnkiConnect add-on, if there is one."""
-    for meta in mw.addonManager.all_addon_meta():
-        if (
-            meta.dir_name in CONFLICTING_ADDONS
-            and meta.enabled
-            and meta.dir_name in sys.modules
-        ):
-            return meta.human_name()
-    return None
+def import_allowed_sites(mw: aqt.main.AnkiQt) -> None:
+    """Allow the sites the add-on allowed, if it is installed.
+
+    Done once, so that a site removed here afterwards stays removed.
+    """
+    if config.load().get(ADDON_SITES_IMPORTED_KEY):
+        return
+    installed = mw.addonManager.allAddons()
+    sites: list[str] = []
+    for addon in REPLACED_ADDONS:
+        if addon not in installed:
+            continue
+        settings = mw.addonManager.getConfig(addon) or {}
+        allowed = settings.get("webCorsOriginList")
+        if isinstance(allowed, list):
+            sites += allowed
+        # a single site, from before there was a list
+        sites.append(settings.get("webCorsOrigin"))
+    sites = [site for site in sites if isinstance(site, str) and site]
+    if not sites:
+        return
+    # without duplicates, in order
+    merged = list(dict.fromkeys([*setting("webCorsOriginList"), *sites]))
+    config.update({"webCorsOriginList": merged, ADDON_SITES_IMPORTED_KEY: True})
 
 
 def running() -> bool:
@@ -74,7 +90,21 @@ def address() -> str:
 
 def setup(mw: aqt.main.AnkiQt) -> None:
     """Start listening, unless turned off. Called once add-ons have loaded."""
+    import_allowed_sites(mw)
     apply(mw)
+    _warn_if_failed(mw)
+
+
+def set_enabled(mw: aqt.main.AnkiQt, enabled: bool) -> None:
+    """Turn AnkiConnect on or off, if it isn't already."""
+    if enabled == config.enabled():
+        return
+    config.update({"enabled": enabled})
+    apply(mw)
+    _warn_if_failed(mw)
+
+
+def _warn_if_failed(mw: aqt.main.AnkiQt) -> None:
     if _State.error is not None:
         showWarning(tr.qt_misc_ankiconnect_failed(error=_State.error), parent=mw)
 
@@ -85,8 +115,7 @@ def apply(mw: aqt.main.AnkiQt, restart: bool = False) -> None:
     With restart, a listener that is running starts again, so it picks up a
     changed address or port.
     """
-    want = config.enabled() and conflicting_addon(mw) is None
-    if not want:
+    if not config.enabled():
         _stop()
     elif restart or not running():
         _start()

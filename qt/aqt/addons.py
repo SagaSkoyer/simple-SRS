@@ -234,6 +234,7 @@ class AddonManager:
 
     def loadAddons(self) -> None:
         from aqt import mw
+        from aqt.ankiconnect import REPLACED_ADDONS
 
         broken: list[str] = []
         error_text = ""
@@ -241,6 +242,9 @@ class AddonManager:
             if not addon.enabled:
                 continue
             if not addon.compatible():
+                continue
+            if addon.dir_name in REPLACED_ADDONS:
+                # built in
                 continue
             self.dirty = True
             try:

@@ -159,11 +159,8 @@ class AnkiConnectDialog(QDialog):
         self.show()
 
     def show_status(self) -> None:
-        conflict = ankiconnect.conflicting_addon(self.mw)
         error = ankiconnect.last_error()
-        if conflict is not None:
-            text = tr.qt_misc_ankiconnect_addon_conflict()
-        elif ankiconnect.running():
+        if ankiconnect.running():
             text = tr.qt_misc_ankiconnect_listening(address=ankiconnect.address())
         elif error is not None:
             text = tr.qt_misc_ankiconnect_failed(error=error)
