@@ -1,5 +1,5 @@
 diff --git a/build_rust/src/main.rs b/build_rust/src/main.rs
-index 5bed5b9..ca4ce7a 100644
+index 5bed5b9..b1450c1 100644
 --- a/build_rust/src/main.rs
 +++ b/build_rust/src/main.rs
 @@ -27,7 +27,10 @@ fn main() -> Result<()> {
@@ -32,21 +32,12 @@ index 5bed5b9..ca4ce7a 100644
      }
      Ok(())
  }
-@@ -66,7 +68,8 @@ fn build_web_artifacts() -> Result<()> {
-         cmd.args(["/c", "tools\\ninja.bat"]);
-         cmd
-     } else {
--        Command::new("./ninja")
-+        // this repository keeps the script, and the crate licenses, in tools/
-+        Command::new("./tools/ninja")
-     };
- 
-     cmd.current_dir("anki")
-@@ -155,7 +158,7 @@ fn build_web_artifacts() -> Result<()> {
+@@ -155,7 +157,8 @@ fn build_web_artifacts() -> Result<()> {
          artifacts_dir.join("css/root-vars.css"),
      )?;
      copy_file(
 -        "anki/cargo/licenses.json",
++        // this repository keeps the crate licenses in tools/
 +        "anki/tools/cargo/licenses.json",
          artifacts_dir.join("licenses-cargo.json"),
      )?;
