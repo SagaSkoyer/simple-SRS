@@ -5,7 +5,13 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
+import pytest
+
+import aqt
+from aqt.ankiconnect.vendor.gui import Gui
+from aqt.profiles import ProfileManager
 from aqt.reviewer import Reviewer
 
 
@@ -55,3 +61,55 @@ def test_global_flip_only_from_the_question_side() -> None:
     reviewer.state = "question"
     reviewer.flip_card_from_global_shortcut()
     assert flipped == [1]
+
+
+def _reviewer_with_buttons(meta: dict[str, Any]) -> Any:
+    reviewer, _graded, _flipped = _reviewer("answer")
+    pm = ProfileManager.__new__(ProfileManager)
+    pm.meta = meta
+    reviewer.mw.pm = pm
+    reviewer.mw.col = SimpleNamespace(
+        sched=SimpleNamespace(answerButtons=lambda _card: 4)
+    )
+    return reviewer
+
+
+def test_only_fail_and_pass_are_shown_by_default() -> None:
+    reviewer = _reviewer_with_buttons({})
+    assert reviewer._answerButtonList() == ((1, "Fail"), (3, "Pass"))
+
+
+def test_all_four_buttons_can_be_shown() -> None:
+    reviewer = _reviewer_with_buttons({"two_button_reviews": False})
+    assert reviewer._answerButtonList() == (
+        (1, "Again"),
+        (2, "Hard"),
+        (3, "Good"),
+        (4, "Easy"),
+    )
+
+
+def test_all_four_answer_keys_work_with_two_buttons(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reviewer = _reviewer_with_buttons({})
+    reviewer.mw = MagicMock(pm=reviewer.mw.pm)
+    reviewer.mw.flags.all.return_value = []
+    monkeypatch.setattr(aqt, "mw", reviewer.mw)
+    graded: list[int] = []
+    reviewer._answerCard = graded.append
+    shortcuts = dict(reviewer._shortcutKeys())
+    for key in "1234":
+        shortcuts[key]()
+    assert graded == [1, 2, 3, 4]
+
+
+def test_ankiconnect_offers_all_ratings_with_two_buttons() -> None:
+    reviewer = _reviewer_with_buttons({})
+    reviewer._v3 = object()
+    assert Gui.reviewer_ratings(None, reviewer) == {  # type: ignore[arg-type]
+        1: "again",
+        2: "hard",
+        3: "good",
+        4: "easy",
+    }

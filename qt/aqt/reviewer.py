@@ -934,8 +934,15 @@ timerStopped = false;
 
     def _answerButtonList(self) -> tuple[tuple[int, str], ...]:
         button_count = self.mw.col.sched.answerButtons(self.card)
-        if button_count == 2:
+        if button_count == 4 and self.mw.pm.two_button_reviews():
+            # Only the display is simplified: Hard and Easy can still be given
+            # with their answer keys.
             buttons_tuple: tuple[tuple[int, str], ...] = (
+                (1, tr.statistics_true_retention_fail()),
+                (3, tr.statistics_true_retention_pass()),
+            )
+        elif button_count == 2:
+            buttons_tuple = (
                 (1, tr.studying_again()),
                 (2, tr.studying_good()),
             )

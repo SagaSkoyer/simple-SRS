@@ -2,7 +2,6 @@
 
 package com.ichi2.anki.ui.windows.reviewer
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -36,11 +35,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import anki.scheduler.CardAnswer.Rating
 import com.ichi2.anki.R
+import com.ichi2.anki.ui.internationalization.tr
 import com.ichi2.compose.theme.ankiColors
 import com.ichi2.compose.theme.ankiDimensions
 import com.ichi2.compose.theme.widgetBorder
 import com.ichi2.anki.common.android.R as CommonR
 
+/**
+ * @param showHardAndEasyButtons if false, only two buttons are shown: "Fail" ([Rating.AGAIN]) and
+ * "Pass" ([Rating.GOOD])
+ */
 @Composable
 fun AnswerArea(
     isAnswerShown: Boolean,
@@ -54,6 +58,8 @@ fun AnswerArea(
 ) {
     val colors = MaterialTheme.ankiColors
     val colorScheme = MaterialTheme.colorScheme
+    val againLabel = if (showHardAndEasyButtons) stringResource(CommonR.string.ease_button_again) else tr().statisticsTrueRetentionFail()
+    val goodLabel = if (showHardAndEasyButtons) stringResource(CommonR.string.ease_button_good) else tr().statisticsTrueRetentionPass()
 
     fun background(default: Color) = if (useThemeColors) colorScheme.primaryContainer else default
 
@@ -70,7 +76,7 @@ fun AnswerArea(
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.answer_button_margin_horizontal) * 2),
         ) {
             RatingButton(
-                easeName = CommonR.string.ease_button_again,
+                easeName = againLabel,
                 nextTime = nextTimes?.again,
                 textColor = content(colors.onAgainButton),
                 backgroundColor = background(colors.againButton),
@@ -78,7 +84,7 @@ fun AnswerArea(
             )
             if (showHardAndEasyButtons) {
                 RatingButton(
-                    easeName = CommonR.string.ease_button_hard,
+                    easeName = stringResource(CommonR.string.ease_button_hard),
                     nextTime = nextTimes?.hard,
                     textColor = content(colors.onHardButton),
                     backgroundColor = background(colors.hardButton),
@@ -86,7 +92,7 @@ fun AnswerArea(
                 )
             }
             RatingButton(
-                easeName = CommonR.string.ease_button_good,
+                easeName = goodLabel,
                 nextTime = nextTimes?.good,
                 textColor = content(colors.onGoodButton),
                 backgroundColor = background(colors.goodButton),
@@ -94,7 +100,7 @@ fun AnswerArea(
             )
             if (showHardAndEasyButtons) {
                 RatingButton(
-                    easeName = CommonR.string.ease_button_easy,
+                    easeName = stringResource(CommonR.string.ease_button_easy),
                     nextTime = nextTimes?.easy,
                     textColor = content(colors.onEasyButton),
                     backgroundColor = background(colors.easyButton),
@@ -114,21 +120,20 @@ fun AnswerArea(
 
 @Composable
 private fun RowScope.RatingButton(
-    @StringRes easeName: Int,
+    easeName: String,
     nextTime: String?,
     textColor: Color,
     backgroundColor: Color,
     onClick: () -> Unit,
 ) {
-    val name = stringResource(easeName)
     val text =
         if (nextTime == null) {
-            AnnotatedString(name)
+            AnnotatedString(easeName)
         } else {
             buildAnnotatedString {
                 withStyle(SpanStyle(fontSize = 0.8.em)) { append(nextTime) }
                 append("\n")
-                append(name)
+                append(easeName)
             }
         }
     AnswerButton(
