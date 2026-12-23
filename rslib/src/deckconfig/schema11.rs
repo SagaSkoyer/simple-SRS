@@ -243,7 +243,7 @@ impl Default for RevConfSchema11 {
             ease4: 1.3,
             ivl_fct: 1.0,
             max_ivl: 36500,
-            per_day: 200,
+            per_day: 9999,
             hard_factor: 1.2,
             other: Default::default(),
         }
@@ -284,7 +284,7 @@ impl Default for DeckConfSchema11 {
             mtime: TimestampSecs(0),
             name: "Default".to_string(),
             usn: Usn(0),
-            max_taken: 60,
+            max_taken: 20,
             autoplay: true,
             timer: 0,
             stop_timer_on_answer: false,
