@@ -146,9 +146,7 @@ impl LintContext {
                 check_cargo_deny()?;
                 write_file(license_path, licenses)?;
             } else {
-                println!(
-                    "tools/cargo/licenses.json is out of date; run ./tools/ninja fix:minilints"
-                );
+                println!("tools/cargo/licenses.json is out of date; run ./ninja fix:minilints");
                 self.found_problems = true;
             }
         }
@@ -163,7 +161,7 @@ impl LintContext {
             if self.want_fix {
                 write_file(license_path, licenses)?;
             } else {
-                println!("ts/licenses.json is out of date; run ./tools/ninja fix:minilints");
+                println!("ts/licenses.json is out of date; run ./ninja fix:minilints");
                 self.found_problems = true;
             }
         }

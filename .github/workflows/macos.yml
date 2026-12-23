@@ -7,7 +7,7 @@
 # - publishing any other release: the installers are attached to it as well.
 #
 # Two installers are built: one for Apple Silicon (M1 and later) and one for Intel Macs.
-# They are built the way upstream builds its releases (tools/ninja installer:package,
+# They are built the way upstream builds its releases (./ninja installer:package,
 # RELEASE=2), but only ad-hoc signed, not with an Apple Developer ID or notarized,
 # so macOS Gatekeeper blocks the app the first time it is opened.
 #
@@ -27,6 +27,7 @@ on:
       - "ftl/**"
       - "build/**"
       - "tools/**"
+      - "ninja"
       - "Cargo.lock"
       - "Cargo.toml"
       - "pyproject.toml"
@@ -105,7 +106,7 @@ jobs:
         uses: ./.github/actions/setup-anki
 
       - name: Build the installer
-        run: ./tools/ninja installer:package
+        run: ./ninja installer:package
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a #v7.0.1
         if: always()

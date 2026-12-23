@@ -26,6 +26,7 @@ on:
       - "proto/**"
       - "ts/**"
       - "ftl/**"
+      - "ninja"
       - "Cargo.lock"
       - "Cargo.toml"
       - ".github/workflows/android.yml"

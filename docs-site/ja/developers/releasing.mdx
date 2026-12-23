@@ -248,7 +248,7 @@ flowchart TD
 
 音声の再生と録音は、Windows と macOS 向けの mpv と lame を同梱する **`qt/audio`** 配下の `anki-audio` パッケージが担当します。更新するには次の手順に従います。
 
-1. Windows の事前ビルド済みバイナリを新しいバージョンに更新する場合は、**`build/configure/src/audio.rs`** のアーカイブリンクを更新し、`./tools/ninja audio_wheel` を実行して確認します。
+1. Windows の事前ビルド済みバイナリを新しいバージョンに更新する場合は、**`build/configure/src/audio.rs`** のアーカイブリンクを更新し、`./ninja audio_wheel` を実行して確認します。
 2. macOS のビルドスクリプト **`qt/audio/mpv.rb`** を更新します。**`qt/audio/build.sh`** を実行し、Homebrew ビルドをローカルで確認します。
 3. **`qt/audio/.version`** のバージョンを更新します。
 4. 変更を PR として提出します。

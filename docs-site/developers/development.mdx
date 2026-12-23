@@ -74,27 +74,27 @@ If Anki fails to start, you may need to install [extra libraries](/manual/platfo
 To run all tests at once, from the top-level folder:
 
 ```
-./tools/ninja check
+./ninja check
 ```
 
 (`tools\ninja check` on Windows).
 
 You can also run specific checks. For example, if you see during the checks
-that `check:svelte:editor` is failing, you can use `./tools/ninja check:svelte:editor`
-to re-run that check, or `./tools/ninja check:svelte` to re-run all Svelte checks.
+that `check:svelte:editor` is failing, you can use `./ninja check:svelte:editor`
+to re-run that check, or `./ninja check:svelte` to re-run all Svelte checks.
 
 ## Fixing formatting
 
 When formatting issues are reported, they can be fixed with
 
 ```
-./tools/ninja format
+./ninja format
 ```
 
 ## Fixing ruff/eslint/copyright header issues
 
 ```
-./tools/ninja fix
+./ninja fix
 ```
 
 ## Fixing clippy issues

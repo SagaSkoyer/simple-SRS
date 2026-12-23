@@ -58,25 +58,25 @@ Anki が起動しない場合は、[追加ライブラリ](/manual/platform/linu
 すべてのテストを一度に実行するには、プロジェクトのルートで次を実行します。
 
 ```
-./tools/ninja check
+./ninja check
 ```
 
 （Windows では `tools\ninja check`。）
 
-特定のチェックだけを実行することもできます。たとえば、チェック中に `check:svelte:editor` が失敗した場合は、`./tools/ninja check:svelte:editor` でそのチェックを再実行するか、`./tools/ninja check:svelte` ですべての Svelte チェックを実行できます。
+特定のチェックだけを実行することもできます。たとえば、チェック中に `check:svelte:editor` が失敗した場合は、`./ninja check:svelte:editor` でそのチェックを再実行するか、`./ninja check:svelte` ですべての Svelte チェックを実行できます。
 
 ## フォーマットを修正する
 
 フォーマットの問題が報告された場合は、次を実行して修正できます。
 
 ```
-./tools/ninja format
+./ninja format
 ```
 
 ## Ruff、ESLint、著作権ヘッダーの問題を修正する
 
 ```
-./tools/ninja fix
+./ninja fix
 ```
 
 ## Clippy の問題を修正する
