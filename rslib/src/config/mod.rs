@@ -348,7 +348,7 @@ mod test {
             // new collections store a value
             assert_eq!(col.get_config_optional::<bool, _>(key), Some(false));
             // and a missing one is treated the same way
-            col.remove_config(key).unwrap();
+            col.remove_config(key.into()).unwrap();
             assert!(!col.get_config_bool(key));
         }
     }
