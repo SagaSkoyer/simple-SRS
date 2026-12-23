@@ -57,6 +57,8 @@ pub enum BoolKey {
 impl Collection {
     pub fn get_config_bool(&self, key: BoolKey) -> bool {
         match key {
+            BoolKey::Fsrs if self.state.fsrs_always_on => true,
+
             // some keys default to true
             BoolKey::InterruptAudioWhenAnswering
             | BoolKey::ShowIntervalsAboveAnswerButtons

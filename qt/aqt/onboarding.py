@@ -127,11 +127,10 @@ def page_state(col: Collection) -> dict[str, Any]:
     }
 
 
-def _enable_fsrs(col: Collection) -> None:
-    """Turns on FSRS as the deck options do, which works out the memory state
-    of every card. Due dates are left as they are."""
-    if col.get_config("fsrs", False):
-        return
+def _update_fsrs_memory(col: Collection) -> None:
+    """FSRS is always on, but a card only gets its memory state when it is
+    answered. Saving the deck options works it out for every card, if that has
+    not been done yet. Due dates are left as they are."""
     did = col.decks.get_current_id()
     if col.decks.is_filtered(did):
         did = DeckId(1)
@@ -184,7 +183,7 @@ def apply_answers(col: Collection, answers: Answers) -> None:
         setup.default_minutes = answers.default_minutes
 
     if answers.use_fsrs:
-        _enable_fsrs(col)
+        _update_fsrs_memory(col)
     save_options(col, RwkvOptions(all_decks=not answers.use_fsrs))
     save_settings(col, settings)
     save_setup(col, setup)
@@ -272,7 +271,7 @@ class OnboardingDialog(QDialog):
                 # in it has had yet on first use
                 mw.web.setFocus()
 
-            # turning on FSRS goes through every card
+            # choosing FSRS may go through every card
             QueryOp(
                 parent=mw,
                 op=lambda col: apply_answers(col, answers),

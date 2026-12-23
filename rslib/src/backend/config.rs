@@ -57,6 +57,11 @@ impl From<StringKeyProto> for StringKey {
 
 impl crate::services::ConfigService for Collection {
     fn get_config_json(&mut self, input: generic::String) -> Result<generic::Json> {
+        let fsrs_key: &str = BoolKey::Fsrs.into();
+        if self.state.fsrs_always_on && input.val == fsrs_key {
+            // the stored value may be missing, or come from another client
+            return Ok(serde_json::to_vec(&true)?.into());
+        }
         let val: Option<Value> = self.get_config_optional(input.val.as_str());
         val.or_not_found(input.val)
             .and_then(|v| serde_json::to_vec(&v).map_err(Into::into))
