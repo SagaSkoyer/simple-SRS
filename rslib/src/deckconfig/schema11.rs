@@ -284,7 +284,7 @@ impl Default for DeckConfSchema11 {
             mtime: TimestampSecs(0),
             name: "Default".to_string(),
             usn: Usn(0),
-            max_taken: 60,
+            max_taken: 20,
             autoplay: true,
             timer: 0,
             stop_timer_on_answer: false,

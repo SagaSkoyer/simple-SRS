@@ -62,7 +62,7 @@ const DEFAULT_DECK_CONFIG_INNER: DeckConfigInner = DeckConfigInner {
     leech_action: LeechAction::TagOnly as i32,
     leech_threshold: 8,
     disable_autoplay: false,
-    cap_answer_time_to_secs: 60,
+    cap_answer_time_to_secs: 20,
     show_timer: false,
     stop_timer_on_answer: false,
     seconds_to_show_question: 0.0,
