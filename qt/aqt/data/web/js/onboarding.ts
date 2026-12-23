@@ -16,6 +16,8 @@ interface OnboardingState {
     usedAnki: boolean | null;
     useFsrs: boolean;
     timeBased: boolean;
+    // null while the AnkiConnect add-on is used instead, so it is not asked
+    ankiconnect: boolean | null;
     defaultMinutes: number;
     maxMinutes: number;
     decks: OnboardingDeck[];
@@ -45,10 +47,20 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     const form = document.getElementById("onboarding") as HTMLFormElement;
     let step = 0;
 
-    const stepCount = () => (state.timeBased ? 4 : 3);
+    // earlier answers decide which questions follow
+    function questions(): (() => [string, HTMLElement[]])[] {
+        const list = [usedAnki, prediction, target];
+        if (state.ankiconnect !== null) {
+            list.push(ankiconnect);
+        }
+        if (state.timeBased) {
+            list.push(minutes);
+        }
+        return list;
+    }
 
     function choice(
-        key: "usedAnki" | "useFsrs" | "timeBased",
+        key: "usedAnki" | "useFsrs" | "timeBased" | "ankiconnect",
         options: OnboardingOption[],
     ): HTMLElement {
         const group = element("div", { className: "options" });
@@ -177,50 +189,69 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         ];
     }
 
-    function question(): [string, HTMLElement[]] {
-        switch (step) {
-            case 0:
-                return [tr.usedAnki, [
-                    choice("usedAnki", [
-                        { value: true, title: tr.yes },
-                        { value: false, title: tr.no },
-                    ]),
-                ]];
-            case 1:
-                return [tr.prediction, [
-                    choice("useFsrs", [
-                        {
-                            value: false,
-                            title: tr.neuralNet,
-                            help: tr.neuralNetHelp,
-                            recommended: true,
-                        },
-                        { value: true, title: tr.fsrs, help: tr.fsrsHelp },
-                    ]),
-                ]];
-            case 2:
-                return [tr.target, [
-                    choice("timeBased", [
-                        {
-                            value: true,
-                            title: tr.timeBased,
-                            help: tr.timeBasedHelp,
-                            recommended: true,
-                        },
-                        {
-                            value: false,
-                            title: tr.dueCounts,
-                            help: tr.dueCountsHelp,
-                            // only the neural net depends on a set study time
-                            recommended: state.useFsrs ? undefined : false,
-                        },
-                    ]),
-                ]];
-            default:
-                return state.usedAnki && state.decks.length
-                    ? [tr.deckMinutes, deckMinutes()]
-                    : [tr.defaultMinutes, defaultMinutes()];
-        }
+    function usedAnki(): [string, HTMLElement[]] {
+        return [tr.usedAnki, [
+            choice("usedAnki", [
+                { value: true, title: tr.yes },
+                { value: false, title: tr.no },
+            ]),
+        ]];
+    }
+
+    function prediction(): [string, HTMLElement[]] {
+        return [tr.prediction, [
+            choice("useFsrs", [
+                {
+                    value: false,
+                    title: tr.neuralNet,
+                    help: tr.neuralNetHelp,
+                    recommended: true,
+                },
+                { value: true, title: tr.fsrs, help: tr.fsrsHelp },
+            ]),
+        ]];
+    }
+
+    function target(): [string, HTMLElement[]] {
+        return [tr.target, [
+            choice("timeBased", [
+                {
+                    value: true,
+                    title: tr.timeBased,
+                    help: tr.timeBasedHelp,
+                    recommended: true,
+                },
+                {
+                    value: false,
+                    title: tr.dueCounts,
+                    help: tr.dueCountsHelp,
+                    // only the neural net depends on a set study time
+                    recommended: state.useFsrs ? undefined : false,
+                },
+            ]),
+        ]];
+    }
+
+    function ankiconnect(): [string, HTMLElement[]] {
+        return [tr.ankiconnect, [
+            element("p", { className: "hint intro" }, tr.ankiconnectHelp),
+            choice("ankiconnect", [
+                {
+                    value: true,
+                    title: tr.yes,
+                    help: tr.ankiconnectYesHelp,
+                    recommended: true,
+                },
+                { value: false, title: tr.no, help: tr.ankiconnectNoHelp },
+            ]),
+            element("p", { className: "hint later" }, tr.ankiconnectLater),
+        ]];
+    }
+
+    function minutes(): [string, HTMLElement[]] {
+        return state.usedAnki && state.decks.length
+            ? [tr.deckMinutes, deckMinutes()]
+            : [tr.defaultMinutes, defaultMinutes()];
     }
 
     const progress = element("div", { className: "progress" });
@@ -236,7 +267,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
 
     // apart from draw(), so picking an answer does not redraw the question
     function updateProgress(): void {
-        const count = stepCount();
+        const count = questions().length;
         const text = tr.step.replace("%c", String(step + 1)).replace("%t", String(count));
         progress.replaceChildren(element("span", {}, text));
         for (let i = 0; i < count; i++) {
@@ -248,7 +279,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     }
 
     function draw(): void {
-        const [title, content] = question();
+        const [title, content] = questions()[step]();
         main.replaceChildren(element("h1", { id: "question" }, title), ...content);
         updateProgress();
         (main.querySelector<HTMLElement>("input:checked") ?? main.querySelector("input"))?.focus();
@@ -257,7 +288,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     form.append(progress, main, element("footer", {}, back, next));
     form.onsubmit = (event) => {
         event.preventDefault();
-        if (step < stepCount() - 1) {
+        if (step < questions().length - 1) {
             step++;
             draw();
         } else {

@@ -97,7 +97,7 @@ def test_anki_user_without_decks_gets_no_placeholder(col: Collection) -> None:
 
 def test_anki_user_sets_each_deck(col: Collection) -> None:
     one, two = _deck(col, "One"), _deck(col, "Two")
-    state = page_state(col)
+    state = page_state(col, ankiconnect=True)
     assert state["usedAnki"] is None
     assert state["timeBased"] and not state["useFsrs"]
     # every deck is suggested the recommended time
@@ -117,7 +117,7 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
     assert _budgets(col) == {one: 20}
 
     # reopening shows what was chosen
-    state = page_state(col)
+    state = page_state(col, ankiconnect=True)
     assert state["usedAnki"] is True
     assert [d["enabled"] for d in state["decks"]] == [True, False]
     assert state["decks"][0]["minutes"] == 20
@@ -138,7 +138,7 @@ def test_due_counts_turn_every_time_off_but_keep_it(col: Collection) -> None:
     apply_answers(col, answers)
     assert not _budgets(col)
 
-    state = page_state(col)
+    state = page_state(col, ankiconnect=True)
     assert not state["timeBased"]
     # changing back suggests the deck again, with its time
     assert state["decks"][0]["enabled"] and state["decks"][0]["minutes"] == 50

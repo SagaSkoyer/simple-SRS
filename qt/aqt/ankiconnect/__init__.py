@@ -7,7 +7,7 @@ The AnkiConnect add-on (https://git.foosoft.net/alex/anki-connect), which lets
 other applications and websites use the collection through a local HTTP API,
 ships with Simple SRS. It is on by default; Tools > AnkiConnect shows whether
 it is listening and opens its settings, where it can be turned off and the
-sites it allows are listed.
+sites it allows are listed. The first-use questions ask about it as well.
 
 Unless "Enable dangerous permissions" is ticked there, clients can only use
 the actions listed in permissions.py: reading the collection, and bringing
@@ -75,6 +75,19 @@ def address() -> str:
 def setup(mw: aqt.main.AnkiQt) -> None:
     """Start listening, unless turned off. Called once add-ons have loaded."""
     apply(mw)
+    _warn_if_failed(mw)
+
+
+def set_enabled(mw: aqt.main.AnkiQt, enabled: bool) -> None:
+    """Turn AnkiConnect on or off, if it isn't already."""
+    if enabled == config.enabled():
+        return
+    config.update({"enabled": enabled})
+    apply(mw)
+    _warn_if_failed(mw)
+
+
+def _warn_if_failed(mw: aqt.main.AnkiQt) -> None:
     if _State.error is not None:
         showWarning(tr.qt_misc_ankiconnect_failed(error=_State.error), parent=mw)
 
