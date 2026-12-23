@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import anki.scheduler.CardAnswer.Rating
 import com.google.testing.junit.testparameterinjector.TestParameter
+import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.compose.theme.AnkiDroidTheme
 import org.junit.Rule
@@ -33,6 +34,8 @@ class AnswerAreaTest : RobolectricTest() {
     private val again get() = targetContext.getString(CommonR.string.ease_button_again)
     private val hard get() = targetContext.getString(CommonR.string.ease_button_hard)
     private val good get() = targetContext.getString(CommonR.string.ease_button_good)
+    private val fail get() = TR.statisticsTrueRetentionFail()
+    private val pass get() = TR.statisticsTrueRetentionPass()
     private val easy get() = targetContext.getString(CommonR.string.ease_button_easy)
 
     private fun setAnswerArea(
@@ -112,13 +115,14 @@ class AnswerAreaTest : RobolectricTest() {
     }
 
     @Test
-    fun `hard and easy buttons can be hidden`() {
-        setAnswerArea(isAnswerShown = true, showHardAndEasyButtons = false)
+    fun `only fail and pass are shown if hard and easy are hidden`() {
+        val ratings = mutableListOf<Rating>()
+        setAnswerArea(isAnswerShown = true, showHardAndEasyButtons = false, onRatingClicked = { ratings += it })
 
-        composeRule.onNodeWithText(hard).assertDoesNotExist()
-        composeRule.onNodeWithText(easy).assertDoesNotExist()
-        composeRule.onNodeWithText(again).assertIsDisplayed()
-        composeRule.onNodeWithText(good).assertIsDisplayed()
+        listOf(again, hard, good, easy).forEach { composeRule.onNodeWithText(it).assertDoesNotExist() }
+        listOf(fail, pass).forEach { composeRule.onNodeWithText(it).assertIsDisplayed().performClick() }
+
+        assertEquals(listOf(Rating.AGAIN, Rating.GOOD), ratings)
     }
 
     @Test
@@ -127,7 +131,7 @@ class AnswerAreaTest : RobolectricTest() {
     ) {
         setAnswerArea(isAnswerShown = true, showHardAndEasyButtons = showHardAndEasyButtons)
 
-        val labels = if (showHardAndEasyButtons) listOf(again, hard, good, easy) else listOf(again, good)
+        val labels = if (showHardAndEasyButtons) listOf(again, hard, good, easy) else listOf(fail, pass)
         val widths =
             labels.map {
                 composeRule

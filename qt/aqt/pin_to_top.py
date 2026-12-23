@@ -760,11 +760,16 @@ class GlobalReviewHotkeys(QObject):
 ######################################################################
 
 
-def action_label(action: Action) -> str:
+def action_label(action: Action, two_buttons: bool) -> str:
+    # match the labels of the answer buttons
     if action == "again":
-        return tr.studying_again()
+        return (
+            tr.statistics_true_retention_fail() if two_buttons else tr.studying_again()
+        )
     if action == "good":
-        return tr.studying_good()
+        return (
+            tr.statistics_true_retention_pass() if two_buttons else tr.studying_good()
+        )
     if action == "show_answer":
         return tr.studying_show_answer()
     return tr.actions_replay_audio()
@@ -969,12 +974,13 @@ class PinToTopDialog(QDialog):
         keys_help.setEnabled(False)
         form.addRow(keys_help)
         self.key_edits: dict[Action, ShortcutEdit] = {}
+        two_buttons = self.mw.pm.two_button_reviews()
         for action in ACTIONS:
             edit = ShortcutEdit(
                 self.settings.keys.get(action, DEFAULT_KEYS[action]), self.keys_group
             )
             qconnect(edit.shortcut_changed, self._on_keys_changed)
-            form.addRow(action_label(action), edit)
+            form.addRow(action_label(action, two_buttons), edit)
             self.key_edits[action] = edit
         layout.addWidget(self.keys_group)
 

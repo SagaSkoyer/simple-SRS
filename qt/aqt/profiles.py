@@ -559,6 +559,13 @@ create table if not exists profiles
     def set_spacebar_rates_card(self, on: bool) -> None:
         self.meta["spacebar_rates_card"] = on
 
+    def two_button_reviews(self) -> bool:
+        "Show only Fail (Again) and Pass (Good) when answering cards."
+        return self.meta.get("two_button_reviews", True)
+
+    def set_two_button_reviews(self, on: bool) -> None:
+        self.meta["two_button_reviews"] = on
+
     def get_answer_key(self, ease: int) -> str | None:
         return self.meta.setdefault("answer_keys", self.default_answer_keys).get(ease)
 

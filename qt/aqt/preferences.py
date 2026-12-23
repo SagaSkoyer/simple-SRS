@@ -342,6 +342,12 @@ class Preferences(QDialog):
             self.mw.pm.set_spacebar_rates_card,
         )
 
+        self.form.two_button_reviews.setChecked(self.mw.pm.two_button_reviews())
+        qconnect(
+            self.form.two_button_reviews.stateChanged,
+            self.mw.pm.set_two_button_reviews,
+        )
+
         hide_choices = [tr.preferences_full_screen_only(), tr.preferences_always()]
 
         self.form.hide_top_bar.setChecked(self.mw.pm.hide_top_bar())

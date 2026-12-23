@@ -33,6 +33,7 @@ that, the app has:
   fingers, so a one-finger swipe doesn't move the card. Works in both study screens.
 - **Different defaults**: the new study screen is on, and its "Hide 'Hard' and 'Easy' buttons"
   option (Settings › New study screen › Answer buttons) is on too. Both can be turned off.
+  While Hard and Easy are hidden, Again and Good are labelled Fail and Pass, as on the desktop.
   The remaining card count and the next review time above the answer buttons are off in new
   collections, as on the desktop.
 

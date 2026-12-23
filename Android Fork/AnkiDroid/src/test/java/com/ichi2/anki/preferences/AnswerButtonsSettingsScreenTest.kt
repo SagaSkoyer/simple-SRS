@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.compose.theme.AnkiDroidTheme
 import org.junit.Rule
@@ -62,7 +63,8 @@ class AnswerButtonsSettingsScreenTest : RobolectricTest() {
     @Test
     fun `preview hides hard and easy buttons`() {
         setScreen(defaultState.copy(showNextTimes = false, hideHardAndEasyButtons = true))
-        composeRule.onAllNodesWithText(string(CommonR.string.ease_button_again)).assertCountEquals(1)
+        composeRule.onAllNodesWithText(TR.statisticsTrueRetentionFail()).assertCountEquals(1)
+        composeRule.onAllNodesWithText(TR.statisticsTrueRetentionPass()).assertCountEquals(1)
         composeRule.onAllNodesWithText(string(CommonR.string.ease_button_hard)).assertCountEquals(0)
         composeRule.onAllNodesWithText(string(CommonR.string.ease_button_easy)).assertCountEquals(0)
     }

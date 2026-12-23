@@ -290,6 +290,9 @@ class Gui:
 
     def reviewer_ratings(self, reviewer):
         """Ratings by offered ease; v1 learning cards offer Again, Good and sometimes Easy."""
+        # Simple SRS: the reviewer may show only Fail and Pass, but all four can be given.
+        if getattr(reviewer, '_v3', None):
+            return dict(enumerate(RATINGS, 1))
         eases = sorted(button[0] for button in reviewer._answerButtonList())
         names = {4: RATINGS, 3: ['again', 'good', 'easy'], 2: ['again', 'good']}[len(eases)]
         return dict(zip(eases, names))
