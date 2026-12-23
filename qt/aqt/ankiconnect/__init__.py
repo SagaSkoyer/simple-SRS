@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     import aqt.main
 
 # The AnkiWeb add-on and its development build. While one is loaded it holds
-# the port, so the built-in copy stays off rather than fight it for it.
+# the port, so the built-in copy stays off rather than fight it for it. The
+# first-use questions turn it off.
 CONFLICTING_ADDONS = ("2055492159", "AnkiConnectDev")
 
 
@@ -42,15 +43,31 @@ class _State:
 
 
 def conflicting_addon(mw: aqt.main.AnkiQt) -> str | None:
-    """The name of a loaded AnkiConnect add-on, if there is one."""
+    """The name of a loaded AnkiConnect add-on, if there is one.
+
+    One that was disabled since still counts, as it runs until a restart.
+    """
     for meta in mw.addonManager.all_addon_meta():
-        if (
-            meta.dir_name in CONFLICTING_ADDONS
-            and meta.enabled
-            and meta.dir_name in sys.modules
-        ):
+        if meta.dir_name in CONFLICTING_ADDONS and meta.dir_name in sys.modules:
             return meta.human_name()
     return None
+
+
+def enabled_addons(mw: aqt.main.AnkiQt) -> list[str]:
+    """The folders of AnkiConnect add-ons that are not disabled."""
+    return [
+        meta.dir_name
+        for meta in mw.addonManager.all_addon_meta()
+        if meta.dir_name in CONFLICTING_ADDONS and meta.enabled
+    ]
+
+
+def disable_addons(mw: aqt.main.AnkiQt) -> bool:
+    """Disable AnkiConnect add-ons. True if one keeps running until a restart."""
+    addons = enabled_addons(mw)
+    for addon in addons:
+        mw.addonManager.toggleEnabled(addon, enable=False)
+    return any(addon in sys.modules for addon in addons)
 
 
 def running() -> bool:

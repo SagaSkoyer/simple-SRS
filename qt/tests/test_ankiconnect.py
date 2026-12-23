@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 from types import SimpleNamespace
 
@@ -79,6 +80,38 @@ def test_set_enabled_starts_and_stops_and_is_kept() -> None:
             config._Cache.config = None
             ankiconnect._State.server = saved_server
             aqt.mw = saved_mw
+
+
+class _FakeAddonManager:
+    def __init__(self, *addons: str) -> None:
+        self.metas = [
+            SimpleNamespace(dir_name=addon, enabled=True, human_name=lambda: "name")
+            for addon in addons
+        ]
+
+    def all_addon_meta(self) -> list[SimpleNamespace]:
+        return self.metas
+
+    def toggleEnabled(self, module: str, enable: bool) -> None:
+        for meta in self.metas:
+            if meta.dir_name == module:
+                meta.enabled = enable
+
+
+def test_disabled_addon_conflicts_until_restart(monkeypatch) -> None:
+    addon = ankiconnect.CONFLICTING_ADDONS[0]
+    manager = _FakeAddonManager(addon, "other")
+    mw = SimpleNamespace(addonManager=manager)
+    monkeypatch.setitem(sys.modules, addon, SimpleNamespace())
+
+    assert ankiconnect.disable_addons(mw) is True  # type: ignore
+    assert [meta.enabled for meta in manager.metas] == [False, True]
+    assert ankiconnect.conflicting_addon(mw) is not None  # type: ignore
+
+    # not loaded after a restart
+    monkeypatch.delitem(sys.modules, addon)
+    assert ankiconnect.conflicting_addon(mw) is None  # type: ignore
+    assert ankiconnect.disable_addons(mw) is False  # type: ignore
 
 
 def _contract() -> dict:

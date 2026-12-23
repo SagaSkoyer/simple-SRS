@@ -16,8 +16,9 @@ interface OnboardingState {
     usedAnki: boolean | null;
     useFsrs: boolean;
     timeBased: boolean;
-    // null while the AnkiConnect add-on is used instead, so it is not asked
-    ankiconnect: boolean | null;
+    ankiconnect: boolean;
+    // whether the AnkiConnect add-on is on, which is turned off at the end
+    ankiconnectAddon: boolean;
     defaultMinutes: number;
     maxMinutes: number;
     decks: OnboardingDeck[];
@@ -47,16 +48,9 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     const form = document.getElementById("onboarding") as HTMLFormElement;
     let step = 0;
 
-    // earlier answers decide which questions follow
     function questions(): (() => [string, HTMLElement[]])[] {
-        const list = [usedAnki, prediction, target];
-        if (state.ankiconnect !== null) {
-            list.push(ankiconnect);
-        }
-        if (state.timeBased) {
-            list.push(minutes);
-        }
-        return list;
+        const list = [usedAnki, prediction, target, ankiconnect];
+        return state.timeBased ? [...list, minutes] : list;
     }
 
     function choice(
@@ -233,6 +227,8 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     }
 
     function ankiconnect(): [string, HTMLElement[]] {
+        const addon = element("p", { className: "hint" }, tr.ankiconnectAddon);
+        addon.hidden = !state.ankiconnectAddon;
         return [tr.ankiconnect, [
             element("p", { className: "hint intro" }, tr.ankiconnectHelp),
             choice("ankiconnect", [
@@ -244,6 +240,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                 },
                 { value: false, title: tr.no, help: tr.ankiconnectNoHelp },
             ]),
+            addon,
             element("p", { className: "hint later" }, tr.ankiconnectLater),
         ]];
     }

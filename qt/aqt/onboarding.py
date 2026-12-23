@@ -35,7 +35,7 @@ from aqt.time_budget import (
     save_setup,
     top_level_decks,
 )
-from aqt.utils import disable_help_button, restoreGeom, saveGeom, tr
+from aqt.utils import disable_help_button, restoreGeom, saveGeom, showInfo, tr
 from aqt.webview import AnkiWebView, AnkiWebViewKind
 
 if TYPE_CHECKING:
@@ -56,8 +56,7 @@ class Answers:
     used_anki: bool
     use_fsrs: bool
     time_based: bool
-    # None if it was not asked
-    ankiconnect: bool | None = None
+    ankiconnect: bool = True
     # time for each deck without a time of its own
     default_minutes: int = DEFAULT_MINUTES
     # only for someone who has used Anki before, and has decks
@@ -69,7 +68,7 @@ class Answers:
             used_anki=bool(data["usedAnki"]),
             use_fsrs=bool(data["useFsrs"]),
             time_based=bool(data["timeBased"]),
-            ankiconnect=data["ankiconnect"],
+            ankiconnect=bool(data["ankiconnect"]),
             default_minutes=int(data["defaultMinutes"]),
             decks={
                 DeckId(int(deck["id"])): DeckAnswer(
@@ -93,11 +92,9 @@ def _any_deck_enabled(settings: TimeBudgetSettings) -> bool:
     return any(deck.enabled for deck in settings.decks.values())
 
 
-def page_state(col: Collection, ankiconnect: bool | None) -> dict[str, Any]:
+def page_state(col: Collection) -> dict[str, Any]:
     """What the page starts with: the current settings, or the recommended
-    ones if the questions were not answered before.
-
-    ankiconnect is whether AnkiConnect is on, or None to not ask about it."""
+    ones if the questions were not answered before."""
     answered = col.get_config(STUDY_SETUP_KEY, None) is not None
     setup = load_setup(col)
     settings = load_settings(col)
@@ -127,7 +124,6 @@ def page_state(col: Collection, ankiconnect: bool | None) -> dict[str, Any]:
         "usedAnki": setup.used_anki,
         "useFsrs": setup.use_fsrs,
         "timeBased": not (answered and suggest_all),
-        "ankiconnect": ankiconnect,
         "defaultMinutes": default_minutes,
         "maxMinutes": MAX_MINUTES,
         "decks": decks,
@@ -218,6 +214,7 @@ def _strings() -> dict[str, str]:
         "ankiconnectHelp": tr.qt_misc_onboarding_ankiconnect_help(),
         "ankiconnectYesHelp": tr.qt_misc_onboarding_ankiconnect_yes_help(),
         "ankiconnectNoHelp": tr.qt_misc_onboarding_ankiconnect_no_help(),
+        "ankiconnectAddon": tr.qt_misc_onboarding_ankiconnect_addon(),
         "ankiconnectLater": tr.qt_misc_onboarding_ankiconnect_later(),
         "deckMinutes": tr.qt_misc_onboarding_deck_minutes(),
         "defaultMinutes": tr.qt_misc_onboarding_default_minutes(),
@@ -260,10 +257,12 @@ class OnboardingDialog(QDialog):
         qconnect(self.finished, self._on_finished)
 
         assert mw.col is not None
-        # the AnkiConnect add-on, if used, is not turned on and off here
-        conflict = ankiconnect.conflicting_addon(mw) is not None
-        enabled = None if conflict else ankiconnect.config.enabled()
-        data = {"tr": _strings(), "state": page_state(mw.col, enabled)}
+        state = {
+            **page_state(mw.col),
+            "ankiconnect": ankiconnect.config.enabled(),
+            "ankiconnectAddon": bool(ankiconnect.enabled_addons(mw)),
+        }
+        data = {"tr": _strings(), "state": state}
         # a deck name must not be able to end the script
         payload = json.dumps(data).replace("<", "\\u003c")
         self.web.stdHtml(
@@ -280,14 +279,16 @@ class OnboardingDialog(QDialog):
             answers = Answers.from_json(json.loads(cmd.removeprefix("finish:")))
             mw = self.mw
             self.accept()
-            if answers.ankiconnect is not None:
-                ankiconnect.set_enabled(mw, answers.ankiconnect)
+            needs_restart = ankiconnect.disable_addons(mw)
+            ankiconnect.set_enabled(mw, answers.ankiconnect)
 
             def on_applied() -> None:
                 mw.reset()
                 # screens refresh once their window has focus, which nothing
                 # in it has had yet on first use
                 mw.web.setFocus()
+                if needs_restart:
+                    showInfo(tr.qt_misc_onboarding_ankiconnect_addon_off(), parent=mw)
 
             # turning on FSRS goes through every card
             QueryOp(
