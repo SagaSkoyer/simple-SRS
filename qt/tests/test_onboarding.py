@@ -107,6 +107,7 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
         {
             **state,
             "usedAnki": True,
+            "ankiconnect": True,
             "decks": [
                 {**state["decks"][0], "minutes": 20},
                 {**state["decks"][1], "enabled": False},
@@ -144,9 +145,27 @@ def test_due_counts_turn_every_time_off_but_keep_it(col: Collection) -> None:
     assert state["decks"][0]["enabled"] and state["decks"][0]["minutes"] == 50
 
 
-def test_fsrs_is_turned_on_when_chosen(col: Collection) -> None:
+def test_fsrs_sets_dates_when_rwkv_is_chosen(col: Collection) -> None:
+    # opening leaves the collection as it is, so it can't win over a newer one
+    assert col.db.scalar("select count() from config where key = 'fsrs'") == 0
     did = _deck(col, "One")
+    note = col.new_note(col.models.by_name("Basic"))
+    note["Front"] = "front"
+    col.add_note(note, did)
+    col.decks.set_current(did)
+    apply_answers(col, Answers(used_anki=True, use_fsrs=False, time_based=True))
+
+    # even if another client turns it off
     col.set_config("fsrs", False)
+    assert col.get_config("fsrs") is True
+    card = col.sched.getCard()
+    assert card is not None
+    col.sched.answerCard(card, 3)
+    assert col.get_card(card.id).memory_state is not None
+
+
+def test_fsrs_is_used_when_chosen(col: Collection) -> None:
+    did = _deck(col, "One")
     note = col.new_note(col.models.by_name("Basic"))
     note["Front"] = "front"
     col.add_note(note, did)

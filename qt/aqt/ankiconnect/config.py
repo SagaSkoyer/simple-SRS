@@ -6,7 +6,8 @@
 As an add-on, AnkiConnect kept its settings in the add-on's meta.json. Built in,
 they are kept in ankiconnect.json in the base folder, beside prefs21.db, so
 they apply to every profile as before. The keys are the add-on's own (see
-DEFAULT_CONFIG in vendor/util.py), plus "enabled".
+DEFAULT_CONFIG in vendor/util.py), plus "enabled" and
+those of permissions.py and __init__.py.
 """
 
 from __future__ import annotations

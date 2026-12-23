@@ -417,9 +417,9 @@ deck-config-reschedule-cards-on-change = Reschedule cards on change
 deck-config-fsrs-tooltip =
     Affects the entire collection.
 
-    The Free Spaced Repetition Scheduler (FSRS) is an alternative to Simple SRS's legacy SuperMemo 2 (SM-2) algorithm.
-    By more accurately determining how likely you are to forget a card, it can help you remember
-    more material in the same amount of time. This setting is shared by all presets.
+    The Free Spaced Repetition Scheduler (FSRS) works out how likely you are to forget a card, and
+    chooses the date it is shown next. It is always on, including when the neural net (RWKV) picks
+    which cards to show.
 
 deck-config-desired-retention-tooltip =
     By default, Simple SRS schedules cards so that you have a 90% chance of remembering them when

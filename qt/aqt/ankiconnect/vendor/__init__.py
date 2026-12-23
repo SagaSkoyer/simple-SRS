@@ -375,7 +375,12 @@ class AnkiConnect:
         msg = QMessageBox(self.window())
         msg.setWindowTitle('A website wants to access to Anki')
         msg.setText('"{}" requests permission to use Anki through AnkiConnect. Do you want to give it access?'.format(origin))
-        msg.setInformativeText("By granting permission, you'll allow the website to modify your collection on your behalf, including the execution of destructive actions such as deck deletion.")
+        # Simple SRS: destructive actions need dangerous permissions.
+        from aqt.ankiconnect import permissions
+        if permissions.dangerous_allowed():
+            msg.setInformativeText("By granting permission, you'll allow the website to modify your collection on your behalf, including the execution of destructive actions such as deck deletion.")
+        else:
+            msg.setInformativeText("By granting permission, you'll allow the website to read your collection and add cards, media and packages to it. It won't be able to delete anything.")
         msg.setWindowIcon(self.window().windowIcon())
         msg.setIcon(QMessageBox.Icon.Question)
         msg.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)

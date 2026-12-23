@@ -42,7 +42,6 @@ def col() -> Iterator[Collection]:
     col.db.execute("update col set crt = crt - 400 * 86400")
     col.close()
     col = Collection(path)
-    col.set_config("fsrs", True)
     yield col
     col.close()
 
@@ -95,9 +94,6 @@ def test_due_conditions(col: Collection) -> None:
     assert not optimization_due(col)
     _add_reviewed_cards(col, DeckId(1))
     assert optimization_due(col)
-    col.set_config("fsrs", False)
-    assert not optimization_due(col)
-    col.set_config("fsrs", True)
 
     snooze_until_next_month(col)
     assert snoozed_this_month(col)
