@@ -1,5 +1,5 @@
 diff --git a/build_rust/src/main.rs b/build_rust/src/main.rs
-index 5bed5b9..7bd120d 100644
+index 5bed5b9..b1450c1 100644
 --- a/build_rust/src/main.rs
 +++ b/build_rust/src/main.rs
 @@ -27,7 +27,10 @@ fn main() -> Result<()> {
@@ -32,7 +32,17 @@ index 5bed5b9..7bd120d 100644
      }
      Ok(())
  }
-@@ -194,7 +196,13 @@ fn build_android_jni() -> Result<()> {
+@@ -155,7 +157,8 @@ fn build_web_artifacts() -> Result<()> {
+         artifacts_dir.join("css/root-vars.css"),
+     )?;
+     copy_file(
+-        "anki/cargo/licenses.json",
++        // this repository keeps the crate licenses in tools/
++        "anki/tools/cargo/licenses.json",
+         artifacts_dir.join("licenses-cargo.json"),
+     )?;
+     copy_file(
+@@ -194,7 +197,13 @@ fn build_android_jni() -> Result<()> {
      if is_release {
          command.arg("--release");
      }
@@ -47,7 +57,7 @@ index 5bed5b9..7bd120d 100644
      command.ensure_success()?;
  
      Ok(())
-@@ -212,6 +220,24 @@ fn check_release(force_release_on_windows: bool) -> (bool, &'static str) {
+@@ -212,6 +221,24 @@ fn check_release(force_release_on_windows: bool) -> (bool, &'static str) {
  
  /// Returns target list to pass to cargo ndk
  fn add_android_rust_targets(all_archs: bool) -> Result<&'static [&'static str]> {

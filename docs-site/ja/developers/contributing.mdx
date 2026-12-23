@@ -106,7 +106,7 @@ python3 -m pre_commit install --hook-type pre-push
 
 （`pre-commit` 実行ファイルが PATH にある場合、たとえば `pip install --user pre-commit` 後や仮想環境を有効にした場合は、`pre-commit` のみでも実行できます。）
 
-同梱のフックは、すべてのチェックに時間がかかるため、コミットごとではなく **pre-push** 時に `./tools/ninja check` を実行します。必要に応じて、いつでも手動で `./tools/ninja check` を実行できます。
+同梱のフックは、すべてのチェックに時間がかかるため、コミットごとではなく **pre-push** 時に `./ninja check` を実行します。必要に応じて、いつでも手動で `./ninja check` を実行できます。
 
 `ninja` などのツールを標準以外の場所にインストールしている場合は、普段使うシェルの `PATH` がフックから参照できることを確認してください。pre-commit はログインシェルを使わないため、PATH の違いで余分な再ビルドが起きる場合があります。
 

@@ -9,6 +9,7 @@ import tempfile
 from types import SimpleNamespace
 
 import aqt
+from aqt import ankiconnect
 from aqt.ankiconnect import config, permissions
 from aqt.ankiconnect.dialog import normalize_site
 
@@ -40,6 +41,68 @@ def test_config_round_trip() -> None:
             # load gives a copy
             config.load()["enabled"] = True
             assert not config.enabled()
+        finally:
+            config._Cache.config = None
+            aqt.mw = saved_mw
+
+
+class _FakeServer:
+    def __init__(self) -> None:
+        self.on = True
+
+    def listening(self) -> bool:
+        return self.on
+
+    def startWebServer(self) -> None:
+        self.on = True
+
+    def stopWebServer(self) -> None:
+        self.on = False
+
+
+def test_set_enabled_starts_and_stops_and_is_kept() -> None:
+    saved_mw, saved_server = aqt.mw, ankiconnect._State.server
+    with tempfile.TemporaryDirectory() as base:
+        mw = SimpleNamespace(pm=SimpleNamespace(base=base))
+        aqt.mw = mw  # type: ignore
+        config._Cache.config = None
+        ankiconnect._State.server = server = _FakeServer()
+        try:
+            for enabled in (False, True):
+                ankiconnect.set_enabled(mw, enabled)  # type: ignore
+                assert server.on is enabled
+                assert config.enabled() is enabled
+        finally:
+            config._Cache.config = None
+            ankiconnect._State.server = saved_server
+            aqt.mw = saved_mw
+
+
+def test_addon_sites_are_imported_once() -> None:
+    addon_config = {"webCorsOriginList": ["http://localhost", "https://example.com"]}
+    saved_mw = aqt.mw
+    with tempfile.TemporaryDirectory() as base:
+        mw = SimpleNamespace(
+            pm=SimpleNamespace(base=base),
+            addonManager=SimpleNamespace(
+                allAddons=lambda: [ankiconnect.REPLACED_ADDONS[0]],
+                getConfig=lambda addon: addon_config,
+            ),
+        )
+        aqt.mw = mw  # type: ignore
+        config._Cache.config = None
+        try:
+            config.update({"webCorsOriginList": ["https://mine.example"]})
+            ankiconnect.import_allowed_sites(mw)  # type: ignore
+            assert config.load()["webCorsOriginList"] == [
+                "https://mine.example",
+                "http://localhost",
+                "https://example.com",
+            ]
+            # one removed afterwards does not come back
+            config.update({"webCorsOriginList": ["http://localhost"]})
+            ankiconnect.import_allowed_sites(mw)  # type: ignore
+            assert config.load()["webCorsOriginList"] == ["http://localhost"]
         finally:
             config._Cache.config = None
             aqt.mw = saved_mw

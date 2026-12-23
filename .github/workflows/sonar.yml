@@ -1,9 +1,13 @@
 name: SonarCloud
 
+# Disabled in this fork: it has no SonarCloud organization or token, so every scan failed.
+# To enable it, set up .github/sonar-project.properties and SONAR_TOKEN, restore the trigger
+# below, and restore the conditions of the two SonarCloud uploads in ci.yml.
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
+  workflow_dispatch:
+  # workflow_run:
+  #   workflows: ["CI"]
+  #   types: [completed]
 
 # Minimal privileges: read the repo and read artifacts from the triggering
 # CI run (download-artifact across runs needs actions: read).

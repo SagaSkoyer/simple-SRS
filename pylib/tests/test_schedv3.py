@@ -92,8 +92,8 @@ def test_newLimits():
     # give the child deck a different configuration
     c2 = col.decks.add_config_returning_id("new conf")
     col.decks.set_config_id_for_deck_dict(col.decks.get(deck2), c2)
-    # both confs have defaulted to a limit of 20
-    assert col.sched.newCount == 20
+    # both confs have defaulted to a limit of 100, so every card is available
+    assert col.sched.newCount == 30
     # first card we get comes from parent
     c = col.sched.getCard()
     assert c.did == 1
@@ -201,12 +201,15 @@ def test_relearn():
     col.sched.answerCard(c, 1)
     assert c.queue == QUEUE_TYPE_LRN
     assert c.type == CARD_TYPE_RELEARNING
-    assert c.ivl == 1
+    # FSRS works out the memory state, and shortens the interval
+    assert c.memory_state is not None
+    lapse_ivl = c.ivl
+    assert 1 <= lapse_ivl < 100
 
     # immediately graduate it
     col.sched.answerCard(c, 4)
     assert c.queue == CARD_TYPE_REV and c.type == QUEUE_TYPE_REV
-    assert c.ivl == 2
+    assert c.ivl > lapse_ivl
     assert c.due == col.sched.today + c.ivl
 
 
@@ -304,7 +307,7 @@ def test_learn_day():
     c.due -= 2
     c.flush()
     # the last pass should graduate it into a review card
-    assert ni(c, 3) == 86400
+    assert ni(c, 3) >= 86400
     col.sched.answerCard(c, 3)
     assert c.queue == CARD_TYPE_REV and c.type == QUEUE_TYPE_REV
     # if the lapse step is tomorrow, failing it should handle the counts
@@ -448,33 +451,6 @@ def test_review_limits():
     assert tree[0].children[0].review_count == 9  # child
 
 
-def test_button_spacing():
-    col = getEmptyCol()
-    note = col.newNote()
-    note["Front"] = "one"
-    col.addNote(note)
-    # 1 day ivl review card due now
-    c = note.cards()[0]
-    c.type = CARD_TYPE_REV
-    c.queue = QUEUE_TYPE_REV
-    c.due = col.sched.today
-    c.reps = 1
-    c.ivl = 1
-    c.start_timer()
-    c.flush()
-    ni = col.sched.nextIvlStr
-    wo = without_unicode_isolation
-    assert wo(ni(c, 2)) == "2d"
-    assert wo(ni(c, 3)) == "3d"
-    assert wo(ni(c, 4)) == "4d"
-
-    # if hard factor is <= 1, then hard may not increase
-    conf = col.decks.config_dict_for_deck_id(1)
-    conf["rev"]["hardFactor"] = 1
-    col.decks.save(conf)
-    assert wo(ni(c, 2)) == "1d"
-
-
 def test_nextIvl():
     col = getEmptyCol()
     note = col.newNote()
@@ -486,58 +462,48 @@ def test_nextIvl():
     conf["lapse"]["delays"] = [1, 5, 9]
     col.decks.save(conf)
     c = col.sched.getCard()
-    # new cards
+    # new cards; FSRS chooses the interval of cards that graduate
     ##################################################
     ni = col.sched.nextIvl
     assert ni(c, 1) == 30
     assert ni(c, 2) == (30 + 180) // 2
     assert ni(c, 3) == 180
-    assert ni(c, 4) == 4 * 86400
+    assert ni(c, 4) >= 86400
     col.sched.answerCard(c, 1)
     # cards in learning
     ##################################################
     assert ni(c, 1) == 30
     assert ni(c, 2) == (30 + 180) // 2
     assert ni(c, 3) == 180
-    assert ni(c, 4) == 4 * 86400
+    assert ni(c, 4) >= 86400
     col.sched.answerCard(c, 3)
     assert ni(c, 1) == 30
     assert ni(c, 2) == 180
     assert ni(c, 3) == 600
-    assert ni(c, 4) == 4 * 86400
+    assert ni(c, 4) >= 86400
     col.sched.answerCard(c, 3)
-    # normal graduation is tomorrow
-    assert ni(c, 3) == 1 * 86400
-    assert ni(c, 4) == 4 * 86400
+    # graduating takes at least a day
+    assert 86400 <= ni(c, 3) <= ni(c, 4)
     # lapsed cards
     ##################################################
     c.type = CARD_TYPE_RELEARNING
     c.ivl = 100
-    c.factor = STARTING_FACTOR
     c.flush()
     assert ni(c, 1) == 60
-    assert ni(c, 3) == 100 * 86400
-    assert ni(c, 4) == 101 * 86400
+    assert 86400 <= ni(c, 3) <= ni(c, 4)
     # review cards
     ##################################################
     c.type = CARD_TYPE_REV
     c.queue = QUEUE_TYPE_REV
     c.ivl = 100
-    c.factor = STARTING_FACTOR
     c.flush()
     # failing it should put it at 60s
     assert ni(c, 1) == 60
-    # or 1 day if relearn is false
+    # or when FSRS chooses, which may be today, if there are no steps
     conf["lapse"]["delays"] = []
     col.decks.save(conf)
-    assert ni(c, 1) == 1 * 86400
-    # (* 100 1.2 86400)10368000.0
-    assert ni(c, 2) == 10368000
-    # (* 100 2.5 86400)21600000.0
-    assert ni(c, 3) == 21600000
-    # (* 100 2.5 1.3 86400)28080000.0
-    assert ni(c, 4) == 28080000
-    assert without_unicode_isolation(col.sched.nextIvlStr(c, 4)) == "10.7mo"
+    assert 60 < ni(c, 1) <= ni(c, 2)
+    assert 86400 <= ni(c, 2) <= ni(c, 3) <= ni(c, 4)
 
 
 def test_bury():
@@ -651,9 +617,8 @@ def test_filt_reviewing_early_normal():
     c = col.sched.getCard()
     assert col.sched.answerButtons(c) == 4
     assert col.sched.nextIvl(c, 1) == 600
-    assert col.sched.nextIvl(c, 2) == round(75 * 1.2) * 86400
-    assert col.sched.nextIvl(c, 3) == round(75 * 2.5) * 86400
-    assert col.sched.nextIvl(c, 4) == round(75 * 2.5 * 1.15) * 86400
+    early = [col.sched.nextIvl(c, ease) for ease in (2, 3, 4)]
+    assert 86400 <= early[0] < early[1] < early[2]
 
     # answer 'good'
     col.sched.answerCard(c, 3)
@@ -670,9 +635,8 @@ def test_filt_reviewing_early_normal():
     col.sched.rebuild_filtered_deck(did)
     c = col.sched.getCard()
 
-    assert col.sched.nextIvl(c, 2) == 100 * 1.2 / 2 * 86400
-    assert col.sched.nextIvl(c, 3) == 100 * 86400
-    assert col.sched.nextIvl(c, 4) == round(100 * (1.3 - (1.3 - 1) / 2)) * 86400
+    again_early = [col.sched.nextIvl(c, ease) for ease in (2, 3, 4)]
+    assert 86400 <= again_early[0] <= again_early[1] <= again_early[2]
 
 
 def test_filt_keep_lrn_state():
@@ -1085,13 +1049,14 @@ def test_resched():
     col.sched.set_due_date([c.id], "0")
     c.load()
     assert c.due == col.sched.today
-    assert c.ivl == 1
+    # not studied yet, so there is no interval
+    assert c.ivl == 0
     assert c.queue == QUEUE_TYPE_REV and c.type == CARD_TYPE_REV
     # make it due tomorrow
     col.sched.set_due_date([c.id], "1")
     c.load()
     assert c.due == col.sched.today + 1
-    assert c.ivl == 1
+    assert c.ivl == 0
 
 
 def test_norelearn():
@@ -1113,32 +1078,6 @@ def test_norelearn():
     col.sched.answerCard(c, 1)
     col.sched._cardConf(c)["lapse"]["delays"] = []
     col.sched.answerCard(c, 1)
-
-
-def test_failmult():
-    col = getEmptyCol()
-    note = col.newNote()
-    note["Front"] = "one"
-    note["Back"] = "two"
-    col.addNote(note)
-    c = note.cards()[0]
-    c.type = CARD_TYPE_REV
-    c.queue = QUEUE_TYPE_REV
-    c.ivl = 100
-    c.due = col.sched.today - c.ivl
-    c.factor = STARTING_FACTOR
-    c.reps = 3
-    c.lapses = 1
-    c.start_timer()
-    c.flush()
-    conf = col.sched._cardConf(c)
-    conf["lapse"]["mult"] = 0.5
-    col.decks.save(conf)
-    c = col.sched.getCard()
-    col.sched.answerCard(c, 1)
-    assert c.ivl == 50
-    col.sched.answerCard(c, 1)
-    assert c.ivl == 25
 
 
 # cards with a due date earlier than the collection should retain

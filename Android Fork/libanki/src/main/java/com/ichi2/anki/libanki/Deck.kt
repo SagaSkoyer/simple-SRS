@@ -76,6 +76,20 @@ data class Deck(
             jsonObject.put("conf", value)
         }
 
+    /** The deck's own daily new card limit, or null if it uses its preset's. */
+    var newLimit: Int?
+        get() = if (jsonObject.isNull("newLimit")) null else jsonObject.getInt("newLimit")
+        set(value) {
+            jsonObject.put("newLimit", value ?: JSONObject.NULL)
+        }
+
+    /** The new card limit set for [day] alone, if any. */
+    fun newLimitOn(day: Int): Int? =
+        jsonObject
+            .optJSONObject("newLimitToday")
+            ?.takeIf { it.getInt("today") == day }
+            ?.getInt("limit")
+
     var noteTypeId: NoteTypeId?
         get() = jsonObject.getLongOrNull("mid")
         set(value) {

@@ -2,7 +2,7 @@
 
 > **Note:** Every command you need — building, running, testing, linting,
 > formatting — is defined as a recipe in the project `justfile`. Run
-> `just --list` to see them. Do not invoke `./tools/ninja`, `./tools/run`, or scripts
+> `just --list` to see them. Do not invoke `./ninja`, `./tools/run`, or scripts
 > under `./tools` directly — use the `just` recipes instead.
 
 ## Project Overview

@@ -159,6 +159,7 @@ impl Collection {
 
     fn update_deck_configs_inner(&mut self, mut req: UpdateDeckConfigsRequest) -> Result<()> {
         require!(!req.configs.is_empty(), "config not provided");
+        req.fsrs |= self.state.fsrs_always_on;
         let configs_before_update = self.storage.get_deck_config_map()?;
         let mut configs_after_update = configs_before_update.clone();
         let today = self
@@ -218,7 +219,10 @@ impl Collection {
         let selected_config = req.configs.last().unwrap();
         let mut decks_needing_memory_recompute: HashMap<DeckConfigId, Vec<DeckId>> =
             Default::default();
-        let fsrs_toggled = self.get_config_bool(BoolKey::Fsrs) != req.fsrs;
+        // Compare with the stored value, as get_config_bool() may be overridden:
+        // the first save then works out the memory state of every card.
+        let fsrs_stored: bool = self.get_config_default(BoolKey::Fsrs);
+        let fsrs_toggled = fsrs_stored != req.fsrs;
         if fsrs_toggled {
             self.set_config_bool_inner(BoolKey::Fsrs, req.fsrs)?;
         }
@@ -461,6 +465,7 @@ mod test {
     use crate::deckconfig::NewCardInsertOrder;
     use crate::tests::open_test_collection_with_learning_card;
     use crate::tests::open_test_collection_with_relearning_card;
+    use crate::tests::NoteAdder;
     use crate::timestamp::TimestampSecs;
 
     #[test]
@@ -562,6 +567,45 @@ mod test {
         // should have forced a full sync
         assert!(full_sync_required(&mut col));
 
+        Ok(())
+    }
+
+    #[test]
+    fn saving_computes_memory_states_when_fsrs_is_always_on() -> Result<()> {
+        // a card studied while FSRS was off
+        let mut col = Collection::new();
+        NoteAdder::basic(&mut col).add(&mut col);
+        col.answer_easy();
+        let before = col.get_first_card();
+        assert_eq!(before.memory_state, None);
+
+        col.state.fsrs_always_on = true;
+        let output = col.get_deck_configs_for_update(DeckId(1))?;
+        assert!(output.fsrs);
+        col.update_deck_configs(UpdateDeckConfigsRequest {
+            target_deck_id: DeckId(1),
+            configs: output
+                .all_config
+                .into_iter()
+                .map(|c| c.config.unwrap().into())
+                .collect(),
+            removed_config_ids: vec![],
+            mode: UpdateDeckConfigsMode::Normal,
+            card_state_customizer: "".to_string(),
+            limits: Limits::default(),
+            new_cards_ignore_review_limit: false,
+            apply_all_parent_limits: false,
+            // can not be turned off
+            fsrs: false,
+            fsrs_reschedule: false,
+            fsrs_health_check: true,
+        })?;
+
+        let after = col.get_first_card();
+        assert!(after.memory_state.is_some());
+        assert_eq!((after.due, after.interval), (before.due, before.interval));
+        let stored: bool = col.get_config_default(BoolKey::Fsrs);
+        assert!(stored);
         Ok(())
     }
 

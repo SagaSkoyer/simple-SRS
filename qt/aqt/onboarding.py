@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 import aqt
 from anki.collection import Collection
 from anki.decks import DeckId, UpdateDeckConfigs
+from aqt import ankiconnect
 from aqt.operations import QueryOp
 from aqt.qt import *
 from aqt.rwkv_options import CONFIG_KEY as RWKV_OPTIONS_KEY
@@ -55,6 +56,7 @@ class Answers:
     used_anki: bool
     use_fsrs: bool
     time_based: bool
+    ankiconnect: bool = True
     # time for each deck without a time of its own
     default_minutes: int = DEFAULT_MINUTES
     # only for someone who has used Anki before, and has decks
@@ -66,6 +68,7 @@ class Answers:
             used_anki=bool(data["usedAnki"]),
             use_fsrs=bool(data["useFsrs"]),
             time_based=bool(data["timeBased"]),
+            ankiconnect=bool(data["ankiconnect"]),
             default_minutes=int(data["defaultMinutes"]),
             decks={
                 DeckId(int(deck["id"])): DeckAnswer(
@@ -127,11 +130,10 @@ def page_state(col: Collection) -> dict[str, Any]:
     }
 
 
-def _enable_fsrs(col: Collection) -> None:
-    """Turns on FSRS as the deck options do, which works out the memory state
-    of every card. Due dates are left as they are."""
-    if col.get_config("fsrs", False):
-        return
+def _update_fsrs_memory(col: Collection) -> None:
+    """FSRS is always on, but a card only gets its memory state when it is
+    answered. Saving the deck options works it out for every card, if that has
+    not been done yet. Due dates are left as they are."""
     did = col.decks.get_current_id()
     if col.decks.is_filtered(did):
         did = DeckId(1)
@@ -184,7 +186,7 @@ def apply_answers(col: Collection, answers: Answers) -> None:
         setup.default_minutes = answers.default_minutes
 
     if answers.use_fsrs:
-        _enable_fsrs(col)
+        _update_fsrs_memory(col)
     save_options(col, RwkvOptions(all_decks=not answers.use_fsrs))
     save_settings(col, settings)
     save_setup(col, setup)
@@ -207,6 +209,11 @@ def _strings() -> dict[str, str]:
         "dueCountsHelp": tr.qt_misc_onboarding_due_counts_help(),
         "recommended": tr.qt_misc_onboarding_recommended(),
         "notRecommended": tr.qt_misc_onboarding_not_recommended(),
+        "ankiconnect": tr.qt_misc_onboarding_ankiconnect(),
+        "ankiconnectHelp": tr.qt_misc_onboarding_ankiconnect_help(),
+        "ankiconnectYesHelp": tr.qt_misc_onboarding_ankiconnect_yes_help(),
+        "ankiconnectNoHelp": tr.qt_misc_onboarding_ankiconnect_no_help(),
+        "ankiconnectLater": tr.qt_misc_onboarding_ankiconnect_later(),
         "deckMinutes": tr.qt_misc_onboarding_deck_minutes(),
         "defaultMinutes": tr.qt_misc_onboarding_default_minutes(),
         "minutesEachDeck": tr.qt_misc_onboarding_minutes_each_deck(),
@@ -248,7 +255,11 @@ class OnboardingDialog(QDialog):
         qconnect(self.finished, self._on_finished)
 
         assert mw.col is not None
-        data = {"tr": _strings(), "state": page_state(mw.col)}
+        state = {
+            **page_state(mw.col),
+            "ankiconnect": ankiconnect.config.enabled(),
+        }
+        data = {"tr": _strings(), "state": state}
         # a deck name must not be able to end the script
         payload = json.dumps(data).replace("<", "\\u003c")
         self.web.stdHtml(
@@ -265,6 +276,7 @@ class OnboardingDialog(QDialog):
             answers = Answers.from_json(json.loads(cmd.removeprefix("finish:")))
             mw = self.mw
             self.accept()
+            ankiconnect.set_enabled(mw, answers.ankiconnect)
 
             def on_applied() -> None:
                 mw.reset()
@@ -272,7 +284,7 @@ class OnboardingDialog(QDialog):
                 # in it has had yet on first use
                 mw.web.setFocus()
 
-            # turning on FSRS goes through every card
+            # choosing FSRS may go through every card
             QueryOp(
                 parent=mw,
                 op=lambda col: apply_answers(col, answers),
