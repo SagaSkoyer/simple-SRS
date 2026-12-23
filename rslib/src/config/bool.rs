@@ -61,10 +61,8 @@ impl Collection {
 
             // some keys default to true
             BoolKey::InterruptAudioWhenAnswering
-            | BoolKey::ShowIntervalsAboveAnswerButtons
             | BoolKey::AddingDefaultsToCurrentDeck
             | BoolKey::FutureDueShowBacklog
-            | BoolKey::ShowRemainingDueCountsInStudy
             | BoolKey::CardCountsSeparateInactive
             | BoolKey::RestorePositionBrowser
             | BoolKey::RestorePositionReviewer

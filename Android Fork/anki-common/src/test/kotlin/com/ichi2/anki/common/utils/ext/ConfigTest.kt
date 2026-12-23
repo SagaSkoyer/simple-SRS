@@ -36,8 +36,8 @@ class ConfigTest : InMemoryAnkiTest() {
             assertEquals(1L, col.config.currentDeckId)
             assertEquals(1L, col.config.schedulerVersion)
             assertEquals(4, col.config.rolloverHour)
-            assertTrue(col.config.showIntervalsOnButtons)
-            assertTrue(col.config.showRemainingDueCounts)
+            assertFalse(col.config.showIntervalsOnButtons)
+            assertFalse(col.config.showRemainingDueCounts)
             assertEquals("noteFld", col.config.browserSortCardsColumn)
             assertEquals("noteFld", col.config.browserSortNotesColumn)
             assertFalse(col.config.browserSortCardsBackwards)
@@ -55,14 +55,14 @@ class ConfigTest : InMemoryAnkiTest() {
         col.config.set("curDeck", 123L)
         col.config.set("schedVer", 2L)
         col.config.set("rollover", 8)
-        col.config.set("estTimes", false)
-        col.config.set("dueCounts", false)
+        col.config.set("estTimes", true)
+        col.config.set("dueCounts", true)
 
         assertEquals(123L, col.config.currentDeckId)
         assertEquals(2L, col.config.schedulerVersion)
         assertEquals(8, col.config.rolloverHour)
-        assertFalse(col.config.showIntervalsOnButtons)
-        assertFalse(col.config.showRemainingDueCounts)
+        assertTrue(col.config.showIntervalsOnButtons)
+        assertTrue(col.config.showRemainingDueCounts)
     }
 
     @Test

@@ -87,10 +87,10 @@ val Config.schedulerVersion by jsonConfigProperty<Long>("schedVer").orDefault(1L
 val Config.rolloverHour by jsonConfigProperty<Int>("rollover").orDefault(4)
 
 /** Whether answer buttons display the next review interval. */
-val Config.showIntervalsOnButtons by jsonConfigProperty<Boolean>("estTimes").orDefault(true)
+val Config.showIntervalsOnButtons by jsonConfigProperty<Boolean>("estTimes").orDefault(false)
 
 /** Whether the reviewer displays remaining card counts. */
-val Config.showRemainingDueCounts by jsonConfigProperty<Boolean>("dueCounts").orDefault(true)
+val Config.showRemainingDueCounts by jsonConfigProperty<Boolean>("dueCounts").orDefault(false)
 
 /** Whether the FSRS scheduler is enabled; false when absent, `null` when the stored value cannot be decoded. */
 val Config.fsrsEnabled by jsonConfigProperty("fsrs", missingValue = false)
