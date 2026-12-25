@@ -76,6 +76,7 @@ import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.model.SelectableDeck
 import com.ichi2.anki.navigation.AnkiDroidNavigator
 import com.ichi2.anki.observability.ChangeManager
+import com.ichi2.anki.onboarding.PREF_ONBOARDING_SEEN
 import com.ichi2.anki.pages.CongratsPage
 import com.ichi2.anki.preferences.PreferencesActivity
 import com.ichi2.anki.reviewreminders.ScheduleRemindersFragment
@@ -2104,6 +2105,8 @@ class DeckPickerTest : RobolectricTest() {
 fun RobolectricTest.setIntroductionSlidesShown(shown: Boolean) {
     getPreferences().edit {
         putBoolean(IntroductionActivity.PREF_INTRODUCTION_SLIDES_SHOWN, shown)
+        // the questions that follow it on first use
+        putBoolean(PREF_ONBOARDING_SEEN, shown)
     }
 }
 

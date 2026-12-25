@@ -12,6 +12,12 @@ repository's Rust core (`rslib`), which contains the RWKV-Instant engine with it
 (`rslib/src/rwkv`) and the time-budget study queue (`rslib/src/scheduler/time_budget`). On top of
 that, the app has:
 
+- **Onboarding**: the first-use questions of the desktop app, shown once the deck list has settled
+  after the intro screen (and after the first sync, when logged in). Someone who has used Anki
+  before can choose the Simple SRS settings, or standard AnkiDroid with RWKV: no time budgets,
+  RWKV on all decks and all four answer buttons. The answers are stored in the collection (config
+  key `studySetup`), so a collection set up on one device is not asked about again on another.
+  They can be answered again from RWKV Options in the deck list's menu.
 - **RWKV Time Budgets** in the deck list's menu (⋮) and in each deck's long-press menu: minutes
   per day for each top-level deck, new cards per day for each deck and subdeck, and, under advanced settings, max reviews per card per day,
   minimum/maximum DR, the card order and whether new cards stop at the deck's (and subdecks')
@@ -43,6 +49,8 @@ as on the desktop. It is not synced: each device replays its review log once.
 | File | Role |
 | --- | --- |
 | `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/` | Settings, the dialog, status helpers |
+| `AnkiDroid/src/main/java/com/ichi2/anki/onboarding/`, `res/values/onboarding.xml` | First-use questions |
+| `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/StudySetup.kt` | The stored answers |
 | `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/MonthlyOptimize.kt` | Monthly FSRS optimization |
 | `AnkiDroid/src/main/res/values/time_budget.xml`, `monthly_optimize.xml` | Strings (English) |
 | `deckpicker/DisplayDeckNode.kt`, `deckpicker/DeckPickerViewModel.kt`, `widgets/DeckAdapter.kt` | Deck list |

@@ -74,4 +74,24 @@ class TimeBudgetDialogTest : RobolectricTest() {
             assertNull(ownLimit("Languages::Spanish"))
         }
     }
+
+    @Test
+    fun `decks follow the default time until they are changed`() {
+        val one = addDeck("One")
+        addDeck("Two")
+        col.saveStudySetup(StudySetup(usedAnki = false, defaultMinutes = 45))
+        withDeckPicker(deckCount = 0) { deckPicker ->
+            deckPicker.showTimeBudgetDialog {}
+            advanceRobolectricLooper()
+            val dialog = latestDialog()
+
+            fun minutes(deck: String) = dialog.described(deckPicker.getString(R.string.time_budget_minutes) + ": $deck") as EditText
+            assertTrue(minutes("One").isShown, "the deck is enabled")
+            assertEquals("45", minutes("Two").text.toString())
+            minutes("One").setText("10")
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            advanceRobolectricLooperUntil { col.loadTimeBudgetSettings().decks.isNotEmpty() }
+            assertEquals(mapOf(one to DeckBudget(minutes = 10)), col.loadTimeBudgetSettings().decks)
+        }
+    }
 }

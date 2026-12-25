@@ -7,6 +7,7 @@ import android.content.DialogInterface
 import android.os.Bundle
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.edit
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -19,10 +20,14 @@ import com.ichi2.anki.CollectionManager
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.CommonString
 import com.ichi2.anki.R
+import com.ichi2.anki.common.preferences.sharedPrefs
 import com.ichi2.anki.launchCatchingTask
 import com.ichi2.anki.libanki.Collection
 import com.ichi2.anki.libanki.Consts.DEFAULT_DECK_ID
 import com.ichi2.anki.observability.undoableOp
+import com.ichi2.anki.onboarding.OnboardingFragment
+import com.ichi2.anki.onboarding.PREF_ONBOARDING_SEEN
+import com.ichi2.anki.onboarding.shouldShowOnboarding
 import com.ichi2.anki.pages.toProgressText
 import com.ichi2.anki.snackbar.showSnackbar
 import com.ichi2.anki.utils.ext.setFragmentResultListener
@@ -82,20 +87,27 @@ fun Collection.monthlyOptimizeDue(): Boolean =
         // there is nothing to optimize without reviews
         db.queryScalar("select exists(select 1 from revlog)") == 1
 
+/** A request that optimizes all presets, leaving everything else as it is. */
+@VisibleForTesting
+fun Collection.optimizeAllRequest(): UpdateDeckConfigsRequest =
+    // the backend adds the other presets
+    unchangedDeckOptionsRequest(UpdateDeckConfigsMode.UPDATE_DECK_CONFIGS_MODE_COMPUTE_ALL_PARAMS)
+
 /**
- * A request that optimizes all presets, leaving everything else as it is.
+ * A request that saves the deck options as they are.
  *
  * The backend saves the options of a deck at the same time, so we pass it the current ones of the
  * default deck, which always exists.
  */
-@VisibleForTesting
-fun Collection.optimizeAllRequest(): UpdateDeckConfigsRequest {
+fun Collection.unchangedDeckOptionsRequest(
+    updateMode: UpdateDeckConfigsMode,
+    fsrsEnabled: Boolean? = null,
+): UpdateDeckConfigsRequest {
     val current = decks.getDeckConfigsForUpdate(DEFAULT_DECK_ID)
     return updateDeckConfigsRequest {
         targetDeckId = DEFAULT_DECK_ID
-        // the backend adds the other presets
         configs += current.allConfigList.map { it.config }.first { it.id == current.currentDeck.configId }
-        mode = UpdateDeckConfigsMode.UPDATE_DECK_CONFIGS_MODE_COMPUTE_ALL_PARAMS
+        mode = updateMode
         cardStateCustomizer = current.cardStateCustomizer
         limits =
             current.currentDeck.limits.copy {
@@ -105,7 +117,7 @@ fun Collection.optimizeAllRequest(): UpdateDeckConfigsRequest {
             }
         newCardsIgnoreReviewLimit = current.newCardsIgnoreReviewLimit
         applyAllParentLimits = current.applyAllParentLimits
-        fsrs = current.fsrs
+        fsrs = fsrsEnabled ?: current.fsrs
         fsrsReschedule = false
         fsrsHealthCheck = current.fsrsHealthCheck
     }
@@ -139,7 +151,10 @@ class MonthlyOptimizeDialog : DialogFragment() {
     }
 }
 
-/** Shows [MonthlyOptimizeDialog] on [activity] when it is due and nothing else is going on. */
+/**
+ * Shows [MonthlyOptimizeDialog] on [activity] when it is due and nothing else is going on, or
+ * first the questions asked on first use ([OnboardingFragment]).
+ */
 class MonthlyOptimizeReminder(
     private val activity: FragmentActivity,
 ) {
@@ -177,11 +192,20 @@ class MonthlyOptimizeReminder(
                 delay(SETTLE_DELAY)
                 // a sync may bring in the answer given on another device
                 CollectionManager.flowOfCollectionLease.first { it == null }
+                if (shouldShowOnboarding(activity)) {
+                    if (canInterrupt()) showOnboarding()
+                    return@launchCatchingTask
+                }
                 val month = withCol { if (monthlyOptimizeDue()) studyMonth() else null } ?: return@launchCatchingTask
                 if (askedMonth == month || !canInterrupt()) return@launchCatchingTask
                 askedMonth = month
                 MonthlyOptimizeDialog().show(activity.supportFragmentManager, MonthlyOptimizeDialog.TAG)
             }
+    }
+
+    private fun showOnboarding() {
+        activity.sharedPrefs().edit { putBoolean(PREF_ONBOARDING_SEEN, true) }
+        activity.startActivity(OnboardingFragment.getIntent(activity))
     }
 
     /** False if the user has left the screen, or a dialog or menu is open. */

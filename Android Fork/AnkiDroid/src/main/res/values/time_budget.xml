@@ -6,6 +6,7 @@
 <resources>
     <string name="time_budget_title">Time Based SRS</string>
     <string name="time_budget_intro">Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day\'s time is used up. Answers are still scheduled by FSRS.</string>
+    <string name="time_budget_intro_fsrs">Decks with a time budget are studied by the recall FSRS predicts. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day\'s time is used up.</string>
     <string name="time_budget_enabled">Enabled</string>
     <string name="time_budget_minutes">Max minutes per day</string>
     <string name="time_budget_new_limit">Max new cards per day</string>

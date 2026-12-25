@@ -263,6 +263,9 @@ class StudySetup:
 
     # None until answered
     used_anki: bool | None = None
+    # keep to standard Anki, with cards ordered by RWKV; None until answered,
+    # which only someone who has used Anki before does
+    standard_anki: bool | None = None
     # predict recall with FSRS instead of RWKV-Instant in time budgets
     use_fsrs: bool = False
     # time of each top-level deck without a budget of its own; None gives
@@ -273,6 +276,7 @@ class StudySetup:
     def from_json(cls, data: dict[str, Any]) -> StudySetup:
         return cls(
             used_anki=data.get("usedAnki"),
+            standard_anki=data.get("standardAnki"),
             use_fsrs=bool(data.get("useFsrs", False)),
             default_minutes=data.get("defaultMinutes"),
         )
@@ -280,6 +284,7 @@ class StudySetup:
     def to_json(self) -> dict[str, Any]:
         return {
             "usedAnki": self.used_anki,
+            "standardAnki": self.standard_anki,
             "useFsrs": self.use_fsrs,
             "defaultMinutes": self.default_minutes,
         }

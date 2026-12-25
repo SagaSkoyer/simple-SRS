@@ -13,6 +13,7 @@ import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.dp
 import com.ichi2.anki.launchCatchingTask
+import com.ichi2.anki.onboarding.OnboardingFragment
 
 /**
  * The RWKV settings that are not part of a time budget. The Android counterpart of
@@ -51,6 +52,9 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
                     onSaved()
                 }
             }.setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .setNeutralButton(R.string.onboarding_redo) { _, _ ->
+                // closes this dialog, as the answers replace the settings shown here
+                startActivity(OnboardingFragment.getIntent(this@showRwkvOptionsDialog))
+            }.show()
     }
 }

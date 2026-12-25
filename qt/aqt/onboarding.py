@@ -28,6 +28,7 @@ from aqt.time_budget import (
     MAX_MINUTES,
     STUDY_SETUP_KEY,
     DeckBudget,
+    StudySetup,
     TimeBudgetSettings,
     load_settings,
     load_setup,
@@ -40,6 +41,7 @@ from aqt.webview import AnkiWebView, AnkiWebViewKind
 
 if TYPE_CHECKING:
     import aqt.main
+    from aqt.profiles import ProfileManager
 
 # in the profile, so closing the questions unanswered is remembered as well
 SEEN_KEY = "onboardingSeen"
@@ -56,6 +58,9 @@ class Answers:
     used_anki: bool
     use_fsrs: bool
     time_based: bool
+    # keep to standard Anki, with cards ordered by RWKV: use_fsrs and
+    # time_based then don't apply
+    standard_anki: bool = False
     ankiconnect: bool = True
     # time for each deck without a time of its own
     default_minutes: int = DEFAULT_MINUTES
@@ -66,6 +71,7 @@ class Answers:
     def from_json(cls, data: dict[str, Any]) -> Answers:
         return cls(
             used_anki=bool(data["usedAnki"]),
+            standard_anki=bool(data["usedAnki"] and data["standardAnki"]),
             use_fsrs=bool(data["useFsrs"]),
             time_based=bool(data["timeBased"]),
             ankiconnect=bool(data["ankiconnect"]),
@@ -122,8 +128,10 @@ def page_state(col: Collection) -> dict[str, Any]:
         )
     return {
         "usedAnki": setup.used_anki,
+        "standardAnki": setup.standard_anki,
         "useFsrs": setup.use_fsrs,
-        "timeBased": not (answered and suggest_all),
+        # standard Anki turned the times off without asking about them
+        "timeBased": bool(setup.standard_anki) or not (answered and suggest_all),
         "defaultMinutes": default_minutes,
         "maxMinutes": MAX_MINUTES,
         "decks": decks,
@@ -157,7 +165,18 @@ def _update_fsrs_memory(col: Collection) -> None:
     )
 
 
+def _show_answer_buttons(pm: ProfileManager, setup: StudySetup, new: Answers) -> None:
+    """Standard Anki has all four answer buttons. Otherwise they are left as
+    they are, unless they were changed for standard Anki before."""
+    if new.standard_anki:
+        pm.set_two_button_reviews(False)
+    elif setup.standard_anki:
+        pm.set_two_button_reviews(True)
+
+
 def apply_answers(col: Collection, answers: Answers) -> None:
+    use_fsrs = answers.use_fsrs and not answers.standard_anki
+    time_based = answers.time_based and not answers.standard_anki
     has_decks = bool(top_level_decks(col))
     if not has_decks and not answers.used_anki:
         did = col.decks.id(tr.qt_misc_onboarding_placeholder_deck())
@@ -166,9 +185,10 @@ def apply_answers(col: Collection, answers: Answers) -> None:
 
     setup = load_setup(col)
     setup.used_anki = answers.used_anki
-    setup.use_fsrs = answers.use_fsrs
+    setup.standard_anki = answers.standard_anki if answers.used_anki else None
+    setup.use_fsrs = use_fsrs
     settings = load_settings(col)
-    if not answers.time_based:
+    if not time_based:
         # the times are kept, in case the answer changes
         setup.default_minutes = None
         for deck in settings.decks.values():
@@ -185,9 +205,9 @@ def apply_answers(col: Collection, answers: Answers) -> None:
                 deck.enabled = True
         setup.default_minutes = answers.default_minutes
 
-    if answers.use_fsrs:
+    if use_fsrs:
         _update_fsrs_memory(col)
-    save_options(col, RwkvOptions(all_decks=not answers.use_fsrs))
+    save_options(col, RwkvOptions(all_decks=not use_fsrs))
     save_settings(col, settings)
     save_setup(col, setup)
 
@@ -197,6 +217,11 @@ def _strings() -> dict[str, str]:
         "usedAnki": tr.qt_misc_onboarding_used_anki(),
         "yes": tr.qt_misc_onboarding_yes(),
         "no": tr.qt_misc_onboarding_no(),
+        "purpose": tr.qt_misc_onboarding_purpose(),
+        "purposeSimple": tr.qt_misc_onboarding_purpose_simple(),
+        "purposeSimpleHelp": tr.qt_misc_onboarding_purpose_simple_help(),
+        "purposeStandard": tr.qt_misc_onboarding_purpose_standard(),
+        "purposeStandardHelp": tr.qt_misc_onboarding_purpose_standard_help(),
         "prediction": tr.qt_misc_onboarding_prediction(),
         "neuralNet": tr.qt_misc_onboarding_neural_net(),
         "neuralNetHelp": tr.qt_misc_onboarding_neural_net_help(),
@@ -277,6 +302,8 @@ class OnboardingDialog(QDialog):
             mw = self.mw
             self.accept()
             ankiconnect.set_enabled(mw, answers.ankiconnect)
+            assert mw.col is not None
+            _show_answer_buttons(mw.pm, load_setup(mw.col), answers)
 
             def on_applied() -> None:
                 mw.reset()

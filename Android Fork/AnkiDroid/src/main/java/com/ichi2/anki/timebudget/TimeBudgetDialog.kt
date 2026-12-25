@@ -35,8 +35,8 @@ import com.ichi2.anki.observability.undoableOp
  */
 fun FragmentActivity.showTimeBudgetDialog(onSaved: () -> Unit) {
     launchCatchingTask {
-        val (settings, limits) = withCol { loadTimeBudgetSettings() to newCardLimits() }
-        TimeBudgetDialog(this@showTimeBudgetDialog, settings, limits) { updated ->
+        val (settings, setup, limits) = withCol { Triple(loadTimeBudgetSettings(), loadStudySetup(), newCardLimits()) }
+        TimeBudgetDialog(this@showTimeBudgetDialog, settings, setup, limits) { updated ->
             launchCatchingTask {
                 withCol { saveTimeBudgetSettings(updated) }
                 onSaved()
@@ -70,6 +70,7 @@ private class NewLimitViews(
 private class TimeBudgetDialog(
     private val context: FragmentActivity,
     private val settings: TimeBudgetSettings,
+    private val setup: StudySetup,
     private var limits: List<DeckNewLimit>,
     private val onSave: (TimeBudgetSettings) -> Unit,
 ) {
@@ -126,7 +127,8 @@ private class TimeBudgetDialog(
             context.column().apply {
                 setPadding(padding, padding / 2, padding, 0)
             }
-        content.addView(context.paragraph(context.getString(R.string.time_budget_intro)))
+        val intro = if (setup.useFsrs) R.string.time_budget_intro_fsrs else R.string.time_budget_intro
+        content.addView(context.paragraph(context.getString(intro)))
 
         if (decks.isEmpty()) {
             content.addView(context.paragraph(context.getString(R.string.time_budget_no_decks)))
@@ -136,7 +138,7 @@ private class TimeBudgetDialog(
             val hasSubdecks = deck.name in parents
             content.addView(
                 if (deck.parentNames.isEmpty()) {
-                    deckBlock(deck, settings.decks[deck.deckId], hasSubdecks)
+                    deckBlock(deck, budgetOf(deck.deckId), hasSubdecks)
                 } else {
                     subdeckRow(deck, hasSubdecks)
                 },
@@ -466,12 +468,15 @@ private class TimeBudgetDialog(
             limitNewCards = limitNewCards.isChecked,
         )
 
+    /** The deck's own budget, or the default one if there is one. */
+    private fun budgetOf(did: DeckId): DeckBudget? = settings.decks[did] ?: setup.defaultMinutes?.let { DeckBudget(minutes = it) }
+
     /** The deck's single daily time, which seeds the week's times until they are set. */
     private fun minutesOf(did: DeckId) =
         rows
             .getValue(did)
             .minutes
-            .intOr(settings.decks[did]?.minutes ?: DEFAULT_MINUTES, 1, MAX_MINUTES)
+            .intOr(budgetOf(did)?.minutes ?: DEFAULT_MINUTES, 1, MAX_MINUTES)
 
     private fun showOverrides(
         did: DeckId,
@@ -512,14 +517,13 @@ private class TimeBudgetDialog(
                     // hidden: keep what was there, if it was valid
                     minutesOf(did)
                 }
-            if (enabled || did in updatedDecks) {
-                updatedDecks[did] =
-                    DeckBudget(
-                        enabled = enabled,
-                        minutes = minutes,
-                        overrides = overrides.getValue(did),
-                    )
+            val budget = DeckBudget(enabled = enabled, minutes = minutes, overrides = overrides.getValue(did))
+            if (did !in updatedDecks) {
+                // an untouched deck keeps following the default time
+                if (budget == budgetOf(did)) continue
+                if (!enabled && setup.defaultMinutes == null) continue
             }
+            updatedDecks[did] = budget
         }
 
         fun advancedField(

@@ -14,6 +14,8 @@ interface OnboardingDeck {
 
 interface OnboardingState {
     usedAnki: boolean | null;
+    // only asked of someone who has used Anki before
+    standardAnki: boolean | null;
     useFsrs: boolean;
     timeBased: boolean;
     ankiconnect: boolean;
@@ -47,12 +49,22 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     let step = 0;
 
     function questions(): (() => [string, HTMLElement[]])[] {
-        const list = [usedAnki, prediction, target, ankiconnect];
+        if (state.usedAnki && state.standardAnki) {
+            // the other answers follow from this one
+            return [usedAnki, purpose, ankiconnect];
+        }
+        const list = [
+            usedAnki,
+            ...(state.usedAnki ? [purpose] : []),
+            prediction,
+            target,
+            ankiconnect,
+        ];
         return state.timeBased ? [...list, minutes] : list;
     }
 
     function choice(
-        key: "usedAnki" | "useFsrs" | "timeBased" | "ankiconnect",
+        key: "usedAnki" | "standardAnki" | "useFsrs" | "timeBased" | "ankiconnect",
         options: OnboardingOption[],
     ): HTMLElement {
         const group = element("div", { className: "options" });
@@ -190,6 +202,15 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         ]];
     }
 
+    function purpose(): [string, HTMLElement[]] {
+        return [tr.purpose, [
+            choice("standardAnki", [
+                { value: false, title: tr.purposeSimple, help: tr.purposeSimpleHelp },
+                { value: true, title: tr.purposeStandard, help: tr.purposeStandardHelp },
+            ]),
+        ]];
+    }
+
     function prediction(): [string, HTMLElement[]] {
         return [tr.prediction, [
             choice("useFsrs", [
@@ -267,7 +288,9 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         }
         back.hidden = step === 0;
         next.textContent = step === count - 1 ? tr.finish : tr.continue;
-        next.disabled = state.usedAnki === null;
+        const question = questions()[step];
+        next.disabled = (question === usedAnki && state.usedAnki === null)
+            || (question === purpose && state.standardAnki === null);
     }
 
     function draw(): void {

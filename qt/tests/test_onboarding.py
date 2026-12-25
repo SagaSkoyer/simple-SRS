@@ -14,13 +14,16 @@ from aqt.onboarding import (
     SEEN_KEY,
     Answers,
     DeckAnswer,
+    _show_answer_buttons,
     apply_answers,
     page_state,
     should_show,
 )
+from aqt.profiles import ProfileManager
 from aqt.rwkv_options import load_options
 from aqt.time_budget import (
     DeckBudget,
+    StudySetup,
     TimeBudgetSettings,
     load_settings,
     load_setup,
@@ -98,7 +101,7 @@ def test_anki_user_without_decks_gets_no_placeholder(col: Collection) -> None:
 def test_anki_user_sets_each_deck(col: Collection) -> None:
     one, two = _deck(col, "One"), _deck(col, "Two")
     state = page_state(col)
-    assert state["usedAnki"] is None
+    assert state["usedAnki"] is None and state["standardAnki"] is None
     assert state["timeBased"] and not state["useFsrs"]
     # every deck is suggested the recommended time
     assert [(d["enabled"], d["minutes"]) for d in state["decks"]] == [(True, 30)] * 2
@@ -107,6 +110,7 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
         {
             **state,
             "usedAnki": True,
+            "standardAnki": False,
             "ankiconnect": True,
             "decks": [
                 {**state["decks"][0], "minutes": 20},
@@ -119,7 +123,7 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
 
     # reopening shows what was chosen
     state = page_state(col)
-    assert state["usedAnki"] is True
+    assert state["usedAnki"] is True and state["standardAnki"] is False
     assert [d["enabled"] for d in state["decks"]] == [True, False]
     assert state["decks"][0]["minutes"] == 20
     assert two not in _budgets(col)
@@ -143,6 +147,52 @@ def test_due_counts_turn_every_time_off_but_keep_it(col: Collection) -> None:
     assert not state["timeBased"]
     # changing back suggests the deck again, with its time
     assert state["decks"][0]["enabled"] and state["decks"][0]["minutes"] == 50
+
+
+def test_standard_anki_only_gets_rwkv(col: Collection) -> None:
+    _deck(col, "One")
+    # what the page suggested for the questions that were skipped is ignored
+    data = {**page_state(col), "usedAnki": True, "standardAnki": True}
+    assert data["timeBased"] and data["decks"][0]["enabled"]
+    answers = Answers.from_json({**data, "useFsrs": True, "ankiconnect": True})
+    apply_answers(col, answers)
+    assert not _budgets(col)
+    assert load_options(col).all_decks
+    assert not load_setup(col).use_fsrs
+    assert not should_show(col, {})
+
+    state = page_state(col)
+    assert state["standardAnki"] is True
+    # changing the answer starts with the recommended choices again
+    assert state["timeBased"] and state["decks"][0]["enabled"]
+
+
+def test_standard_anki_is_only_for_anki_users(col: Collection) -> None:
+    # went back and changed the first answer
+    data = {**page_state(col), "usedAnki": False, "standardAnki": True}
+    answers = Answers.from_json({**data, "ankiconnect": True})
+    assert not answers.standard_anki
+    apply_answers(col, answers)
+    assert load_setup(col).standard_anki is None
+    assert _budgets(col)
+
+
+def test_standard_anki_shows_all_answer_buttons() -> None:
+    pm = ProfileManager.__new__(ProfileManager)
+    pm.meta = {}
+    answers = Answers(used_anki=True, use_fsrs=False, time_based=True)
+    _show_answer_buttons(pm, StudySetup(), answers)
+    assert pm.two_button_reviews()
+    answers.standard_anki = True
+    _show_answer_buttons(pm, StudySetup(), answers)
+    assert not pm.two_button_reviews()
+
+    # a choice made in the preferences is kept
+    answers.standard_anki = False
+    _show_answer_buttons(pm, StudySetup(), answers)
+    assert not pm.two_button_reviews()
+    _show_answer_buttons(pm, StudySetup(standard_anki=True), answers)
+    assert pm.two_button_reviews()
 
 
 def test_fsrs_sets_dates_when_rwkv_is_chosen(col: Collection) -> None:

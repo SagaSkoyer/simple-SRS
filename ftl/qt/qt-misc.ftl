@@ -150,6 +150,12 @@ qt-misc-onboarding-not-recommended = Not recommended
 qt-misc-onboarding-used-anki = Have you used Anki before?
 qt-misc-onboarding-yes = Yes
 qt-misc-onboarding-no = No
+# Asked of someone who has used Anki before.
+qt-misc-onboarding-purpose = Why are you here?
+qt-misc-onboarding-purpose-simple = I want to try the Simple SRS settings
+qt-misc-onboarding-purpose-simple-help = Study for a set time each day, with the choices explained as you go
+qt-misc-onboarding-purpose-standard = I want to use standard Anki, but with RWKV
+qt-misc-onboarding-purpose-standard-help = Keep the usual due card counts and answer buttons, with cards ordered by the neural net
 qt-misc-onboarding-prediction = How should Simple SRS predict what you'll remember?
 qt-misc-onboarding-neural-net = Neural net (RWKV)
 qt-misc-onboarding-neural-net-help = More accurate algorithm
