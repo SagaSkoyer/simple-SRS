@@ -32,7 +32,7 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
         val options = withCol { loadRwkvOptions() }
         val padding = 16.dp.toPx(this@showRwkvOptionsDialog)
         // the value of allDecks for each entry of the dropdown
-        val choices = listOf(true to R.string.rwkv_due_cards_rwkv, false to R.string.rwkv_due_cards_fsrs)
+        val choices = listOf(true to R.string.rwkv_due_cards_rwkv, false to R.string.onboarding_fsrs)
         val dueCards =
             Spinner(this@showRwkvOptionsDialog).apply {
                 id = View.generateViewId()
