@@ -1,7 +1,7 @@
 # Copyright: Anki Software, LLC and contributors
 # License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
-"""The SRS Advanced Options dialog, and the RWKV settings in it that apply
+"""The Simple SRS Options dialog, and the RWKV settings in it that apply
 outside of time budgets.
 
 With "Due cards" set to RWKV, a deck that no time budget covers is also

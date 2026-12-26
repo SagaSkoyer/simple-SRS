@@ -53,7 +53,7 @@
     <string name="time_budget_time_left">Time left</string>
     <string name="time_budget_cards_below_target">Cards to study</string>
     <string name="time_budget_no_decks">Add a deck first.</string>
-    <string name="rwkv_options_title">RWKV Options</string>
+    <string name="rwkv_options_title">Simple SRS Options</string>
     <string name="rwkv_due_cards">Due cards:</string>
     <string name="rwkv_due_cards_rwkv">RWKV</string>
     <string name="rwkv_due_cards_fsrs">FSRS</string>
