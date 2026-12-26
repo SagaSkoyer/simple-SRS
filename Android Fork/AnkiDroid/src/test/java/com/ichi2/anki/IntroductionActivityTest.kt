@@ -5,6 +5,7 @@ package com.ichi2.anki
 
 import android.Manifest.permission.READ_EXTERNAL_STORAGE
 import android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +16,7 @@ import com.ichi2.anki.account.LoginFragment
 import com.ichi2.anki.introduction.SetupCollectionFragment
 import com.ichi2.anki.introduction.SetupCollectionFragment.CollectionSetupOption.DeckPickerWithNewCollection
 import com.ichi2.anki.introduction.SetupCollectionFragment.CollectionSetupOption.SyncFromExistingAccount
+import com.ichi2.anki.timebudget.OnboardingDialog
 import com.ichi2.anki.ui.windows.permissions.PermissionsActivity
 import com.ichi2.testutils.withDeniedPermissions
 import kotlinx.coroutines.test.runTest
@@ -94,6 +96,21 @@ class IntroductionActivityTest : RobolectricTest() {
                 getPreferences().getBoolean(IntroductionActivity.PREF_INTRODUCTION_SLIDES_SHOWN, false),
                 equalTo(true),
             )
+            assertThat(getPreferences().getBoolean(OnboardingDialog.PREF_HAS_ANKIWEB, false), equalTo(false))
+        }
+
+    @Test
+    fun `logging in opens DeckPicker to sync, and is remembered for the first-use questions`() =
+        runTest {
+            val activity = startRegularActivity<IntroductionActivity>(Intent())
+            activity.clickSync()
+            val login = assertNotNull(shadowOf(activity).nextStartedActivity)
+
+            shadowOf(activity).receiveResult(login, Activity.RESULT_OK, null)
+
+            val intent = assertNotNull(shadowOf(activity).nextStartedActivity)
+            assertThat(intent.getBooleanExtra(DeckPicker.EXTRA_SYNC_FROM_LOGIN, false), equalTo(true))
+            assertThat(getPreferences().getBoolean(OnboardingDialog.PREF_HAS_ANKIWEB, false), equalTo(true))
         }
 
     private fun IntroductionActivity.clickSync() {

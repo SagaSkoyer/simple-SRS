@@ -6,7 +6,6 @@
 <resources>
     <string name="onboarding_redo">Redo Onboarding Selections</string>
     <string name="onboarding_step">%1$d of %2$d</string>
-    <string name="onboarding_back">Back</string>
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_finish">Finish</string>
     <string name="onboarding_recommended">Recommended</string>
