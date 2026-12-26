@@ -64,6 +64,10 @@
         android:menuCategory="secondary"
         android:title="@string/rwkv_options_title"/>
     <item
+        android:id="@+id/action_onboarding"
+        android:menuCategory="secondary"
+        android:title="@string/onboarding_redo"/>
+    <item
         android:id="@+id/action_model_browser_open"
         android:menuCategory="secondary"
         android:title="@string/model_browser_label"/>

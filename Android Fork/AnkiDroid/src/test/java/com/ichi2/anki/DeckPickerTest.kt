@@ -81,6 +81,7 @@ import com.ichi2.anki.preferences.PreferencesActivity
 import com.ichi2.anki.reviewreminders.ScheduleRemindersFragment
 import com.ichi2.anki.settings.Prefs
 import com.ichi2.anki.snackbar.showSnackbar
+import com.ichi2.anki.timebudget.OnboardingDialog
 import com.ichi2.anki.ui.RecyclerFastScroller
 import com.ichi2.anki.ui.internationalization.sentenceCase
 import com.ichi2.anki.utils.Destination
@@ -2101,9 +2102,11 @@ class DeckPickerTest : RobolectricTest() {
         }
 }
 
+/** Whether the first launch is over: also covers the first-use questions that follow the intro. */
 fun RobolectricTest.setIntroductionSlidesShown(shown: Boolean) {
     getPreferences().edit {
         putBoolean(IntroductionActivity.PREF_INTRODUCTION_SLIDES_SHOWN, shown)
+        putBoolean(OnboardingDialog.PREF_SEEN, shown)
     }
 }
 

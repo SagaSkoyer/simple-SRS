@@ -12,6 +12,9 @@ repository's Rust core (`rslib`), which contains the RWKV-Instant engine with it
 (`rslib/src/rwkv`) and the time-budget study queue (`rslib/src/scheduler/time_budget`). On top of
 that, the app has:
 
+- **Onboarding**: the desktop's first-use questions, without AnkiConnect, once the deck list is first
+  shown (and after the first sync, if logging in). They are skipped if the collection was already
+  set up on another device, and can be answered again from the deck list's menu.
 - **RWKV Time Budgets** in the deck list's menu (⋮) and in each deck's long-press menu: minutes
   per day for each top-level deck, new cards per day for each deck and subdeck, and, under advanced settings, max reviews per card per day,
   minimum/maximum DR, the card order and whether new cards stop at the deck's (and subdecks')
@@ -43,8 +46,9 @@ as on the desktop. It is not synced: each device replays its review log once.
 | File | Role |
 | --- | --- |
 | `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/` | Settings, the dialog, status helpers |
+| `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/Onboarding.kt`, `OnboardingDialog.kt` | First-use questions |
 | `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/MonthlyOptimize.kt` | Monthly FSRS optimization |
-| `AnkiDroid/src/main/res/values/time_budget.xml`, `monthly_optimize.xml` | Strings (English) |
+| `AnkiDroid/src/main/res/values/time_budget.xml`, `onboarding.xml`, `monthly_optimize.xml` | Strings (English) |
 | `deckpicker/DisplayDeckNode.kt`, `deckpicker/DeckPickerViewModel.kt`, `widgets/DeckAdapter.kt` | Deck list |
 | `DeckPicker.kt`, `dialogs/DeckPickerContextMenu.kt`, `contextmenu/DeckPickerMenuContentProvider.kt`, `res/menu*/deck_picker.xml` | Menu entries |
 | `StudyOptionsViewModel.kt`, `StudyOptionsFragment.kt` | Study screen |

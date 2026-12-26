@@ -120,10 +120,17 @@ def page_state(col: Collection) -> dict[str, Any]:
                 else None,
             }
         )
+    time_based = not (answered and suggest_all)
+    # why someone who has used Anki is here, worked out from their other
+    # answers. FSRS with due card counts fits neither reason.
+    for_time: bool | None = None
+    if setup.used_anki and (time_based or not setup.use_fsrs):
+        for_time = time_based
     return {
         "usedAnki": setup.used_anki,
+        "forTime": for_time,
         "useFsrs": setup.use_fsrs,
-        "timeBased": not (answered and suggest_all),
+        "timeBased": time_based,
         "defaultMinutes": default_minutes,
         "maxMinutes": MAX_MINUTES,
         "decks": decks,
@@ -197,6 +204,9 @@ def _strings() -> dict[str, str]:
         "usedAnki": tr.qt_misc_onboarding_used_anki(),
         "yes": tr.qt_misc_onboarding_yes(),
         "no": tr.qt_misc_onboarding_no(),
+        "reason": tr.qt_misc_onboarding_reason(),
+        "reasonTime": tr.qt_misc_onboarding_reason_time(),
+        "reasonRwkv": tr.qt_misc_onboarding_reason_rwkv(),
         "prediction": tr.qt_misc_onboarding_prediction(),
         "neuralNet": tr.qt_misc_onboarding_neural_net(),
         "neuralNetHelp": tr.qt_misc_onboarding_neural_net_help(),

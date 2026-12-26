@@ -139,7 +139,10 @@ class MonthlyOptimizeDialog : DialogFragment() {
     }
 }
 
-/** Shows [MonthlyOptimizeDialog] on [activity] when it is due and nothing else is going on. */
+/**
+ * Shows [MonthlyOptimizeDialog] on [activity] when it is due and nothing else is going on, or
+ * [OnboardingDialog] on the first use.
+ */
 class MonthlyOptimizeReminder(
     private val activity: FragmentActivity,
 ) {
@@ -177,6 +180,11 @@ class MonthlyOptimizeReminder(
                 delay(SETTLE_DELAY)
                 // a sync may bring in the answer given on another device
                 CollectionManager.flowOfCollectionLease.first { it == null }
+                // the first-use questions come before the reminder
+                if (OnboardingDialog.shouldShow(activity)) {
+                    if (canInterrupt()) OnboardingDialog.showFirstTime(activity)
+                    return@launchCatchingTask
+                }
                 val month = withCol { if (monthlyOptimizeDue()) studyMonth() else null } ?: return@launchCatchingTask
                 if (askedMonth == month || !canInterrupt()) return@launchCatchingTask
                 askedMonth = month
