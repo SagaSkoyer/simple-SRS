@@ -1,12 +1,13 @@
 # Copyright: Anki Software, LLC and contributors
 # License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
-"""The SRS Advanced Options dialog, and the RWKV settings in it that apply
+"""The Simple SRS Options dialog, and the RWKV settings in it that apply
 outside of time budgets.
 
-With "Enable RWKV on all decks", a deck that no time budget covers is also
+With "Due cards" set to RWKV, a deck that no time budget covers is also
 studied weakest-first: its due cards are shown lowest predicted recall
-first, within the deck's usual daily limits. The scheduling itself is in
+first, within the deck's usual daily limits. With FSRS, they keep the deck's
+own review order. The scheduling itself is in
 rslib/src/scheduler/rwkv_options.rs; this module only holds the settings
 dialog.
 """
@@ -64,19 +65,28 @@ class RwkvOptionsDialog(QDialog):
         self.options = load_options(col)
 
         layout = QVBoxLayout(self)
-        self.all_decks = QCheckBox(tr.qt_misc_rwkv_all_decks(), self)
-        self.all_decks.setChecked(self.options.all_decks)
-        self.all_decks.setToolTip(tr.qt_misc_rwkv_all_decks_help())
-        layout.addWidget(self.all_decks)
-        help_label = QLabel(tr.qt_misc_rwkv_all_decks_help())
-        help_label.setWordWrap(True)
-        help_label.setEnabled(False)
-        layout.addWidget(help_label)
+        # the data of each entry is the value of RwkvOptions.all_decks
+        self.due_cards = QComboBox(self)
+        self.due_cards.addItem(tr.qt_misc_rwkv_due_cards_rwkv(), True)
+        self.due_cards.addItem(tr.qt_misc_rwkv_due_cards_fsrs(), False)
+        self.due_cards.setCurrentIndex(self.due_cards.findData(self.options.all_decks))
+        due_cards_label = QLabel(tr.qt_misc_rwkv_due_cards(), self)
+        due_cards_label.setBuddy(self.due_cards)
+        row = QHBoxLayout()
+        row.addWidget(due_cards_label)
+        row.addWidget(self.due_cards)
+        row.addStretch()
+        layout.addLayout(row)
 
-        redo_onboarding = QPushButton(tr.qt_misc_onboarding_redo(), self)
-        # so that Enter still means OK
-        redo_onboarding.setAutoDefault(False)
-        qconnect(redo_onboarding.clicked, self.on_redo_onboarding)
+        redo_onboarding = QLabel(
+            f'<a href="onboarding">{tr.qt_misc_onboarding_redo()}</a>', self
+        )
+        # reachable with the keyboard as well
+        redo_onboarding.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
+        )
+        qconnect(redo_onboarding.linkActivated, self.on_redo_onboarding)
         layout.addWidget(redo_onboarding, alignment=Qt.AlignmentFlag.AlignLeft)
 
         buttons = QDialogButtonBox(
@@ -90,9 +100,9 @@ class RwkvOptionsDialog(QDialog):
         self.show()
 
     def options_from_dialog(self) -> RwkvOptions:
-        return RwkvOptions(all_decks=self.all_decks.isChecked())
+        return RwkvOptions(all_decks=self.due_cards.currentData())
 
-    def on_redo_onboarding(self) -> None:
+    def on_redo_onboarding(self, _link: str) -> None:
         # closed first, as the answers replace the settings shown here
         self.reject()
         self.mw.on_onboarding()

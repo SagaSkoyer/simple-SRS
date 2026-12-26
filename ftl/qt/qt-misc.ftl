@@ -131,15 +131,18 @@ qt-misc-time-budget-weekday-minutes = Minutes per day per week
 qt-misc-time-budget-help-weekday-minutes = Set the time aside for each day of the week, in place of the deck's single daily time. Set a day to 0 to skip the deck that day.
 qt-misc-time-budget-minutes-range = { $min }-{ $max }
 
-qt-misc-rwkv-options-title = SRS Advanced Options
-qt-misc-rwkv-options-menu = SRS Advanced Options
-qt-misc-rwkv-all-decks = Enable RWKV on all decks
-qt-misc-rwkv-all-decks-help = Without this, only decks with a time budget are studied with RWKV. With it, every other deck is too: its due cards are shown lowest predicted recall first, within the deck's usual daily limits.
+qt-misc-rwkv-options-title = Simple SRS Options
+qt-misc-rwkv-options-menu = Simple SRS Options
+# Label of a dropdown that chooses which algorithm orders due cards, in decks
+# without a time budget.
+qt-misc-rwkv-due-cards = Due cards:
+qt-misc-rwkv-due-cards-rwkv = RWKV
+qt-misc-rwkv-due-cards-fsrs = FSRS
 
 ## Questions asked the first time Simple SRS is used
 
 qt-misc-onboarding-title = Welcome to Simple SRS
-# Button in SRS Advanced Options that asks the first-use questions again.
+# Link in Simple SRS Options that asks the first-use questions again.
 qt-misc-onboarding-redo = Redo Onboarding Selections
 qt-misc-onboarding-step = { $current } of { $last }
 qt-misc-onboarding-back = Back

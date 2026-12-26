@@ -3,9 +3,20 @@
 
 import os
 import tempfile
+from collections.abc import Iterator
+from unittest.mock import MagicMock
 
+import pytest
+
+import anki.lang
 from anki.collection import Collection
-from aqt.rwkv_options import RwkvOptions, load_options, save_options
+from aqt.qt import QLabel, QWidget
+from aqt.rwkv_options import (
+    RwkvOptions,
+    RwkvOptionsDialog,
+    load_options,
+    save_options,
+)
 
 
 def _collection() -> Collection:
@@ -26,3 +37,53 @@ def test_options_round_trip() -> None:
         assert not load_options(col).all_decks
     finally:
         col.close()
+
+
+@pytest.fixture
+def dialog_mw(qapp) -> Iterator[QWidget]:
+    anki.lang.set_lang("en_US")
+    # the dialog needs a real widget as its parent
+    mw = QWidget()
+    mw.col = _collection()  # type: ignore[attr-defined]
+    mw.reset = MagicMock()  # type: ignore[attr-defined]
+    mw.on_onboarding = MagicMock()  # type: ignore[attr-defined]
+    yield mw
+    mw.col.close()  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("all_decks,shown", [(True, "RWKV"), (False, "FSRS")])
+def test_dropdown_starts_on_the_current_choice(
+    dialog_mw, all_decks: bool, shown: str
+) -> None:
+    save_options(dialog_mw.col, RwkvOptions(all_decks=all_decks))
+    dialog = RwkvOptionsDialog(dialog_mw)
+    assert dialog.due_cards.currentText() == shown
+    dialog.accept()
+    assert load_options(dialog_mw.col).all_decks == all_decks
+
+
+@pytest.mark.parametrize("all_decks,other", [(True, "FSRS"), (False, "RWKV")])
+def test_dropdown_choice_is_saved_only_with_ok(
+    dialog_mw, all_decks: bool, other: str
+) -> None:
+    save_options(dialog_mw.col, RwkvOptions(all_decks=all_decks))
+    dialog = RwkvOptionsDialog(dialog_mw)
+    dialog.due_cards.setCurrentText(other)
+    dialog.reject()
+    assert load_options(dialog_mw.col).all_decks == all_decks
+
+    dialog = RwkvOptionsDialog(dialog_mw)
+    dialog.due_cards.setCurrentText(other)
+    dialog.accept()
+    assert load_options(dialog_mw.col).all_decks != all_decks
+    dialog_mw.reset.assert_called_once()
+
+
+def test_redo_link_opens_the_onboarding(dialog_mw) -> None:
+    dialog = RwkvOptionsDialog(dialog_mw)
+    link = next(
+        label for label in dialog.findChildren(QLabel) if "href" in label.text()
+    )
+    link.linkActivated.emit("onboarding")
+    assert not dialog.isVisible()
+    dialog_mw.on_onboarding.assert_called_once()
