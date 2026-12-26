@@ -166,6 +166,9 @@ jobs:
   # the only job that can write: it runs gh and nothing else
   publish:
     needs: build
+    # a build of any other branch (workflow_dispatch) is a test run: its APK stays in the
+    # run's artifacts
+    if: github.ref == 'refs/heads/main' || github.event_name == 'release'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
