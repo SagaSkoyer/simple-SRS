@@ -113,7 +113,9 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
             return
         }
         launchCatchingTask {
-            viewModel.answers = withCol { loadOnboardingAnswers() }
+            val loaded = withCol { loadOnboardingAnswers() }
+            val hasAnkiWeb = arguments?.getBoolean(ARG_HAS_ANKIWEB) == true
+            viewModel.answers = if (hasAnkiWeb) loaded.copy(usedAnki = true, skipUsedAnki = true) else loaded
             if (getView() != null) draw()
         }
     }
@@ -374,10 +376,23 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         @VisibleForTesting
         const val PREF_SEEN = "onboardingSeen"
 
+        /**
+         * Set when the intro was left by logging in to AnkiWeb. Someone with an account has used
+         * Anki, so the first use does not ask.
+         */
+        const val PREF_HAS_ANKIWEB = "onboardingHasAnkiWeb"
+
+        private const val ARG_HAS_ANKIWEB = "hasAnkiWeb"
+
         /** Opens the questions, whether or not they were answered before. */
-        fun show(activity: FragmentActivity) {
+        fun show(
+            activity: FragmentActivity,
+            hasAnkiWeb: Boolean = false,
+        ) {
             if (activity.supportFragmentManager.findFragmentByTag(TAG) != null) return
-            OnboardingDialog().show(activity.supportFragmentManager, TAG)
+            OnboardingDialog()
+                .apply { arguments = Bundle().apply { putBoolean(ARG_HAS_ANKIWEB, hasAnkiWeb) } }
+                .show(activity.supportFragmentManager, TAG)
         }
 
         /** Whether this is the first use: see [needsOnboarding]. */
@@ -386,8 +401,9 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
 
         fun showFirstTime(activity: FragmentActivity) {
             Timber.i("Showing the onboarding")
-            activity.sharedPrefs().edit { putBoolean(PREF_SEEN, true) }
-            show(activity)
+            val preferences = activity.sharedPrefs()
+            preferences.edit { putBoolean(PREF_SEEN, true) }
+            show(activity, hasAnkiWeb = preferences.getBoolean(PREF_HAS_ANKIWEB, false))
         }
     }
 }

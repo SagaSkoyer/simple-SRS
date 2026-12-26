@@ -149,6 +149,26 @@ class OnboardingTest : RobolectricTest() {
     }
 
     @Test
+    fun `someone who logged in to AnkiWeb is not asked whether they used Anki`() {
+        withOnboarding(hasAnkiWeb = true) { dialog ->
+            assertEquals(getString(R.string.onboarding_reason), dialog.requireView().findViewById<TextView>(R.id.question).text)
+            dialog.pick(R.string.onboarding_reason_rwkv)
+            dialog.next.performClick()
+            advanceRobolectricLooperUntil { !col.needsOnboarding() }
+            assertEquals(true, col.loadStudySetup().usedAnki)
+
+            // answering again asks everything
+            advanceRobolectricLooperUntil { onboarding() == null }
+            OnboardingDialog.show(this)
+            advanceRobolectricLooperUntil { onboarding()?.isDrawn() == true }
+            assertEquals(
+                getString(R.string.onboarding_used_anki),
+                onboarding()!!.requireView().findViewById<TextView>(R.id.question).text,
+            )
+        }
+    }
+
+    @Test
     fun `an unusable time is refused`() {
         withOnboarding { dialog ->
             dialog.pick(R.string.onboarding_yes)
@@ -183,6 +203,11 @@ class OnboardingTest : RobolectricTest() {
         }
     }
 
+    private fun OnboardingDialog.isDrawn(): Boolean {
+        val content = view?.findViewById<ViewGroup>(R.id.content) ?: return false
+        return content.childCount > 0
+    }
+
     private fun OnboardingDialog.views(): Sequence<View> = requireView().allViews
 
     private val OnboardingDialog.next: TextView
@@ -194,15 +219,20 @@ class OnboardingTest : RobolectricTest() {
 
     private fun DeckPicker.onboarding() = supportFragmentManager.findFragmentByTag(OnboardingDialog.TAG) as? OnboardingDialog
 
-    private fun withOnboarding(block: DeckPicker.(OnboardingDialog) -> Unit) {
+    private fun withOnboarding(
+        hasAnkiWeb: Boolean = false,
+        block: DeckPicker.(OnboardingDialog) -> Unit,
+    ) {
         InitialActivity.setUpgradedToLatestVersion(getPreferences())
         withDeckPicker(deckCount = 0) { deckPicker ->
-            getPreferences().edit { remove(OnboardingDialog.PREF_SEEN) }
+            getPreferences().edit {
+                remove(OnboardingDialog.PREF_SEEN)
+                putBoolean(OnboardingDialog.PREF_HAS_ANKIWEB, hasAnkiWeb)
+            }
             // Robolectric doesn't give the window focus
             deckPicker.onWindowFocusChanged(true)
             advanceRobolectricLooperUntil(lazyMessage = { "the questions should be shown" }) {
-                val content = deckPicker.onboarding()?.view?.findViewById<ViewGroup>(R.id.content)
-                content != null && content.childCount > 0
+                deckPicker.onboarding()?.isDrawn() == true
             }
             deckPicker.block(deckPicker.onboarding()!!)
         }

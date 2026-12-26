@@ -23,6 +23,7 @@ import com.ichi2.anki.introduction.SetupCollectionFragment.CollectionSetupOption
 import com.ichi2.anki.introduction.SetupCollectionFragment.Companion.REQUEST_COLLECTION_SETUP
 import com.ichi2.anki.introduction.SetupCollectionFragment.Companion.RESULT_KEY
 import com.ichi2.anki.introduction.hasCollectionStoragePermissions
+import com.ichi2.anki.timebudget.OnboardingDialog
 import com.ichi2.anki.utils.ext.setFragmentResultListener
 import timber.log.Timber
 
@@ -82,7 +83,10 @@ class IntroductionActivity :
 
     private fun startDeckPicker(result: Int = RESULT_START_NEW) {
         Timber.i("Opening deck picker, login: %b", result == RESULT_SYNC_PROFILE)
-        this.sharedPrefs().edit { putBoolean(PREF_INTRODUCTION_SLIDES_SHOWN, true) }
+        this.sharedPrefs().edit {
+            putBoolean(PREF_INTRODUCTION_SLIDES_SHOWN, true)
+            putBoolean(OnboardingDialog.PREF_HAS_ANKIWEB, result == RESULT_SYNC_PROFILE)
+        }
         val deckPicker = Intent(this, DeckPicker::class.java)
         deckPicker.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
         if (result == RESULT_SYNC_PROFILE) {

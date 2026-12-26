@@ -82,6 +82,8 @@ data class OnboardingAnswers(
     val defaultMinutes: Int = DEFAULT_MINUTES,
     /** The top-level decks. */
     val decks: List<OnboardingDeck> = emptyList(),
+    /** Whether to leave out the first question, as [usedAnki] is known without asking. */
+    val skipUsedAnki: Boolean = false,
 ) {
     /**
      * The answers with the ones [forTime] implies filled in. Kept apart, so changing the reason
@@ -97,7 +99,7 @@ data class OnboardingAnswers(
     val questions: List<OnboardingQuestion>
         get() =
             buildList {
-                add(OnboardingQuestion.USED_ANKI)
+                if (!skipUsedAnki) add(OnboardingQuestion.USED_ANKI)
                 if (usedAnki != true) {
                     add(OnboardingQuestion.PREDICTION)
                     add(OnboardingQuestion.TARGET)
