@@ -56,5 +56,4 @@
     <string name="rwkv_options_title">Simple SRS Options</string>
     <string name="rwkv_due_cards">Due cards:</string>
     <string name="rwkv_due_cards_rwkv">RWKV</string>
-    <string name="rwkv_due_cards_fsrs">FSRS</string>
 </resources>
