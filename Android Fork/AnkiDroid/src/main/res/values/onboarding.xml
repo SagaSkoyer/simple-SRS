@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+<!-- The first-use questions (anki-time-fork). English only, matching ftl/qt/qt-misc.ftl in the
+     desktop fork. -->
+<resources>
+    <string name="onboarding_redo">Redo Onboarding Selections</string>
+    <string name="onboarding_step">%1$d of %2$d</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_finish">Finish</string>
+    <string name="onboarding_recommended">Recommended</string>
+    <string name="onboarding_not_recommended">Not recommended</string>
+    <string name="onboarding_used_anki">Have you used Anki before?</string>
+    <string name="onboarding_yes">Yes</string>
+    <string name="onboarding_no">No</string>
+    <string name="onboarding_reason">Why are you here?</string>
+    <string name="onboarding_reason_time">To use the Simple SRS time-based reviews</string>
+    <string name="onboarding_reason_rwkv">Just for RWKV-based scheduling, otherwise stock Anki</string>
+    <string name="onboarding_prediction">How should Simple SRS predict what you\'ll remember?</string>
+    <string name="onboarding_neural_net">Neural net (RWKV)</string>
+    <string name="onboarding_neural_net_help">More accurate algorithm</string>
+    <string name="onboarding_fsrs">FSRS</string>
+    <string name="onboarding_fsrs_help">Anki\'s standard algorithm</string>
+    <string name="onboarding_target">How do you want to set your daily studying?</string>
+    <string name="onboarding_time_based">Time-based study</string>
+    <string name="onboarding_time_based_help">Study for a specified amount of minutes per deck each day</string>
+    <string name="onboarding_due_counts">Classic Anki</string>
+    <string name="onboarding_due_counts_help">Study time will be highly variable across days, not recommended if using neural net predictions</string>
+    <string name="onboarding_deck_minutes">How long do you want to study each deck per day?</string>
+    <string name="onboarding_minutes_per_day">min per day</string>
+    <string name="onboarding_total">Total: %d min a day</string>
+    <string name="onboarding_no_decks_selected">No decks selected. They will all use due card counts.</string>
+    <string name="onboarding_default_minutes">How long do you want to study each day?</string>
+    <string name="onboarding_minutes_each_deck">Minutes per day for each deck</string>
+    <string name="onboarding_placeholder_help">We\'ll make you a Placeholder Deck with this time. New decks will start with it too.</string>
+    <string name="onboarding_default_help">Decks without a time of their own will use this one. You can change any deck later in the menu under Time Based SRS.</string>
+    <string name="onboarding_placeholder_deck">Placeholder Deck</string>
+</resources>

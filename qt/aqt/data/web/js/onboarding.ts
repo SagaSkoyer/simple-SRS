@@ -14,6 +14,9 @@ interface OnboardingDeck {
 
 interface OnboardingState {
     usedAnki: boolean | null;
+    // asked of someone who has used Anki: here for time-based study, or
+    // only for the neural net
+    forTime: boolean | null;
     useFsrs: boolean;
     timeBased: boolean;
     ankiconnect: boolean;
@@ -46,13 +49,34 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     const form = document.getElementById("onboarding") as HTMLFormElement;
     let step = 0;
 
+    // The state with the questions that the reason for being here has already
+    // answered. Kept apart, so changing the reason brings back earlier answers.
+    function answers(): OnboardingState {
+        if (!state.usedAnki || state.forTime === null) {
+            return state;
+        }
+        return {
+            ...state,
+            timeBased: state.forTime,
+            useFsrs: state.forTime && state.useFsrs,
+        };
+    }
+
     function questions(): (() => [string, HTMLElement[]])[] {
-        const list = [usedAnki, prediction, target, ankiconnect];
-        return state.timeBased ? [...list, minutes] : list;
+        const list = [usedAnki];
+        if (!state.usedAnki) {
+            list.push(prediction, target);
+        } else if (state.forTime === false) {
+            list.push(reason);
+        } else {
+            list.push(reason, prediction);
+        }
+        list.push(ankiconnect);
+        return answers().timeBased ? [...list, minutes] : list;
     }
 
     function choice(
-        key: "usedAnki" | "useFsrs" | "timeBased" | "ankiconnect",
+        key: "usedAnki" | "forTime" | "useFsrs" | "timeBased" | "ankiconnect",
         options: OnboardingOption[],
     ): HTMLElement {
         const group = element("div", { className: "options" });
@@ -190,6 +214,15 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         ]];
     }
 
+    function reason(): [string, HTMLElement[]] {
+        return [tr.reason, [
+            choice("forTime", [
+                { value: true, title: tr.reasonTime },
+                { value: false, title: tr.reasonRwkv },
+            ]),
+        ]];
+    }
+
     function prediction(): [string, HTMLElement[]] {
         return [tr.prediction, [
             choice("useFsrs", [
@@ -267,7 +300,8 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         }
         back.hidden = step === 0;
         next.textContent = step === count - 1 ? tr.finish : tr.continue;
-        next.disabled = state.usedAnki === null;
+        next.disabled = state.usedAnki === null
+            || (questions()[step] === reason && state.forTime === null);
     }
 
     function draw(): void {
@@ -285,7 +319,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
             draw();
         } else {
             next.disabled = true;
-            pycmd(`finish:${JSON.stringify(state)}`);
+            pycmd(`finish:${JSON.stringify(answers())}`);
         }
     };
     draw();

@@ -198,6 +198,7 @@ import com.ichi2.anki.sync.MeteredSyncPermission
 import com.ichi2.anki.sync.MeteredSyncPolicy
 import com.ichi2.anki.sync.launchCatchingRequiringOneWaySyncDiscardUndo
 import com.ichi2.anki.timebudget.MonthlyOptimizeReminder
+import com.ichi2.anki.timebudget.OnboardingDialog
 import com.ichi2.anki.timebudget.showRwkvOptionsDialog
 import com.ichi2.anki.timebudget.showTimeBudgetDialog
 import com.ichi2.anki.ui.BottomFadeFrameLayout
@@ -676,6 +677,10 @@ open class DeckPicker :
             }
         }
         monthlyOptimize.register()
+        setFragmentResultListener(OnboardingDialog.REQUEST_KEY) { _, _ ->
+            fragment?.refreshInterface()
+            updateDeckList()
+        }
         registerMeteredSyncHandler { syncMedia ->
             handleNewSync(
                 conflict = null,
@@ -1586,6 +1591,11 @@ open class DeckPicker :
                     fragment?.refreshInterface()
                     updateDeckList()
                 }
+                return true
+            }
+            R.id.action_onboarding -> {
+                Timber.i("DeckPicker:: Onboarding selected")
+                OnboardingDialog.show(this)
                 return true
             }
             R.id.action_model_browser_open -> {
