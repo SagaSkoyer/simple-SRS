@@ -29,6 +29,7 @@ import com.ichi2.anki.configureRenderingMode
 import com.ichi2.anki.isLoggedIn
 import com.ichi2.anki.launchCatchingIO
 import com.ichi2.anki.libanki.CardId
+import com.ichi2.anki.libanki.Collection
 import com.ichi2.anki.libanki.Consts.DEFAULT_DECK_ID
 import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.libanki.Decks
@@ -47,7 +48,9 @@ import com.ichi2.anki.settings.Prefs
 import com.ichi2.anki.sync.MeteredSyncPolicy
 import com.ichi2.anki.sync.syncStatus
 import com.ichi2.anki.syncAuth
+import com.ichi2.anki.timebudget.RwkvOptions
 import com.ichi2.anki.timebudget.TimeBudgetBadge
+import com.ichi2.anki.timebudget.loadRwkvOptions
 import com.ichi2.anki.timebudget.timeBudgetBadges
 import com.ichi2.anki.timebudget.timeBudgetStatus
 import com.ichi2.anki.utils.Destination
@@ -71,6 +74,7 @@ import net.ankiweb.rsdroid.RustCleanup
 import net.ankiweb.rsdroid.exceptions.BackendInvalidInputException.BackendCollectionNotOpenException
 import net.ankiweb.rsdroid.exceptions.BackendNetworkException
 import timber.log.Timber
+import java.lang.ref.WeakReference
 import kotlin.time.Duration.Companion.minutes
 import com.ichi2.anki.common.destinations.Destination as NavigateDestination
 
@@ -127,6 +131,12 @@ class DeckPickerViewModel :
 
     /** Decks studied with an RWKV-Instant time budget: shown with the time left instead of counts */
     private val flowOfTimeBudgets = MutableStateFlow<Map<DeckId, TimeBudgetBadge>>(emptyMap())
+
+    /**
+     * The collection whose due counts were fetched with the RWKV model loaded: until it is, they
+     * go by date, even if RWKV picks the due cards.
+     */
+    private var recountedCol = WeakReference<Collection>(null)
 
     /** Works out which time-budget decks are done; see [checkTimeBudgetsDone] */
     private var checkTimeBudgetsDoneJob: Job? = null
@@ -474,16 +484,25 @@ class DeckPickerViewModel :
     /**
      * Shows a checkmark for time-budget decks with nothing left today. This needs the RWKV
      * model, which may first be loaded or rebuilt from the review log, so the deck list is shown
-     * before it is known.
+     * before it is known. If RWKV picks the due cards ([RwkvOptions.allDecks]), they are counted
+     * again once it is loaded.
      */
     private fun checkTimeBudgetsDone() {
         checkTimeBudgetsDoneJob?.cancel()
         checkTimeBudgetsDoneJob =
             viewModelScope.launch(Dispatchers.IO) {
                 val tree = dueTree ?: return@launch
+                var recounted: DeckNode? = null
                 val status =
                     try {
-                        withCol { timeBudgetStatus(checkDone = true) }
+                        withCol {
+                            timeBudgetStatus(checkDone = true).also {
+                                if (loadRwkvOptions().allDecks && recountedCol.get() !== this) {
+                                    recounted = sched.deckDueTree()
+                                    recountedCol = WeakReference(this)
+                                }
+                            }
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -493,6 +512,7 @@ class DeckPickerViewModel :
                     }
                 // skip if the deck list was refreshed meanwhile
                 if (dueTree === tree) {
+                    recounted?.let { dueTree = it }
                     flowOfTimeBudgets.value = tree.timeBudgetBadges(status)
                 }
             }
@@ -522,7 +542,7 @@ class DeckPickerViewModel :
         val loadDeckCounts =
             viewModelScope.launch(Dispatchers.IO) {
                 Timber.d("Refreshing deck list")
-                val hasTimeBudgets =
+                val needsModel =
                     withCol {
                         val tree = sched.deckDueTree()
                         // only the time left: fast, unlike working out which decks are done
@@ -536,9 +556,9 @@ class DeckPickerViewModel :
                         flowOfTimeBudgets.value = budgets
                         dueTree = tree
                         flowOfCollectionHasNoCards.value = isEmpty
-                        budgets.isNotEmpty()
+                        budgets.isNotEmpty() || loadRwkvOptions().allDecks
                     }
-                if (hasTimeBudgets) checkTimeBudgetsDone()
+                if (needsModel) checkTimeBudgetsDone()
 
                 // TODO: This is in the wrong place
                 // Backend returns studiedToday() with newlines for HTML formatting,so we replace them with spaces.

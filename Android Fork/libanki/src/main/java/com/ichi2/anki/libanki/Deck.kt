@@ -83,6 +83,13 @@ data class Deck(
             jsonObject.put("newLimit", value ?: JSONObject.NULL)
         }
 
+    /** The deck's own desired retention in percent, or null if it uses its preset's. */
+    var desiredRetention: Int?
+        get() = if (jsonObject.isNull("desiredRetention")) null else jsonObject.getInt("desiredRetention")
+        set(value) {
+            jsonObject.put("desiredRetention", value ?: JSONObject.NULL)
+        }
+
     /** The new card limit set for [day] alone, if any. */
     fun newLimitOn(day: Int): Int? =
         jsonObject

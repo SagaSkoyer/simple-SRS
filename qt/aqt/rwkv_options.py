@@ -4,17 +4,16 @@
 """The Simple SRS Options dialog, and the RWKV settings in it that apply
 outside of time budgets.
 
-With "Due cards" set to RWKV, a deck that no time budget covers is also
-studied weakest-first: its due cards are shown lowest predicted recall
-first, within the deck's usual daily limits. With FSRS, they keep the deck's
-own review order. The scheduling itself is in
-rslib/src/scheduler/rwkv_options.rs; this module only holds the settings
-dialog.
+With "Due cards" set to RWKV, the cards due in a deck that no time budget
+covers are those with a predicted recall below the deck's desired retention,
+within its usual daily limits. With FSRS, they are due by date. The scheduling
+itself is in rslib/src/scheduler/rwkv_options.rs; this module only holds the
+settings dialog.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import aqt
@@ -26,22 +25,30 @@ if TYPE_CHECKING:
     import aqt.main
 
 CONFIG_KEY = "rwkvOptions"
+# the cards picked today, if they are only picked once per day
+PULLED_TODAY_KEY = "rwkvPulledToday"
 
 
 @dataclass
 class RwkvOptions:
     """Keep the format in step with RwkvOptions in rslib."""
 
-    # order every deck's queue by predicted recall, not only budget decks
+    # pick every deck's due cards by predicted recall, not only budget decks
     all_decks: bool = False
+    # pick them once, at the day's first session, instead of as cards are
+    # answered; asked in the onboarding
+    once_per_day: bool = False
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> RwkvOptions:
         default = cls()
-        return cls(all_decks=bool(data.get("allDecks", default.all_decks)))
+        return cls(
+            all_decks=bool(data.get("allDecks", default.all_decks)),
+            once_per_day=bool(data.get("oncePerDay", default.once_per_day)),
+        )
 
     def to_json(self) -> dict[str, Any]:
-        return {"allDecks": self.all_decks}
+        return {"allDecks": self.all_decks, "oncePerDay": self.once_per_day}
 
 
 def load_options(col: Collection) -> RwkvOptions:
@@ -100,7 +107,7 @@ class RwkvOptionsDialog(QDialog):
         self.show()
 
     def options_from_dialog(self) -> RwkvOptions:
-        return RwkvOptions(all_decks=self.due_cards.currentData())
+        return replace(self.options, all_decks=self.due_cards.currentData())
 
     def on_redo_onboarding(self, _link: str) -> None:
         # closed first, as the answers replace the settings shown here

@@ -7,7 +7,6 @@ mod learning;
 mod main;
 pub(crate) mod undo;
 
-use std::collections::HashMap;
 use std::collections::VecDeque;
 
 use anki_proto::scheduler::SchedulingContext;
@@ -24,6 +23,7 @@ use self::undo::QueueUpdate;
 use super::states::SchedulingStates;
 use super::timing::SchedTimingToday;
 use crate::prelude::*;
+use crate::scheduler::rwkv_options::RecallPull;
 use crate::scheduler::states::load_balancer::LoadBalancer;
 use crate::timestamp::TimestampSecs;
 
@@ -42,10 +42,12 @@ pub(crate) struct CardQueues {
     pub(crate) load_balancer: Option<LoadBalancer>,
     pub(crate) fsrs_enabled: bool,
     pub(crate) fsrs_short_term_with_steps: bool,
-    /// Built with the reviews ordered by predicted recall; see
+    /// The due cards were picked by predicted recall; see
     /// [crate::scheduler::rwkv_options]. The queue is rebuilt when the
     /// setting no longer matches.
-    pub(crate) ordered_by_recall: bool,
+    pub(crate) pull: Option<RecallPull>,
+    /// Answers given since the due cards were picked.
+    pub(crate) answered: usize,
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -105,6 +107,10 @@ impl Collection {
                 fetch_limit,
                 intraday_learning_only,
             );
+        }
+        if self.get_queues()?.ran_out() {
+            // the answers may have pulled more cards
+            self.refresh_pulled_queue()?;
         }
         let queues = self.get_queues()?;
         let counts = queues.counts();
@@ -193,48 +199,36 @@ impl CardQueues {
         }
     }
 
-    /// The main queue's review and interday learning entries, which
-    /// [CardQueues::sort_reorderable_by] may reorder.
-    pub(crate) fn reorderable_ids(&self) -> Vec<CardId> {
-        self.main
-            .iter()
-            .filter(|entry| entry.kind != MainQueueEntryKind::New)
-            .map(|entry| entry.id)
-            .collect()
+    /// Whether the due cards are kept up with the predictions, and at least
+    /// `answers` were given since they were last picked.
+    pub(crate) fn wants_refresh(&self, answers: usize) -> bool {
+        self.pull.is_some_and(|pull| !pull.once_per_day) && self.answered >= answers
     }
 
-    /// Reorders the main queue's review and interday learning entries by
-    /// `scores`, lowest first. Each kind is reordered within the positions
-    /// it already holds, so new cards stay where they are and the deck's
-    /// new/review and interday learning mixes still apply. An entry with no
-    /// score sorts last among its kind.
-    pub(crate) fn sort_reorderable_by(&mut self, scores: &HashMap<CardId, f32>) {
-        for kind in [
-            MainQueueEntryKind::Review,
-            MainQueueEntryKind::InterdayLearning,
-        ] {
-            let positions: Vec<usize> = self
-                .main
-                .iter()
-                .enumerate()
-                .filter(|(_, entry)| entry.kind == kind)
-                .map(|(index, _)| index)
-                .collect();
-            if positions.len() < 2 {
-                continue;
-            }
-            let mut entries: Vec<MainQueueEntry> =
-                positions.iter().map(|index| self.main[*index]).collect();
-            let score =
-                |entry: &MainQueueEntry| scores.get(&entry.id).copied().unwrap_or(f32::INFINITY);
-            entries.sort_by(|a, b| score(a).total_cmp(&score(b)).then(a.id.cmp(&b.id)));
-            for (index, entry) in positions.iter().zip(entries) {
-                self.main[*index] = entry;
-            }
-        }
+    /// Nothing but learning cards that are not due yet is left to show, and
+    /// answers were given since the due cards were picked.
+    fn ran_out(&self) -> bool {
+        self.main.is_empty() && self.intraday_now_iter().next().is_none() && self.wants_refresh(1)
+    }
+
+    fn remove_from_main(&mut self, id: CardId) {
+        self.main.retain(|entry| entry.id != id);
+    }
+
+    /// Counts the queued cards from scratch.
+    fn recount(&mut self) {
+        let of_kind = |kind| self.main.iter().filter(|entry| entry.kind == kind).count();
+        let intraday = self.intraday_now_iter().count() + self.intraday_ahead_iter().count();
+        self.counts = Counts {
+            new: of_kind(MainQueueEntryKind::New),
+            review: of_kind(MainQueueEntryKind::Review),
+            learning: of_kind(MainQueueEntryKind::InterdayLearning) + intraday,
+        };
     }
 
     fn push_undo_entry(&mut self, entry: QueueEntry) {
+        // it may have been pulled again since
+        self.remove_from_main(entry.card_id());
         match entry {
             QueueEntry::IntradayLearning(entry) => self.push_intraday_learning(entry),
             QueueEntry::Main(entry) => self.push_main(entry),
@@ -290,6 +284,7 @@ impl Collection {
             };
             let cutoff_snapshot = queues.update_learning_cutoff_and_count();
             let queue_build_time = queues.build_time;
+            queues.answered += 1;
             self.save_queue_update_undo(Box::new(QueueUpdate {
                 entry,
                 learning_requeue: requeued_learning,
@@ -307,26 +302,51 @@ impl Collection {
     pub(crate) fn get_queues(&mut self) -> Result<&mut CardQueues> {
         let deck = self.get_current_deck()?;
         self.clear_queues_if_day_changed()?;
-        let by_recall = self.order_queue_by_recall(deck.id)?;
+        let pull = self.recall_pull(deck.id)?;
         if self
             .state
             .card_queues
             .as_ref()
-            .is_some_and(|queues| queues.ordered_by_recall != by_recall)
+            .is_some_and(|queues| queues.pull != pull)
         {
             // the RWKV setting was changed or synced since the queue was built
             self.clear_study_queues();
         }
         if self.state.card_queues.is_none() {
-            let mut queues = self.build_queues(deck.id)?;
-            if by_recall {
-                self.sort_queue_by_recall(&mut queues)?;
-                queues.ordered_by_recall = true;
-            }
-            self.state.card_queues = Some(queues);
+            self.state.card_queues = Some(self.build_queues(deck.id)?);
         }
 
         Ok(self.state.card_queues.as_mut().unwrap())
+    }
+
+    /// Picks the due cards of the current queue again, as the answers given
+    /// since have changed the predictions. The card at the front stays there,
+    /// as it may be on screen. The queue counts as the same build, so earlier
+    /// answers can still be undone.
+    pub(crate) fn refresh_pulled_queue(&mut self) -> Result<()> {
+        let deck_id = self.get_current_deck_id();
+        let mut queues = self.build_queues(deck_id)?;
+        let Some(old) = self.state.card_queues.take() else {
+            return Ok(());
+        };
+        queues.intraday_learning = old.intraday_learning;
+        queues.current_learning_cutoff = old.current_learning_cutoff;
+        queues.build_time = old.build_time;
+        if let Some(front) = old.main.front() {
+            if queues.main.iter().any(|entry| entry.id == front.id) {
+                queues.remove_from_main(front.id);
+            } else if let Some(card) = self.storage.get_card(front.id)? {
+                // it may have been left out in favour of a sibling, which
+                // answering it would then bury
+                for sibling in self.storage.all_cards_of_note(card.note_id)? {
+                    queues.remove_from_main(sibling.id);
+                }
+            }
+            queues.main.push_front(*front);
+        }
+        queues.recount();
+        self.state.card_queues = Some(queues);
+        Ok(())
     }
 
     // Returns queues if they are valid and have not been rebuilt. If build time has

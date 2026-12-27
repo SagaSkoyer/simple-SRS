@@ -18,7 +18,7 @@ from aqt.onboarding import (
     page_state,
     should_show,
 )
-from aqt.rwkv_options import load_options
+from aqt.rwkv_options import PULLED_TODAY_KEY, load_options
 from aqt.time_budget import (
     DeckBudget,
     TimeBudgetSettings,
@@ -137,15 +137,80 @@ def test_learning_steps_are_kept_only_with_rwkv(col: Collection) -> None:
     apply_answers(col, answers)
     assert load_setup(col).learning_steps
     assert page_state(col)["learningSteps"] is True
-    # Anki's own order is left alone in decks without a time
-    assert not load_options(col).all_decks
-    # RWKV still picks the cards of a deck with one
+    # RWKV still picks the cards, in decks with a time or without
+    assert load_options(col).all_decks
     assert not load_setup(col).use_fsrs
     assert did in _budgets(col)
 
     answers.use_fsrs = True
     apply_answers(col, answers)
     assert not load_setup(col).learning_steps
+    assert not load_options(col).all_decks
+
+
+def _retention(col: Collection, did: DeckId) -> int | None:
+    deck = col.decks.get(did)
+    assert deck is not None
+    return deck.get("desiredRetention")
+
+
+def test_rwkv_with_due_counts_sets_each_decks_retention(col: Collection) -> None:
+    one, two = _deck(col, "One"), _deck(col, "Two")
+    same, other = _deck(col, "One::Same"), _deck(col, "One::Other")
+    deck = col.decks.get(other)
+    assert deck is not None
+    deck["desiredRetention"] = 80
+    col.decks.update_dict(deck)
+
+    state = page_state(col)
+    assert not state["oncePerDay"]
+    assert [d["retention"] for d in state["decks"]] == [90, 90]
+    state["decks"][0]["retention"] = 85
+    answers = {
+        **state,
+        "usedAnki": True,
+        "timeBased": False,
+        "ankiconnect": True,
+        "oncePerDay": True,
+    }
+    col.set_config(PULLED_TODAY_KEY, {"day": 0})
+    apply_answers(col, Answers.from_json(answers))
+    options = load_options(col)
+    assert options.all_decks and options.once_per_day
+    assert col.get_config(PULLED_TODAY_KEY, None) is None
+    # a subdeck follows, unless it was different already; the preset and so
+    # the other deck are left alone
+    assert _retention(col, one) == _retention(col, same) == 85
+    assert _retention(col, other) == 80
+    assert _retention(col, two) is None
+    state = page_state(col)
+    assert state["oncePerDay"]
+    assert [d["retention"] for d in state["decks"]] == [85, 90]
+
+    # not asked, so not changed
+    for unasked in ({"timeBased": True}, {"useFsrs": True}):
+        state["decks"][0]["retention"] = 75
+        apply_answers(col, Answers.from_json({**answers, **state, **unasked}))
+        assert _retention(col, one) == 85
+
+
+@pytest.mark.parametrize("used_anki", [True, False])
+def test_retention_without_decks_applies_to_new_ones(
+    col: Collection, used_anki: bool
+) -> None:
+    apply_answers(
+        col,
+        Answers(
+            used_anki=used_anki,
+            use_fsrs=False,
+            time_based=False,
+            default_retention=80,
+        ),
+    )
+    assert [d["retention"] for d in page_state(col)["decks"]] == [80] * (not used_anki)
+    did = _deck(col, "Later")
+    config = col.decks.config_dict_for_deck_id(did)
+    assert round(config["desiredRetention"] * 100) == 80
 
 
 def test_due_counts_turn_every_time_off_but_keep_it(col: Collection) -> None:

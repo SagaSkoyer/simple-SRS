@@ -100,6 +100,13 @@ h1 {
     text-wrap: balance;
 }
 
+h2 {
+    margin: 20px 0 10px;
+    font-size: 20px;
+    line-height: 1.2;
+    text-align: center;
+}
+
 footer {
     display: flex;
     justify-content: space-between;
@@ -171,6 +178,18 @@ footer {
 
         &.bad {
             background: $not-recommended;
+        }
+    }
+
+    /* more follows below them */
+    &.compact {
+        label {
+            min-height: 64px;
+            padding: 8px 16px;
+        }
+
+        b {
+            font-size: 18px;
         }
     }
 

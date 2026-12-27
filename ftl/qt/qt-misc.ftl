@@ -133,7 +133,7 @@ qt-misc-time-budget-minutes-range = { $min }-{ $max }
 
 qt-misc-rwkv-options-title = Simple SRS Options
 qt-misc-rwkv-options-menu = Simple SRS Options
-# Label of a dropdown that chooses which algorithm orders due cards, in decks
+# Label of a dropdown that chooses which algorithm picks the due cards, in decks
 # without a time budget.
 qt-misc-rwkv-due-cards = Due cards:
 qt-misc-rwkv-due-cards-rwkv = RWKV
@@ -183,6 +183,18 @@ qt-misc-onboarding-placeholder-help = We'll make you a Placeholder Deck with thi
 qt-misc-onboarding-default-help = Decks without a time of their own will use this one.
 # Shown last below every question about study time.
 qt-misc-onboarding-minutes-later = You can change this per deck later.
+# Asked if the neural net picks the due cards and no study time is set.
+qt-misc-onboarding-pull = How do you want due cards to be calculated with the neural net?
+qt-misc-onboarding-pull-once = Once, at the first session of the day
+qt-misc-onboarding-pull-live = Update the due cards as I review within the day
+# Heading of a list of decks, each with a percentage.
+qt-misc-onboarding-retention = Desired retention for each deck
+# In place of the deck names, for someone who has no decks yet.
+qt-misc-onboarding-retention-new-decks = New decks
+# Below the list, if the due cards are calculated once.
+qt-misc-onboarding-retention-once-help = Cards you're predicted to remember less than this % are pulled once, at your first session of the day.
+# Below the list, if the due cards are updated.
+qt-misc-onboarding-retention-live-help = Your due count will go up and down as you review, as cards' predictions move below or above this %.
 # Name of the deck made for a new user who has none.
 qt-misc-onboarding-placeholder-deck = Placeholder Deck
 

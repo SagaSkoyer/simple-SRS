@@ -84,6 +84,8 @@ class DeckBrowser:
         self.bottom = BottomBar(mw, mw.bottomWeb)
         self.scrollPos = QPoint(0, 0)
         self._refresh_needed = False
+        # the collection whose due counts were fetched with RWKV loaded
+        self._recounted_col: Collection | None = None
 
     def show(self) -> None:
         av_player.stop_and_clear_queue()
@@ -198,21 +200,37 @@ class DeckBrowser:
         """Shows 0 min for time-budget decks with nothing left today, and
         loads the RWKV model so the first card of a session does not wait on
         it. The model may first be replayed from the review log, so the deck
-        list is shown before any of this is known."""
+        list is shown before any of this is known. With due cards picked by
+        RWKV, their counts are only right once it is loaded, so the first time
+        they are fetched again."""
+        recount = data.rwkv_all_decks and self._recounted_col is not self.mw.col
 
-        def success(budgets: dict[DeckId, TimeBudgetDeck]) -> None:
+        def op(
+            col: Collection,
+        ) -> tuple[dict[DeckId, TimeBudgetDeck], DeckTreeNode | None]:
+            budgets = status_by_deck(col.sched.time_budget_status(check_done=True))
+            return budgets, col.sched.deck_due_tree() if recount else None
+
+        def success(
+            result: tuple[dict[DeckId, TimeBudgetDeck], DeckTreeNode | None],
+        ) -> None:
+            budgets, tree = result
+            if tree is not None:
+                self._recounted_col = self.mw.col
             if self._render_data is not data:
                 # the deck list was refreshed meanwhile
                 return
             data.time_budgets = budgets
-            if self.mw.state == "deckBrowser" and any(b.done for b in budgets.values()):
+            changed = any(b.done for b in budgets.values())
+            if tree is not None and tree != data.tree:
+                data.tree = tree
+                changed = True
+            if self.mw.state == "deckBrowser" and changed:
                 self._renderPage(reuse=True)
 
         QueryOp(
             parent=self.mw,
-            op=lambda col: status_by_deck(
-                col.sched.time_budget_status(check_done=True)
-            ),
+            op=op,
             success=success,
         ).failure(lambda _err: None).run_in_background()
 

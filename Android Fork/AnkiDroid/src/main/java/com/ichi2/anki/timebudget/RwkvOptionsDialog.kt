@@ -87,7 +87,7 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     val allDecks = choices[dueCards.selectedItemPosition].first
                     launchCatchingTask {
-                        withCol { saveRwkvOptions(RwkvOptions(allDecks = allDecks)) }
+                        withCol { saveRwkvOptions(loadRwkvOptions().copy(allDecks = allDecks)) }
                         onSaved()
                     }
                 }.setNegativeButton(android.R.string.cancel, null)

@@ -21,7 +21,7 @@ from aqt import ankiconnect
 from aqt.operations import QueryOp
 from aqt.qt import *
 from aqt.rwkv_options import CONFIG_KEY as RWKV_OPTIONS_KEY
-from aqt.rwkv_options import RwkvOptions, save_options
+from aqt.rwkv_options import PULLED_TODAY_KEY, RwkvOptions, load_options, save_options
 from aqt.time_budget import CONFIG_KEY as TIME_BUDGET_KEY
 from aqt.time_budget import (
     DEFAULT_MINUTES,
@@ -44,11 +44,17 @@ if TYPE_CHECKING:
 # in the profile, so closing the questions unanswered is remembered as well
 SEEN_KEY = "onboardingSeen"
 
+# percent, as in the deck options
+MIN_RETENTION = 70
+MAX_RETENTION = 99
+
 
 @dataclass
 class DeckAnswer:
     enabled: bool
     minutes: int
+    # desired retention in percent; None leaves it alone
+    retention: int | None = None
 
 
 @dataclass
@@ -58,12 +64,22 @@ class Answers:
     time_based: bool
     ankiconnect: bool = True
     # only asked if RWKV was chosen: it picks the day's cards, but they are
-    # ordered by Anki's learning steps
+    # ordered as Anki does, with its learning steps
     learning_steps: bool = False
     # time for each deck without a time of its own
     default_minutes: int = DEFAULT_MINUTES
     # only for someone who has used Anki before, and has decks
     decks: dict[DeckId, DeckAnswer] = field(default_factory=dict)
+    # these and the decks' retention are only asked if RWKV was chosen without
+    # a study time
+    once_per_day: bool = False
+    # for someone who has no decks
+    default_retention: int | None = None
+
+    @property
+    def pulls_due_cards(self) -> bool:
+        "Whether RWKV picks the due cards, with no study time."
+        return not self.use_fsrs and not self.time_based
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Answers:
@@ -76,10 +92,14 @@ class Answers:
             default_minutes=int(data["defaultMinutes"]),
             decks={
                 DeckId(int(deck["id"])): DeckAnswer(
-                    enabled=bool(deck["enabled"]), minutes=int(deck["minutes"])
+                    enabled=bool(deck["enabled"]),
+                    minutes=int(deck["minutes"]),
+                    retention=int(deck["retention"]),
                 )
                 for deck in data["decks"]
             },
+            once_per_day=bool(data["oncePerDay"]),
+            default_retention=int(data["defaultRetention"]),
         )
 
 
@@ -94,6 +114,30 @@ def should_show(col: Collection, profile: dict[str, Any]) -> bool:
 
 def _any_deck_enabled(settings: TimeBudgetSettings) -> bool:
     return any(deck.enabled for deck in settings.decks.values())
+
+
+def _retention(col: Collection, did: DeckId) -> int:
+    """The deck's desired retention in percent: its own, or its preset's."""
+    deck = col.decks.get(did, default=False)
+    own = deck.get("desiredRetention") if deck else None
+    if own is not None:
+        return own
+    return round(col.decks.config_dict_for_deck_id(did)["desiredRetention"] * 100)
+
+
+def _set_retention(col: Collection, did: DeckId, percent: int) -> None:
+    """Gives the deck a desired retention of its own, along with the subdecks
+    that had the same one. Its preset may be used by other decks, so it is left
+    alone."""
+    before = _retention(col, did)
+    if percent == before:
+        return
+    for child in col.decks.deck_and_child_ids(did):
+        if not col.decks.is_filtered(child) and _retention(col, child) == before:
+            deck = col.decks.get(child, default=False)
+            assert deck is not None
+            deck["desiredRetention"] = percent
+            col.decks.update_dict(deck)
 
 
 def page_state(col: Collection) -> dict[str, Any]:
@@ -116,6 +160,7 @@ def page_state(col: Collection) -> dict[str, Any]:
                 "enabled": suggest_all
                 or (deck.enabled if deck else setup.default_minutes is not None),
                 "minutes": deck.minutes if deck else default_minutes,
+                "retention": _retention(col, did),
                 # a week of times, which is set elsewhere
                 "week": tr.qt_misc_time_budget_minutes_range(
                     min=str(span[0]), max=str(span[1])
@@ -132,6 +177,10 @@ def page_state(col: Collection) -> dict[str, Any]:
         "defaultMinutes": default_minutes,
         "maxMinutes": MAX_MINUTES,
         "decks": decks,
+        "oncePerDay": load_options(col).once_per_day,
+        "defaultRetention": _retention(col, DeckId(1)),
+        "minRetention": MIN_RETENTION,
+        "maxRetention": MAX_RETENTION,
     }
 
 
@@ -193,9 +242,22 @@ def apply_answers(col: Collection, answers: Answers) -> None:
 
     if answers.use_fsrs:
         _update_fsrs_memory(col)
-    # decks without a time are only ordered by RWKV, not picked from
-    by_recall = not answers.use_fsrs and not setup.learning_steps
-    save_options(col, RwkvOptions(all_decks=by_recall))
+    if answers.pulls_due_cards:
+        if has_decks:
+            for did, answer in answers.decks.items():
+                if answer.retention is not None:
+                    _set_retention(col, did, answer.retention)
+        elif answers.default_retention is not None:
+            # the preset new decks start with
+            config = col.decks.config_dict_for_deck_id(DeckId(1))
+            config["desiredRetention"] = answers.default_retention / 100
+            col.decks.update_config(config)
+    save_options(
+        col,
+        RwkvOptions(all_decks=not answers.use_fsrs, once_per_day=answers.once_per_day),
+    )
+    # the new answers apply from now on, not from tomorrow
+    col.remove_config(PULLED_TODAY_KEY)
     save_settings(col, settings)
     save_setup(col, setup)
 
@@ -231,6 +293,13 @@ def _strings() -> dict[str, str]:
         "placeholderHelp": tr.qt_misc_onboarding_placeholder_help(),
         "defaultHelp": tr.qt_misc_onboarding_default_help(),
         "minutesLater": tr.qt_misc_onboarding_minutes_later(),
+        "pull": tr.qt_misc_onboarding_pull(),
+        "pullOnce": tr.qt_misc_onboarding_pull_once(),
+        "pullLive": tr.qt_misc_onboarding_pull_live(),
+        "retention": tr.qt_misc_onboarding_retention(),
+        "retentionNewDecks": tr.qt_misc_onboarding_retention_new_decks(),
+        "retentionOnceHelp": tr.qt_misc_onboarding_retention_once_help(),
+        "retentionLiveHelp": tr.qt_misc_onboarding_retention_live_help(),
         # filled in by the page as the times change
         "total": tr.qt_misc_onboarding_total(minutes="%m"),
         "noDecksSelected": tr.qt_misc_onboarding_no_decks_selected(),

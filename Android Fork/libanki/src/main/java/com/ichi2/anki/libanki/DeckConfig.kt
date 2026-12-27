@@ -50,6 +50,9 @@ data class DeckConfig(
 
     var secondsToShowAnswer by jsonDouble("secondsToShowAnswer", defaultValue = 0.0)
 
+    /** The desired retention, from 0 to 1, of decks without one of their own. */
+    var desiredRetention by jsonDouble("desiredRetention", defaultValue = 0.9)
+
     /**
      * Time limit for answering in milliseconds.
      */

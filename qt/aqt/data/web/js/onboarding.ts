@@ -8,6 +8,8 @@ interface OnboardingDeck {
     name: string;
     enabled: boolean;
     minutes: number;
+    // desired retention in percent
+    retention: number;
     // set when the deck has a time for each weekday instead
     week: string | null;
 }
@@ -23,6 +25,12 @@ interface OnboardingState {
     defaultMinutes: number;
     maxMinutes: number;
     decks: OnboardingDeck[];
+    // these and the decks' retention are only asked if the neural net was
+    // chosen without a study time
+    oncePerDay: boolean;
+    defaultRetention: number;
+    minRetention: number;
+    maxRetention: number;
 }
 
 interface OnboardingOption {
@@ -66,12 +74,20 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
             ankiconnect,
             target,
             ...(state.timeBased ? [minutes] : []),
+            ...(!state.timeBased && !answers().useFsrs ? [dueCards] : []),
         ];
     }
 
     function choice(
-        key: "usedAnki" | "useFsrs" | "learningSteps" | "timeBased" | "ankiconnect",
+        key:
+            | "usedAnki"
+            | "useFsrs"
+            | "learningSteps"
+            | "timeBased"
+            | "ankiconnect"
+            | "oncePerDay",
         options: OnboardingOption[],
+        onChange?: () => void,
     ): HTMLElement {
         const group = element("div", { className: "options" });
         group.setAttribute("role", "radiogroup");
@@ -91,6 +107,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                     state[key] = option.value;
                     update();
                     updateProgress();
+                    onChange?.();
                 },
             });
             const label = element("label", {}, input, element("b", {}, option.title));
@@ -112,11 +129,17 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         return group;
     }
 
-    function minutesInput(value: number, label: string, onChange: (value: number) => void) {
+    function numberInput(
+        value: number,
+        min: number,
+        max: number,
+        label: string,
+        onChange: (value: number) => void,
+    ) {
         const input = element("input", {
             type: "number",
-            min: "1",
-            max: String(state.maxMinutes),
+            min: String(min),
+            max: String(max),
             required: true,
             value: String(value),
             oninput: () => {
@@ -127,6 +150,10 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         });
         input.setAttribute("aria-label", label);
         return input;
+    }
+
+    function minutesInput(value: number, label: string, onChange: (value: number) => void) {
+        return numberInput(value, 1, state.maxMinutes, label, onChange);
     }
 
     function deckMinutes(): HTMLElement[] {
@@ -272,6 +299,49 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         return state.usedAnki && state.decks.length
             ? [tr.deckMinutes, [...deckMinutes(), later]]
             : [tr.defaultMinutes, [...defaultMinutes(), later]];
+    }
+
+    function dueCards(): [string, HTMLElement[]] {
+        const help = element("p", { className: "hint" });
+        const updateHelp = () => {
+            help.textContent = state.oncePerDay ? tr.retentionOnceHelp : tr.retentionLiveHelp;
+        };
+        const options = choice("oncePerDay", [
+            { value: true, title: tr.pullOnce },
+            { value: false, title: tr.pullLive },
+        ], updateHelp);
+        options.classList.add("compact");
+        updateHelp();
+        const row = (name: string, value: number, onChange: (value: number) => void) => {
+            const input = numberInput(
+                value,
+                state.minRetention,
+                state.maxRetention,
+                name,
+                onChange,
+            );
+            return element(
+                "li",
+                {},
+                element("label", {}, name),
+                element("span", { className: "time" }, input, "%"),
+            );
+        };
+        const rows = state.decks.length
+            ? state.decks.map((deck) =>
+                row(deck.name, deck.retention, (value) => {
+                    deck.retention = value;
+                })
+            )
+            : [row(tr.retentionNewDecks, state.defaultRetention, (value) => {
+                state.defaultRetention = value;
+            })];
+        return [tr.pull, [
+            options,
+            element("h2", {}, tr.retention),
+            element("ul", {}, ...rows),
+            help,
+        ]];
     }
 
     const progress = element("div", { className: "progress" });

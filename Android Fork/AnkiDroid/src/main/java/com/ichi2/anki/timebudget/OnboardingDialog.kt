@@ -166,6 +166,7 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
                 if (answers.asksEachDeck) drawDeckMinutes() else drawDefaultMinutes()
                 binding.content.addView(requireContext().paragraph(getString(R.string.onboarding_minutes_later)))
             }
+            OnboardingQuestion.DUE_CARDS -> drawDueCards()
         }
         binding.scroll.scrollTo(0, 0)
         updateProgress()
@@ -193,6 +194,7 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
     private fun choice(
         selected: Boolean?,
         vararg options: Option,
+        onChange: () -> Unit = {},
         onSelected: OnboardingAnswers.(Boolean) -> OnboardingAnswers,
     ) {
         val context = requireContext()
@@ -209,6 +211,7 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
                     setOnClickListener {
                         answers = answers.onSelected(option.value)
                         updateProgress()
+                        onChange()
                     }
                 }
             val params = RadioGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
@@ -283,8 +286,9 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
     }
 
     /** A field that passes on each number it can use. */
-    private fun minutesField(
+    private fun usableField(
         value: Int,
+        range: IntRange,
         label: String,
         onChange: (Int) -> Unit,
     ): EditText =
@@ -294,10 +298,79 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
                 text
                     .toString()
                     .toIntOrNull()
-                    ?.takeIf { it in 1..MAX_MINUTES }
+                    ?.takeIf { it in range }
                     ?.let(onChange)
             }
         }
+
+    private fun minutesField(
+        value: Int,
+        label: String,
+        onChange: (Int) -> Unit,
+    ): EditText = usableField(value, 1..MAX_MINUTES, label, onChange)
+
+    private fun drawDueCards() {
+        val context = requireContext()
+        val help = context.paragraph("")
+
+        fun updateHelp() {
+            help.setText(
+                if (answers.oncePerDay) R.string.onboarding_retention_once_help else R.string.onboarding_retention_live_help,
+            )
+        }
+
+        binding.question.setText(R.string.onboarding_pull)
+        choice(
+            answers.oncePerDay,
+            Option(true, R.string.onboarding_pull_once),
+            Option(false, R.string.onboarding_pull_live),
+            onChange = ::updateHelp,
+        ) { copy(oncePerDay = it) }
+
+        val heading =
+            context.paragraph(getString(R.string.onboarding_retention)).apply {
+                setTypeface(typeface, Typeface.BOLD)
+                textSize = 18f
+                ViewCompat.setAccessibilityHeading(this, true)
+            }
+        binding.content.addView(
+            heading,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.timeBudgetPadding },
+        )
+
+        val fields = mutableListOf<Pair<String, EditText>>()
+
+        fun addDeck(
+            name: String,
+            value: Int,
+            onChange: (Int) -> Unit,
+        ) {
+            val field = usableField(value, MIN_RETENTION..MAX_RETENTION, name, onChange)
+            fields.add(name to field)
+            val row = context.row()
+            row.addView(context.paragraph(name), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(field, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
+            row.addView(context.paragraph("%"))
+            binding.content.addView(row)
+        }
+
+        answers.decks.forEachIndexed { index, deck ->
+            addDeck(deck.name, deck.retention) { retention ->
+                answers =
+                    answers.copy(
+                        decks = answers.decks.mapIndexed { i, other -> if (i == index) other.copy(retention = retention) else other },
+                    )
+            }
+        }
+        if (answers.decks.isEmpty()) {
+            addDeck(getString(R.string.onboarding_retention_new_decks), answers.defaultRetention) {
+                answers = answers.copy(defaultRetention = it)
+            }
+        }
+        binding.content.addView(help)
+        updateHelp()
+        validate = { fields.all { (name, field) -> field.intIn(name, MIN_RETENTION, MAX_RETENTION) != null } }
+    }
 
     private fun drawDefaultMinutes() {
         val context = requireContext()
