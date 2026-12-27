@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Simple SRS onboarding flowchart</title>
+<meta name="claude:search" content="Flowchart of the Simple SRS first-use onboarding on desktop and Android. Shows every question, automatic check and branch from launch to saved answers. Green question boxes, outlined decision diamonds and pink start and end points.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0a0f0c,#eefaf4);--q:light-dark(#5fd6a8,#00704a);--end:light-dark(#ffd6e0,#6b2a3d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:28px 16px 48px}h1{font-size:34px;line-height:1.05;margin:0 0 12px}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0 0 20px;padding:0;list-style:none;font-size:14px}.key li{display:flex;align-items:center;gap:8px}
+.key i{width:22px;height:14px;border:1.5px solid var(--ink);border-radius:3px;background:var(--q)}.key .e{background:var(--end);border-radius:7px}.key .c{width:13px;height:13px;border-radius:0;background:none;transform:rotate(45deg)}
+figure{margin:0}.scroll{overflow-x:auto}svg{display:block;width:100%;min-width:760px;height:auto}
+figcaption{margin-top:20px;max-width:68ch}text{fill:var(--ink)}.b{font-size:15px;font-weight:700}.s{font-size:14px}.l{font-size:14px;font-weight:600}
+.q,.end,.chk{stroke:var(--ink);stroke-width:1.5}.q{fill:var(--q)}.end{fill:var(--end)}.chk{fill:var(--bg)}.ln{fill:none;stroke:var(--ink);stroke-width:1.5}.ah{fill:var(--ink)}
+</style></head><body><main><h1>Simple SRS onboarding</h1>
+<ul class="key"><li><i></i>Question the user sees</li><li><i class="c"></i>Check the app makes</li><li><i class="e"></i>Start or end</li><li>★ Recommended</li></ul>
+<figure><div class="scroll" tabindex="0" aria-label="Flowchart"><svg viewBox="0 0 900 1610" role="img" aria-label="Flowchart of the Simple SRS onboarding, from launch through the questions to saved answers"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs><polyline points="160,86 160,112 450,112" class="ln"/>
+<polyline points="450,86 450,134" class="ln" marker-end="url(#a)"/>
+<polyline points="305,200 290,200" class="ln" marker-end="url(#a)"/>
+<text x="298" y="190" text-anchor="middle" class="l">No</text>
+<polyline points="450,266 450,304" class="ln" marker-end="url(#a)"/>
+<text x="460" y="290" text-anchor="start" class="l">Yes</text>
+<polyline points="305,370 15,370 15,632 320,632" class="ln" marker-end="url(#a)"/>
+<text x="297" y="360" text-anchor="end" class="l">Yes, skip the first question</text>
+<polyline points="450,436 450,474" class="ln" marker-end="url(#a)"/>
+<text x="460" y="460" text-anchor="start" class="l">No</text>
+<polyline points="285,515 320,515" class="ln" marker-end="url(#a)"/>
+<polyline points="450,556 450,606" class="ln" marker-end="url(#a)"/>
+<text x="460" y="583" text-anchor="start" class="l">Yes</text>
+<polyline points="580,515 680,515 680,935 580,935" class="ln" marker-end="url(#a)"/>
+<text x="590" y="505" text-anchor="start" class="l">No</text>
+<text x="690" y="730" text-anchor="start" class="l">New to Anki: neural net</text>
+<text x="690" y="749" text-anchor="start" class="l">pulls and orders</text>
+<polyline points="450,694 450,746" class="ln" marker-end="url(#a)"/>
+<text x="460" y="725" text-anchor="start" class="l">Neural net</text>
+<polyline points="320,668 280,668 280,935 320,935" class="ln" marker-end="url(#a)"/>
+<text x="272" y="800" text-anchor="end" class="l">FSRS</text>
+<polyline points="450,834 450,881" class="ln" marker-end="url(#a)"/>
+<text x="460" y="860" text-anchor="start" class="l">Either answer</text>
+<polyline points="450,989 450,1036" class="ln" marker-end="url(#a)"/>
+<text x="460" y="1015" text-anchor="start" class="l">Either answer</text>
+<polyline points="450,1134 450,1184" class="ln" marker-end="url(#a)"/>
+<text x="460" y="1160" text-anchor="start" class="l">Time-based study</text>
+<polyline points="580,1085 885,1085 885,1450" class="ln"/>
+<text x="595" y="1075" text-anchor="start" class="l">Classic Anki</text>
+<polyline points="305,1250 160,1250 160,1286" class="ln" marker-end="url(#a)"/>
+<text x="235" y="1240" text-anchor="middle" class="l">Yes</text>
+<polyline points="595,1250 740,1250 740,1286" class="ln" marker-end="url(#a)"/>
+<text x="665" y="1240" text-anchor="middle" class="l">No</text>
+<polyline points="160,1374 160,1450 315,1450" class="ln" marker-end="url(#a)"/>
+<polyline points="740,1374 740,1450" class="ln"/>
+<polyline points="885,1450 585,1450" class="ln" marker-end="url(#a)"/>
+<polyline points="450,1506 450,1542" class="ln" marker-end="url(#a)"/>
+<rect x="35.0" y="20.0" width="250" height="66" rx="33.0" class="end"/>
+<text x="160" y="49" text-anchor="middle" class="b">Desktop</text>
+<text x="160" y="68" text-anchor="middle" class="s">Profile opens, sync finishes</text>
+<rect x="325.0" y="20.0" width="250" height="66" rx="33.0" class="end"/>
+<text x="450" y="49" text-anchor="middle" class="b">Android</text>
+<text x="450" y="68" text-anchor="middle" class="s">Intro screen, then deck list</text>
+<polygon points="305,200 450,134 595,200 450,266" class="chk"/>
+<text x="450" y="187" text-anchor="middle" class="b">First use?</text>
+<text x="450" y="206" text-anchor="middle" class="s">Not shown before,</text>
+<text x="450" y="224" text-anchor="middle" class="s">nothing set up yet</text>
+<rect x="35.0" y="170.0" width="250" height="60" rx="30.0" class="end"/>
+<text x="160" y="196" text-anchor="middle" class="b">No questions</text>
+<text x="160" y="215" text-anchor="middle" class="s">Straight to the decks</text>
+<polygon points="305,370 450,304 595,370 450,436" class="chk"/>
+<text x="450" y="356" text-anchor="middle" class="b">Android: logged in</text>
+<text x="450" y="377" text-anchor="middle" class="b">to AnkiWeb</text>
+<text x="450" y="395" text-anchor="middle" class="s">during the intro?</text>
+<rect x="35.0" y="474.0" width="250" height="82" rx="41.0" class="end"/>
+<text x="160" y="501" text-anchor="middle" class="b">Redo Onboarding</text>
+<text x="160" y="522" text-anchor="middle" class="b">Selections</text>
+<text x="160" y="540" text-anchor="middle" class="s">Starts from saved answers</text>
+<rect x="320.0" y="474.0" width="260" height="82" rx="8" class="q"/>
+<text x="450" y="501" text-anchor="middle" class="b">Have you used</text>
+<text x="450" y="522" text-anchor="middle" class="b">Anki before?</text>
+<text x="450" y="540" text-anchor="middle" class="s">Yes / No</text>
+<rect x="320.0" y="606.0" width="260" height="88" rx="8" class="q"/>
+<text x="450" y="636" text-anchor="middle" class="b">How should Simple SRS pull</text>
+<text x="450" y="657" text-anchor="middle" class="b">the due cards for today?</text>
+<text x="450" y="675" text-anchor="middle" class="s">Neural net (RWKV) ★ / FSRS</text>
+<rect x="320.0" y="746.0" width="260" height="88" rx="8" class="q"/>
+<text x="450" y="767" text-anchor="middle" class="b">How should cards, due</text>
+<text x="450" y="788" text-anchor="middle" class="b">today, be ordered?</text>
+<text x="450" y="806" text-anchor="middle" class="s">Neural net (RWKV) ★ /</text>
+<text x="450" y="824" text-anchor="middle" class="s">Classic Anki learning steps</text>
+<rect x="320.0" y="881.0" width="260" height="108" rx="8" class="q"/>
+<text x="450" y="913" text-anchor="middle" class="b">Enable AnkiConnect?</text>
+<text x="450" y="932" text-anchor="middle" class="s">Yes ★ / No</text>
+<text x="450" y="950" text-anchor="middle" class="s">Desktop only:</text>
+<text x="450" y="968" text-anchor="middle" class="s">Android skips this question</text>
+<rect x="320.0" y="1036.0" width="260" height="98" rx="8" class="q"/>
+<text x="450" y="1062" text-anchor="middle" class="b">How do you want to set</text>
+<text x="450" y="1083" text-anchor="middle" class="b">your daily studying?</text>
+<text x="450" y="1101" text-anchor="middle" class="s">Time-based study ★ /</text>
+<text x="450" y="1119" text-anchor="middle" class="s">Classic Anki</text>
+<polygon points="305,1250 450,1184 595,1250 450,1316" class="chk"/>
+<text x="450" y="1245" text-anchor="middle" class="b">Used Anki before</text>
+<text x="450" y="1266" text-anchor="middle" class="b">and has decks?</text>
+<rect x="35.0" y="1286.0" width="250" height="88" rx="8" class="q"/>
+<text x="160" y="1316" text-anchor="middle" class="b">How long do you want to</text>
+<text x="160" y="1337" text-anchor="middle" class="b">study each deck per day?</text>
+<text x="160" y="1355" text-anchor="middle" class="s">On/off and minutes per deck</text>
+<rect x="615.0" y="1286.0" width="250" height="88" rx="8" class="q"/>
+<text x="740" y="1316" text-anchor="middle" class="b">How long do you want to</text>
+<text x="740" y="1337" text-anchor="middle" class="b">study each day?</text>
+<text x="740" y="1355" text-anchor="middle" class="s">One time for every deck</text>
+<rect x="315.0" y="1394.0" width="270" height="112" rx="56.0" class="end"/>
+<text x="450" y="1437" text-anchor="middle" class="b">Finish: answers saved</text>
+<text x="450" y="1456" text-anchor="middle" class="s">A new user with no decks</text>
+<text x="450" y="1474" text-anchor="middle" class="s">also gets a Placeholder Deck</text>
+<rect x="325.0" y="1542.0" width="250" height="52" rx="26.0" class="end"/>
+<text x="450" y="1573" text-anchor="middle" class="b">Start studying</text></svg></div>
+<figcaption>Closing the questions early saves nothing, and they don’t come up by themselves again. They can be reopened from “Redo Onboarding Selections” in Simple SRS Options, or from the deck list menu on Android. Desktop safe mode never shows them automatically.</figcaption></figure></main></body></html>

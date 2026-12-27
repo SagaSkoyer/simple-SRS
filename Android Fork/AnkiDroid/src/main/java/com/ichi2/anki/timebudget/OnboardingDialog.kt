@@ -159,10 +159,13 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         binding.content.removeAllViews()
         when (question) {
             OnboardingQuestion.USED_ANKI -> drawUsedAnki()
-            OnboardingQuestion.REASON -> drawReason()
             OnboardingQuestion.PREDICTION -> drawPrediction()
+            OnboardingQuestion.ORDERING -> drawOrdering()
             OnboardingQuestion.TARGET -> drawTarget()
-            OnboardingQuestion.MINUTES -> if (answers.asksEachDeck) drawDeckMinutes() else drawDefaultMinutes()
+            OnboardingQuestion.MINUTES -> {
+                if (answers.asksEachDeck) drawDeckMinutes() else drawDefaultMinutes()
+                binding.content.addView(requireContext().paragraph(getString(R.string.onboarding_minutes_later)))
+            }
         }
         binding.scroll.scrollTo(0, 0)
         updateProgress()
@@ -246,15 +249,6 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         ) { copy(usedAnki = it) }
     }
 
-    private fun drawReason() {
-        binding.question.setText(R.string.onboarding_reason)
-        choice(
-            answers.forTime,
-            Option(true, R.string.onboarding_reason_time),
-            Option(false, R.string.onboarding_reason_rwkv),
-        ) { copy(forTime = it) }
-    }
-
     private fun drawPrediction() {
         binding.question.setText(R.string.onboarding_prediction)
         choice(
@@ -262,6 +256,15 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
             Option(false, R.string.onboarding_neural_net, R.string.onboarding_neural_net_help, recommended = true),
             Option(true, R.string.onboarding_fsrs, R.string.onboarding_fsrs_help),
         ) { copy(useFsrs = it) }
+    }
+
+    private fun drawOrdering() {
+        binding.question.setText(R.string.onboarding_ordering)
+        choice(
+            answers.learningSteps,
+            Option(false, R.string.onboarding_neural_net, recommended = true),
+            Option(true, R.string.onboarding_ordering_steps),
+        ) { copy(learningSteps = it) }
     }
 
     private fun drawTarget() {
@@ -274,7 +277,7 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
                 R.string.onboarding_due_counts,
                 R.string.onboarding_due_counts_help,
                 // only the neural net depends on a set study time
-                recommended = if (answers.useFsrs) null else false,
+                recommended = if (answers.resolved().useFsrs) null else false,
             ),
         ) { copy(timeBased = it) }
     }

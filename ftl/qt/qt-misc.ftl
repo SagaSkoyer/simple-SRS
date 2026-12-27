@@ -153,14 +153,15 @@ qt-misc-onboarding-not-recommended = Not recommended
 qt-misc-onboarding-used-anki = Have you used Anki before?
 qt-misc-onboarding-yes = Yes
 qt-misc-onboarding-no = No
-qt-misc-onboarding-reason = Why are you here?
-qt-misc-onboarding-reason-time = To use the Simple SRS time-based reviews
-qt-misc-onboarding-reason-rwkv = Just for RWKV-based scheduling, otherwise stock Anki
-qt-misc-onboarding-prediction = How should Simple SRS predict what you'll remember?
+qt-misc-onboarding-prediction = How should Simple SRS pull the due cards for today?
 qt-misc-onboarding-neural-net = Neural net (RWKV)
 qt-misc-onboarding-neural-net-help = More accurate algorithm
 qt-misc-onboarding-fsrs = FSRS
 qt-misc-onboarding-fsrs-help = Anki's standard algorithm
+# Asked if the neural net was chosen. The answers are
+# qt-misc-onboarding-neural-net and the string below.
+qt-misc-onboarding-ordering = How should cards, due today, be ordered?
+qt-misc-onboarding-ordering-steps = Classic Anki learning steps
 qt-misc-onboarding-target = How do you want to set your daily studying?
 qt-misc-onboarding-time-based = Time-based study
 qt-misc-onboarding-time-based-help = Study for a specified amount of minutes per deck each day
@@ -179,7 +180,9 @@ qt-misc-onboarding-default-minutes = How long do you want to study each day?
 qt-misc-onboarding-minutes-each-deck = minutes per day for each deck
 # "Placeholder Deck" is the name in qt-misc-onboarding-placeholder-deck.
 qt-misc-onboarding-placeholder-help = We'll make you a Placeholder Deck with this time. New decks will start with it too.
-qt-misc-onboarding-default-help = Decks without a time of their own will use this one. You can change any deck later in Tools > Time Based SRS.
+qt-misc-onboarding-default-help = Decks without a time of their own will use this one.
+# Shown last below every question about study time.
+qt-misc-onboarding-minutes-later = You can change this per deck later.
 # Name of the deck made for a new user who has none.
 qt-misc-onboarding-placeholder-deck = Placeholder Deck
 

@@ -23,6 +23,11 @@ data class StudySetup(
     val usedAnki: Boolean? = null,
     /** Predict recall with FSRS instead of RWKV-Instant in time budgets. */
     val useFsrs: Boolean = false,
+    /**
+     * With RWKV-Instant, show cards in their learning steps when the step is due rather than by
+     * predicted recall.
+     */
+    val learningSteps: Boolean = false,
     /** Time of each top-level deck without a budget of its own; null gives such decks no budget. */
     val defaultMinutes: Int? = null,
 ) {
@@ -31,6 +36,7 @@ data class StudySetup(
         JSONObject(original.toString())
             .put("usedAnki", usedAnki ?: JSONObject.NULL)
             .put("useFsrs", useFsrs)
+            .put("learningSteps", learningSteps)
             .put("defaultMinutes", defaultMinutes ?: JSONObject.NULL)
 
     companion object {
@@ -38,6 +44,7 @@ data class StudySetup(
             StudySetup(
                 usedAnki = data.opt("usedAnki") as? Boolean,
                 useFsrs = data.optBoolean("useFsrs", false),
+                learningSteps = data.optBoolean("learningSteps", false),
                 defaultMinutes = (data.opt("defaultMinutes") as? Number)?.toInt(),
             )
     }
@@ -52,9 +59,11 @@ fun Collection.saveStudySetup(setup: StudySetup) = config.set(STUDY_SETUP_KEY, s
 enum class OnboardingQuestion {
     USED_ANKI,
 
-    /** Why someone who has used Anki is here. */
-    REASON,
+    /** How to pull the day's cards. Only asked of someone who has used Anki, as is [ORDERING]. */
     PREDICTION,
+
+    /** How to order the day's cards. Asked if RWKV picks them. */
+    ORDERING,
     TARGET,
     MINUTES,
 }
@@ -71,12 +80,9 @@ data class OnboardingDeck(
 /** The answers so far. */
 data class OnboardingAnswers(
     val usedAnki: Boolean? = null,
-    /**
-     * Asked of someone who has used Anki: here for time-based study, or only for the neural net.
-     * Use [resolved] for the questions this answers.
-     */
-    val forTime: Boolean? = null,
     val useFsrs: Boolean = false,
+    /** Order the day's cards by Anki's learning steps rather than RWKV. */
+    val learningSteps: Boolean = false,
     val timeBased: Boolean = true,
     /** Time for each deck without a time of its own. */
     val defaultMinutes: Int = DEFAULT_MINUTES,
@@ -86,28 +92,24 @@ data class OnboardingAnswers(
     val skipUsedAnki: Boolean = false,
 ) {
     /**
-     * The answers with the ones [forTime] implies filled in. Kept apart, so changing the reason
-     * brings back earlier answers.
+     * The answers with RWKV in place of those to questions that are not asked: a newcomer has no
+     * reason to prefer anything else. Kept apart, so going back brings back the earlier answers.
      */
-    fun resolved(): OnboardingAnswers =
-        if (usedAnki != true || forTime == null) {
-            this
-        } else {
-            copy(timeBased = forTime, useFsrs = forTime && useFsrs)
-        }
+    fun resolved(): OnboardingAnswers {
+        val fsrs = usedAnki == true && useFsrs
+        return copy(useFsrs = fsrs, learningSteps = usedAnki == true && !fsrs && learningSteps)
+    }
 
     val questions: List<OnboardingQuestion>
         get() =
             buildList {
                 if (!skipUsedAnki) add(OnboardingQuestion.USED_ANKI)
-                if (usedAnki != true) {
+                if (usedAnki == true) {
                     add(OnboardingQuestion.PREDICTION)
-                    add(OnboardingQuestion.TARGET)
-                } else {
-                    add(OnboardingQuestion.REASON)
-                    if (forTime != false) add(OnboardingQuestion.PREDICTION)
+                    if (!useFsrs) add(OnboardingQuestion.ORDERING)
                 }
-                if (resolved().timeBased) add(OnboardingQuestion.MINUTES)
+                add(OnboardingQuestion.TARGET)
+                if (timeBased) add(OnboardingQuestion.MINUTES)
             }
 
     /** Whether each deck gets a time of its own, rather than one time for all of them. */
@@ -117,7 +119,6 @@ data class OnboardingAnswers(
     fun isAnswered(question: OnboardingQuestion): Boolean =
         when (question) {
             OnboardingQuestion.USED_ANKI -> usedAnki != null
-            OnboardingQuestion.REASON -> forTime != null
             else -> true
         }
 }
@@ -138,13 +139,11 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
     // with no time set anywhere, suggest one for every deck
     val suggestAll = setup.defaultMinutes == null && !settings.anyDeckEnabled()
     val defaultMinutes = setup.defaultMinutes ?: DEFAULT_MINUTES
-    val timeBased = !(answered && suggestAll)
     return OnboardingAnswers(
         usedAnki = setup.usedAnki,
-        // worked out from the other answers; FSRS with due card counts fits neither reason
-        forTime = timeBased.takeIf { setup.usedAnki == true && (timeBased || !setup.useFsrs) },
         useFsrs = setup.useFsrs,
-        timeBased = timeBased,
+        learningSteps = setup.learningSteps,
+        timeBased = !(answered && suggestAll),
         defaultMinutes = defaultMinutes,
         decks =
             topLevelDecks().map { (name, id) ->
@@ -185,7 +184,7 @@ fun Collection.applyOnboarding(
         decks.select(decks.id(placeholderDeck))
     }
 
-    val setup = loadStudySetup().copy(usedAnki = usedAnki, useFsrs = answers.useFsrs)
+    val setup = loadStudySetup().copy(usedAnki = usedAnki, useFsrs = answers.useFsrs, learningSteps = answers.learningSteps)
     val settings = loadTimeBudgetSettings()
 
     fun withDecksEnabled(enabled: Boolean) = settings.decks.mapValues { (_, deck) -> deck.copy(enabled = enabled) }
@@ -211,7 +210,8 @@ fun Collection.applyOnboarding(
     }
 
     if (answers.useFsrs) updateFsrsMemory()
-    saveRwkvOptions(RwkvOptions(allDecks = !answers.useFsrs))
+    // decks without a time are only ordered by RWKV, not picked from
+    saveRwkvOptions(RwkvOptions(allDecks = !answers.useFsrs && !answers.learningSteps))
     saveTimeBudgetSettings(settings.copy(decks = budgets))
     saveStudySetup(setup.copy(defaultMinutes = defaultMinutes))
 }

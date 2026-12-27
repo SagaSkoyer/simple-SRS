@@ -14,10 +14,10 @@ interface OnboardingDeck {
 
 interface OnboardingState {
     usedAnki: boolean | null;
-    // asked of someone who has used Anki: here for time-based study, or
-    // only for the neural net
-    forTime: boolean | null;
+    // only asked of someone who has used Anki
     useFsrs: boolean;
+    // only asked if the neural net was chosen as well
+    learningSteps: boolean;
     timeBased: boolean;
     ankiconnect: boolean;
     defaultMinutes: number;
@@ -49,34 +49,28 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     const form = document.getElementById("onboarding") as HTMLFormElement;
     let step = 0;
 
-    // The state with the questions that the reason for being here has already
-    // answered. Kept apart, so changing the reason brings back earlier answers.
+    // The state with RWKV in place of the answers to questions that are not
+    // asked. Kept apart, so going back brings back the earlier answers.
     function answers(): OnboardingState {
-        if (!state.usedAnki || state.forTime === null) {
-            return state;
-        }
-        return {
-            ...state,
-            timeBased: state.forTime,
-            useFsrs: state.forTime && state.useFsrs,
-        };
+        // a newcomer has no reason to prefer anything else
+        const useFsrs = !!state.usedAnki && state.useFsrs;
+        const learningSteps = !!state.usedAnki && !useFsrs && state.learningSteps;
+        return { ...state, useFsrs, learningSteps };
     }
 
     function questions(): (() => [string, HTMLElement[]])[] {
-        const list = [usedAnki];
-        if (!state.usedAnki) {
-            list.push(prediction, target);
-        } else if (state.forTime === false) {
-            list.push(reason);
-        } else {
-            list.push(reason, prediction);
-        }
-        list.push(ankiconnect);
-        return answers().timeBased ? [...list, minutes] : list;
+        return [
+            usedAnki,
+            ...(state.usedAnki ? [prediction] : []),
+            ...(state.usedAnki && !state.useFsrs ? [ordering] : []),
+            ankiconnect,
+            target,
+            ...(state.timeBased ? [minutes] : []),
+        ];
     }
 
     function choice(
-        key: "usedAnki" | "forTime" | "useFsrs" | "timeBased" | "ankiconnect",
+        key: "usedAnki" | "useFsrs" | "learningSteps" | "timeBased" | "ankiconnect",
         options: OnboardingOption[],
     ): HTMLElement {
         const group = element("div", { className: "options" });
@@ -214,15 +208,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         ]];
     }
 
-    function reason(): [string, HTMLElement[]] {
-        return [tr.reason, [
-            choice("forTime", [
-                { value: true, title: tr.reasonTime },
-                { value: false, title: tr.reasonRwkv },
-            ]),
-        ]];
-    }
-
     function prediction(): [string, HTMLElement[]] {
         return [tr.prediction, [
             choice("useFsrs", [
@@ -233,6 +218,15 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                     recommended: true,
                 },
                 { value: true, title: tr.fsrs, help: tr.fsrsHelp },
+            ]),
+        ]];
+    }
+
+    function ordering(): [string, HTMLElement[]] {
+        return [tr.ordering, [
+            choice("learningSteps", [
+                { value: false, title: tr.neuralNet, recommended: true },
+                { value: true, title: tr.orderingSteps },
             ]),
         ]];
     }
@@ -251,7 +245,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                     title: tr.dueCounts,
                     help: tr.dueCountsHelp,
                     // only the neural net depends on a set study time
-                    recommended: state.useFsrs ? undefined : false,
+                    recommended: answers().useFsrs ? undefined : false,
                 },
             ]),
         ]];
@@ -274,9 +268,10 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     }
 
     function minutes(): [string, HTMLElement[]] {
+        const later = element("p", { className: "hint" }, tr.minutesLater);
         return state.usedAnki && state.decks.length
-            ? [tr.deckMinutes, deckMinutes()]
-            : [tr.defaultMinutes, defaultMinutes()];
+            ? [tr.deckMinutes, [...deckMinutes(), later]]
+            : [tr.defaultMinutes, [...defaultMinutes(), later]];
     }
 
     const progress = element("div", { className: "progress" });
@@ -300,8 +295,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         }
         back.hidden = step === 0;
         next.textContent = step === count - 1 ? tr.finish : tr.continue;
-        next.disabled = state.usedAnki === null
-            || (questions()[step] === reason && state.forTime === null);
+        next.disabled = state.usedAnki === null;
     }
 
     function draw(): void {

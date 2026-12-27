@@ -125,29 +125,27 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
     assert two not in _budgets(col)
 
 
-@pytest.mark.parametrize(
-    "use_fsrs,time_based,for_time",
-    [
-        (False, True, True),
-        (True, True, True),
-        (False, False, False),
-        # chosen before the reason was asked, and fits neither
-        (True, False, None),
-    ],
-)
-def test_reopening_shows_why_an_anki_user_is_here(
-    col: Collection, use_fsrs: bool, time_based: bool, for_time: bool | None
-) -> None:
-    assert page_state(col)["forTime"] is None
-    apply_answers(
-        col, Answers(used_anki=True, use_fsrs=use_fsrs, time_based=time_based)
+def test_learning_steps_are_kept_only_with_rwkv(col: Collection) -> None:
+    did = _deck(col, "One")
+    answers = Answers(
+        used_anki=True,
+        use_fsrs=False,
+        time_based=True,
+        learning_steps=True,
+        decks={did: DeckAnswer(enabled=True, minutes=30)},
     )
-    assert page_state(col)["forTime"] is for_time
+    apply_answers(col, answers)
+    assert load_setup(col).learning_steps
+    assert page_state(col)["learningSteps"] is True
+    # Anki's own order is left alone in decks without a time
+    assert not load_options(col).all_decks
+    # RWKV still picks the cards of a deck with one
+    assert not load_setup(col).use_fsrs
+    assert did in _budgets(col)
 
-
-def test_newcomer_has_no_reason_to_show(col: Collection) -> None:
-    apply_answers(col, Answers(used_anki=False, use_fsrs=False, time_based=True))
-    assert page_state(col)["forTime"] is None
+    answers.use_fsrs = True
+    apply_answers(col, answers)
+    assert not load_setup(col).learning_steps
 
 
 def test_due_counts_turn_every_time_off_but_keep_it(col: Collection) -> None:

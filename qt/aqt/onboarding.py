@@ -57,6 +57,9 @@ class Answers:
     use_fsrs: bool
     time_based: bool
     ankiconnect: bool = True
+    # only asked if RWKV was chosen: it picks the day's cards, but they are
+    # ordered by Anki's learning steps
+    learning_steps: bool = False
     # time for each deck without a time of its own
     default_minutes: int = DEFAULT_MINUTES
     # only for someone who has used Anki before, and has decks
@@ -69,6 +72,7 @@ class Answers:
             use_fsrs=bool(data["useFsrs"]),
             time_based=bool(data["timeBased"]),
             ankiconnect=bool(data["ankiconnect"]),
+            learning_steps=bool(data["learningSteps"]),
             default_minutes=int(data["defaultMinutes"]),
             decks={
                 DeckId(int(deck["id"])): DeckAnswer(
@@ -120,17 +124,11 @@ def page_state(col: Collection) -> dict[str, Any]:
                 else None,
             }
         )
-    time_based = not (answered and suggest_all)
-    # why someone who has used Anki is here, worked out from their other
-    # answers. FSRS with due card counts fits neither reason.
-    for_time: bool | None = None
-    if setup.used_anki and (time_based or not setup.use_fsrs):
-        for_time = time_based
     return {
         "usedAnki": setup.used_anki,
-        "forTime": for_time,
         "useFsrs": setup.use_fsrs,
-        "timeBased": time_based,
+        "learningSteps": setup.learning_steps,
+        "timeBased": not (answered and suggest_all),
         "defaultMinutes": default_minutes,
         "maxMinutes": MAX_MINUTES,
         "decks": decks,
@@ -174,6 +172,7 @@ def apply_answers(col: Collection, answers: Answers) -> None:
     setup = load_setup(col)
     setup.used_anki = answers.used_anki
     setup.use_fsrs = answers.use_fsrs
+    setup.learning_steps = answers.learning_steps and not answers.use_fsrs
     settings = load_settings(col)
     if not answers.time_based:
         # the times are kept, in case the answer changes
@@ -194,7 +193,9 @@ def apply_answers(col: Collection, answers: Answers) -> None:
 
     if answers.use_fsrs:
         _update_fsrs_memory(col)
-    save_options(col, RwkvOptions(all_decks=not answers.use_fsrs))
+    # decks without a time are only ordered by RWKV, not picked from
+    by_recall = not answers.use_fsrs and not setup.learning_steps
+    save_options(col, RwkvOptions(all_decks=by_recall))
     save_settings(col, settings)
     save_setup(col, setup)
 
@@ -204,14 +205,13 @@ def _strings() -> dict[str, str]:
         "usedAnki": tr.qt_misc_onboarding_used_anki(),
         "yes": tr.qt_misc_onboarding_yes(),
         "no": tr.qt_misc_onboarding_no(),
-        "reason": tr.qt_misc_onboarding_reason(),
-        "reasonTime": tr.qt_misc_onboarding_reason_time(),
-        "reasonRwkv": tr.qt_misc_onboarding_reason_rwkv(),
         "prediction": tr.qt_misc_onboarding_prediction(),
         "neuralNet": tr.qt_misc_onboarding_neural_net(),
         "neuralNetHelp": tr.qt_misc_onboarding_neural_net_help(),
         "fsrs": tr.qt_misc_onboarding_fsrs(),
         "fsrsHelp": tr.qt_misc_onboarding_fsrs_help(),
+        "ordering": tr.qt_misc_onboarding_ordering(),
+        "orderingSteps": tr.qt_misc_onboarding_ordering_steps(),
         "target": tr.qt_misc_onboarding_target(),
         "timeBased": tr.qt_misc_onboarding_time_based(),
         "timeBasedHelp": tr.qt_misc_onboarding_time_based_help(),
@@ -230,6 +230,7 @@ def _strings() -> dict[str, str]:
         "minutesPerDay": tr.qt_misc_onboarding_minutes_per_day(),
         "placeholderHelp": tr.qt_misc_onboarding_placeholder_help(),
         "defaultHelp": tr.qt_misc_onboarding_default_help(),
+        "minutesLater": tr.qt_misc_onboarding_minutes_later(),
         # filled in by the page as the times change
         "total": tr.qt_misc_onboarding_total(minutes="%m"),
         "noDecksSelected": tr.qt_misc_onboarding_no_decks_selected(),
