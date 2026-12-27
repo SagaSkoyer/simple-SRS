@@ -162,10 +162,10 @@ qt-misc-onboarding-fsrs-help = Anki's standard algorithm
 # qt-misc-onboarding-neural-net and the string below.
 qt-misc-onboarding-ordering = How should cards, due today, be ordered?
 qt-misc-onboarding-ordering-steps = Classic Anki learning steps
-qt-misc-onboarding-target = How do you want to set your daily studying?
-qt-misc-onboarding-time-based = Time-based study
+qt-misc-onboarding-target = How do you want to study each day?
+qt-misc-onboarding-time-based = Time based
 qt-misc-onboarding-time-based-help = Study for a specified amount of minutes per deck each day
-qt-misc-onboarding-due-counts = Classic Anki
+qt-misc-onboarding-due-counts = Classic Anki (due cards)
 qt-misc-onboarding-due-counts-help = Study time will be highly variable across days, not recommended if using neural net predictions
 qt-misc-onboarding-ankiconnect = Enable AnkiConnect?
 qt-misc-onboarding-ankiconnect-help = This will allow websites and external tools to send cards to Anki.
