@@ -421,7 +421,8 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         binding.content.addView(context.helpText(R.string.onboarding_retention_preset_help))
         validate = {
             rows.withIndex().all { (index, views) ->
-                val isUsable = views.field.text.isEmpty() || views.field.text.toString().toIntOrNull() in MIN_RETENTION..MAX_RETENTION
+                val text = views.field.text.toString()
+                val isUsable = text.isEmpty() || text.toIntOrNull() in MIN_RETENTION..MAX_RETENTION
                 if (!isUsable) {
                     // the message can't be seen while the row is hidden
                     generateSequence(parents[index]) { parents[it] }.forEach { viewModel.expanded.add(all[it].id) }

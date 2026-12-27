@@ -121,8 +121,7 @@ fun List<OnboardingRetention>.withRetention(
 }
 
 /** The index of the parent, as subdecks are listed after it. */
-fun List<OnboardingRetention>.parentOf(index: Int): Int? =
-    (index - 1 downTo 0).firstOrNull { this[it].level < this[index].level }
+fun List<OnboardingRetention>.parentOf(index: Int): Int? = (index - 1 downTo 0).firstOrNull { this[it].level < this[index].level }
 
 /** The answers so far. */
 data class OnboardingAnswers(

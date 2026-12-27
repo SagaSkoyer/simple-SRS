@@ -105,7 +105,8 @@ class OnboardingTest : RobolectricTest() {
         val again = col.loadOnboardingAnswers()
         apply(again.copy(retentions = again.retentions.withRetention(2, 75).withRetention(0, null)))
         assertEquals(listOf(null, 75, 75, 80, null), retentions())
-        assertEquals(setOf(90), col.loadOnboardingAnswers().retentions.map { it.preset }.toSet())
+        val presets = col.loadOnboardingAnswers().retentions.map { it.preset }
+        assertEquals(setOf(90), presets.toSet())
 
         // not asked, so not changed
         apply(again.copy(timeBased = true, retentions = again.retentions.withRetention(0, 70)))
