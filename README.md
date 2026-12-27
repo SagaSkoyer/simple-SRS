@@ -4,6 +4,9 @@ This repo contains a user-friendly fork of the [Anki](https://github.com/ankitec
 
 **To Install:** Pull the latest Windows, macOS, or Android APK installer from the [releases page](https://github.com/SagaSkoyer/simple-SRS/releases). On Windows the program to search for launching is 'Simple SRS'. You don't need to uninstall Anki but only one of the two can be running at a time.
 
+## Positive Reviews!
+*you're gunna use that as a quote on the back of the box" -Jake
+
 ## Features
 
 - **Simplified new user onboarding** for any new learners setting up Anki for the very first time
