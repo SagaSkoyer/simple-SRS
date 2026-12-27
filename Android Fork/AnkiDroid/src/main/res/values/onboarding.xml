@@ -32,6 +32,7 @@
     <string name="onboarding_default_minutes">How long do you want to study each day?</string>
     <string name="onboarding_minutes_each_deck">Minutes per day for each deck</string>
     <string name="onboarding_placeholder_help">We\'ll make you a Placeholder Deck with this time. New decks will start with it too.</string>
-    <string name="onboarding_default_help">Decks without a time of their own will use this one. You can change any deck later in the menu under Time Based SRS.</string>
+    <string name="onboarding_default_help">Decks without a time of their own will use this one.</string>
+    <string name="onboarding_minutes_later">You can change this per deck later.</string>
     <string name="onboarding_placeholder_deck">Placeholder Deck</string>
 </resources>

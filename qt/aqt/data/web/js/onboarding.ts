@@ -268,9 +268,10 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     }
 
     function minutes(): [string, HTMLElement[]] {
+        const later = element("p", { className: "hint" }, tr.minutesLater);
         return state.usedAnki && state.decks.length
-            ? [tr.deckMinutes, deckMinutes()]
-            : [tr.defaultMinutes, defaultMinutes()];
+            ? [tr.deckMinutes, [...deckMinutes(), later]]
+            : [tr.defaultMinutes, [...defaultMinutes(), later]];
     }
 
     const progress = element("div", { className: "progress" });

@@ -162,7 +162,10 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
             OnboardingQuestion.PREDICTION -> drawPrediction()
             OnboardingQuestion.ORDERING -> drawOrdering()
             OnboardingQuestion.TARGET -> drawTarget()
-            OnboardingQuestion.MINUTES -> if (answers.asksEachDeck) drawDeckMinutes() else drawDefaultMinutes()
+            OnboardingQuestion.MINUTES -> {
+                if (answers.asksEachDeck) drawDeckMinutes() else drawDefaultMinutes()
+                binding.content.addView(requireContext().paragraph(getString(R.string.onboarding_minutes_later)))
+            }
         }
         binding.scroll.scrollTo(0, 0)
         updateProgress()

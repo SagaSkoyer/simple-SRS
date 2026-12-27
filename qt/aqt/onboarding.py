@@ -230,6 +230,7 @@ def _strings() -> dict[str, str]:
         "minutesPerDay": tr.qt_misc_onboarding_minutes_per_day(),
         "placeholderHelp": tr.qt_misc_onboarding_placeholder_help(),
         "defaultHelp": tr.qt_misc_onboarding_default_help(),
+        "minutesLater": tr.qt_misc_onboarding_minutes_later(),
         # filled in by the page as the times change
         "total": tr.qt_misc_onboarding_total(minutes="%m"),
         "noDecksSelected": tr.qt_misc_onboarding_no_decks_selected(),

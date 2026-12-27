@@ -180,7 +180,9 @@ qt-misc-onboarding-default-minutes = How long do you want to study each day?
 qt-misc-onboarding-minutes-each-deck = minutes per day for each deck
 # "Placeholder Deck" is the name in qt-misc-onboarding-placeholder-deck.
 qt-misc-onboarding-placeholder-help = We'll make you a Placeholder Deck with this time. New decks will start with it too.
-qt-misc-onboarding-default-help = Decks without a time of their own will use this one. You can change any deck later in Tools > Time Based SRS.
+qt-misc-onboarding-default-help = Decks without a time of their own will use this one.
+# Shown last below every question about study time.
+qt-misc-onboarding-minutes-later = You can change this per deck later.
 # Name of the deck made for a new user who has none.
 qt-misc-onboarding-placeholder-deck = Placeholder Deck
 
