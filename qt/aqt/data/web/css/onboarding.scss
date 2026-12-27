@@ -100,13 +100,6 @@ h1 {
     text-wrap: balance;
 }
 
-h2 {
-    margin: 20px 0 10px;
-    font-size: 20px;
-    line-height: 1.2;
-    text-align: center;
-}
-
 footer {
     display: flex;
     justify-content: space-between;
@@ -181,18 +174,6 @@ footer {
         }
     }
 
-    /* more follows below them */
-    &.compact {
-        label {
-            min-height: 64px;
-            padding: 8px 16px;
-        }
-
-        b {
-            font-size: 18px;
-        }
-    }
-
     .selected {
         border-color: var(--border-focus);
         background: color-mix(in srgb, var(--border-focus) 12%, var(--canvas-elevated));
@@ -227,6 +208,12 @@ input[type="number"] {
     border-radius: 6px;
     background: var(--canvas-inset);
     color: var(--fg);
+
+    /* from the options preset, not the deck */
+    &.preset:not(:focus) {
+        color: var(--fg-subtle);
+        opacity: 0.7;
+    }
 }
 
 ul {
@@ -244,6 +231,8 @@ li {
     align-items: center;
     gap: 12px;
     min-height: 56px;
+    /* subdecks */
+    padding-inline-start: calc(var(--level, 0) * var(--indent, 20px));
 
     & + li {
         border-top: 1px solid var(--border-subtle);
@@ -265,6 +254,36 @@ li {
         width: 20px;
         height: 20px;
         margin: 0;
+    }
+
+    .toggle {
+        flex: none;
+        width: 32px;
+        min-height: 44px;
+        margin-inline-end: -8px;
+        padding: 0;
+        border: 0;
+        background: none;
+
+        &::before {
+            content: "";
+            display: block;
+            width: 8px;
+            height: 8px;
+            margin: auto;
+            border: solid currentColor;
+            border-width: 0 2px 2px 0;
+            transform: rotate(-45deg);
+        }
+
+        &[aria-expanded="true"]::before {
+            transform: rotate(45deg);
+        }
+
+        /* keeps the names in line */
+        &.none {
+            visibility: hidden;
+        }
     }
 
     .time {
@@ -336,6 +355,15 @@ li {
 }
 
 @media (max-width: 480px) {
+    li {
+        --indent: 12px;
+        gap: 8px;
+
+        input[type="number"] {
+            width: 64px;
+        }
+    }
+
     .options {
         grid-template-columns: minmax(0, 1fr);
 

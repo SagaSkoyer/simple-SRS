@@ -9,16 +9,18 @@ import android.widget.TextView
 import androidx.activity.ComponentDialog
 import androidx.core.content.edit
 import androidx.core.view.allViews
+import androidx.core.view.isVisible
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ichi2.anki.DeckPicker
 import com.ichi2.anki.InitialActivity
 import com.ichi2.anki.R
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.anki.libanki.DeckId
-import com.ichi2.anki.timebudget.OnboardingQuestion.DUE_CARDS
 import com.ichi2.anki.timebudget.OnboardingQuestion.MINUTES
 import com.ichi2.anki.timebudget.OnboardingQuestion.ORDERING
 import com.ichi2.anki.timebudget.OnboardingQuestion.PREDICTION
+import com.ichi2.anki.timebudget.OnboardingQuestion.PULL
+import com.ichi2.anki.timebudget.OnboardingQuestion.RETENTION
 import com.ichi2.anki.timebudget.OnboardingQuestion.TARGET
 import com.ichi2.anki.timebudget.OnboardingQuestion.USED_ANKI
 import com.ichi2.anki.withDeckPicker
@@ -67,10 +69,10 @@ class OnboardingTest : RobolectricTest() {
     @Test
     fun `only RWKV without a study time asks how to calculate due cards`() {
         val classic = OnboardingAnswers(usedAnki = true, timeBased = false)
-        assertEquals(listOf(USED_ANKI, PREDICTION, ORDERING, TARGET, DUE_CARDS), classic.questions)
+        assertEquals(listOf(USED_ANKI, PREDICTION, ORDERING, TARGET, PULL, RETENTION), classic.questions)
         assertEquals(listOf(USED_ANKI, PREDICTION, TARGET), classic.copy(useFsrs = true).questions)
         // an earlier choice of FSRS does not count for a newcomer
-        assertEquals(listOf(USED_ANKI, TARGET, DUE_CARDS), classic.copy(usedAnki = false, useFsrs = true).questions)
+        assertEquals(listOf(USED_ANKI, TARGET, PULL, RETENTION), classic.copy(usedAnki = false, useFsrs = true).questions)
     }
 
     @Test
@@ -78,28 +80,70 @@ class OnboardingTest : RobolectricTest() {
         val one = addDeck("One")
         val two = addDeck("Two")
         val same = addDeck("One::Same")
+        val sub = addDeck("One::Same::Sub")
         val other = addDeck("One::Other")
         col.decks.updateDict(col.decks.getLegacy(other)!!.apply { desiredRetention = 80 })
         col.config.set(PULLED_TODAY_KEY, JSONObject().put("day", 0))
 
         val start = col.loadOnboardingAnswers().copy(usedAnki = true, timeBased = false, oncePerDay = true)
-        assertEquals(listOf(90, 90), start.decks.map { it.retention })
-        val decks = listOf(start.decks[0].copy(retention = 85), start.decks[1])
-        apply(start.copy(decks = decks))
+        val decks = start.retentions
+        assertEquals(listOf("One", "Other", "Same", "Sub", "Two"), decks.map { it.name })
+        assertEquals(listOf(0, 1, 1, 2, 0), decks.map { it.level })
+        assertEquals(listOf(null, 80, null, null, null), decks.map { it.own })
+        assertEquals(setOf(90), decks.map { it.preset }.toSet())
+        // not the one that is different already
+        assertEquals(listOf(false, false, true, true, false), decks.map { it.follows })
+        apply(start.copy(retentions = decks.withRetention(0, 85)))
 
         assertEquals(RwkvOptions(allDecks = true, oncePerDay = true), col.loadRwkvOptions())
         assertEquals(0, col.config.getObject(PULLED_TODAY_KEY, JSONObject()).length())
 
-        fun retention(did: DeckId) = col.decks.getLegacy(did)!!.desiredRetention
-        // a subdeck follows, unless it was different already; the preset is left alone
-        assertEquals(listOf(85, 85, 80, null), listOf(one, same, other, two).map(::retention))
+        fun retentions() = listOf(one, same, sub, other, two).map { col.decks.getLegacy(it)!!.desiredRetention }
+        assertEquals(listOf(85, 85, 85, 80, null), retentions())
+
+        // back to the preset, which was left alone; a changed subdeck stops following
         val again = col.loadOnboardingAnswers()
-        assertTrue(again.oncePerDay)
-        assertEquals(listOf(85, 90), again.decks.map { it.retention })
+        apply(again.copy(retentions = again.retentions.withRetention(2, 75).withRetention(0, null)))
+        assertEquals(listOf(null, 75, 75, 80, null), retentions())
+        val presets = col.loadOnboardingAnswers().retentions.map { it.preset }
+        assertEquals(setOf(90), presets.toSet())
 
         // not asked, so not changed
-        apply(again.copy(timeBased = true, decks = again.decks.map { it.copy(retention = 75) }))
-        assertEquals(85, retention(one))
+        apply(again.copy(timeBased = true, retentions = again.retentions.withRetention(0, 70)))
+        assertEquals(listOf(null, 75, 75, 80, null), retentions())
+    }
+
+    @Test
+    fun `subdecks are shown when expanded, and follow their parent`() {
+        addDeck("One")
+        addDeck("One::Sub")
+        withOnboarding { dialog ->
+            dialog.pick(R.string.onboarding_yes)
+            repeat(3) { dialog.next.performClick() }
+            dialog.pick(R.string.onboarding_due_counts)
+            repeat(2) { dialog.next.performClick() }
+
+            fun field(name: String) = dialog.views().filterIsInstance<EditText>().single { it.contentDescription == name }
+
+            fun isShown(name: String) = (field(name).parent as View).isVisible
+            assertEquals("" to "90", field("One").text.toString() to field("One").hint)
+            assertFalse(isShown("Sub"))
+            field("One").setText("85")
+            assertEquals("85", field("Sub").text.toString())
+            // a problem in a hidden row is brought into view
+            field("Sub").setText("5")
+            dialog.next.performClick()
+            assertTrue(isShown("Sub"))
+            assertNotNull(field("Sub").error)
+            dialog
+                .views()
+                .single { it.contentDescription == getString(R.string.time_budget_hide_subdecks, "One") }
+                .performClick()
+            assertFalse(isShown("Sub"))
+            field("Sub").setText("")
+            field("One").setText("80")
+            assertEquals("", field("Sub").text.toString())
+        }
     }
 
     @Test
@@ -203,9 +247,10 @@ class OnboardingTest : RobolectricTest() {
             dialog.pick(R.string.onboarding_due_counts)
             dialog.next.performClick()
 
-            fun shows(text: Int) = dialog.views().filterIsInstance<TextView>().any { it.text.toString() == getString(text) }
-            assertTrue(shows(R.string.onboarding_retention_live_help))
             dialog.pick(R.string.onboarding_pull_once)
+            dialog.next.performClick()
+
+            fun shows(text: Int) = dialog.views().filterIsInstance<TextView>().any { it.text.toString() == getString(text) }
             assertTrue(shows(R.string.onboarding_retention_once_help))
             val field = dialog.views().filterIsInstance<EditText>().single()
             field.setText("50")
@@ -218,7 +263,7 @@ class OnboardingTest : RobolectricTest() {
             advanceRobolectricLooperUntil { onboarding() == null }
 
             assertEquals(RwkvOptions(allDecks = true, oncePerDay = true), col.loadRwkvOptions())
-            assertEquals(85, col.loadOnboardingAnswers().defaultRetention)
+            assertEquals(85, col.loadOnboardingAnswers().defaultPresetRetention)
             assertNull(col.loadStudySetup().defaultMinutes)
         }
     }

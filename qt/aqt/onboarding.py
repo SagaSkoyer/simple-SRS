@@ -53,8 +53,6 @@ MAX_RETENTION = 99
 class DeckAnswer:
     enabled: bool
     minutes: int
-    # desired retention in percent; None leaves it alone
-    retention: int | None = None
 
 
 @dataclass
@@ -70,10 +68,11 @@ class Answers:
     default_minutes: int = DEFAULT_MINUTES
     # only for someone who has used Anki before, and has decks
     decks: dict[DeckId, DeckAnswer] = field(default_factory=dict)
-    # these and the decks' retention are only asked if RWKV was chosen without
-    # a study time
+    # these are only asked if RWKV was chosen without a study time
     once_per_day: bool = False
-    # for someone who has no decks
+    # desired retention of decks and subdecks in percent; None uses the preset's
+    retentions: dict[DeckId, int | None] = field(default_factory=dict)
+    # for someone who has no decks; None leaves it alone
     default_retention: int | None = None
 
     @property
@@ -94,12 +93,14 @@ class Answers:
                 DeckId(int(deck["id"])): DeckAnswer(
                     enabled=bool(deck["enabled"]),
                     minutes=int(deck["minutes"]),
-                    retention=int(deck["retention"]),
                 )
                 for deck in data["decks"]
             },
             once_per_day=bool(data["oncePerDay"]),
-            default_retention=int(data["defaultRetention"]),
+            retentions={
+                DeckId(int(deck["id"])): deck["own"] for deck in data["retentions"]
+            },
+            default_retention=data["defaultRetention"]["own"],
         )
 
 
@@ -116,28 +117,50 @@ def _any_deck_enabled(settings: TimeBudgetSettings) -> bool:
     return any(deck.enabled for deck in settings.decks.values())
 
 
-def _retention(col: Collection, did: DeckId) -> int:
-    """The deck's desired retention in percent: its own, or its preset's."""
+def _own_retention(col: Collection, did: DeckId) -> int | None:
+    """The deck's own desired retention in percent, or None if it uses its
+    preset's."""
     deck = col.decks.get(did, default=False)
-    own = deck.get("desiredRetention") if deck else None
-    if own is not None:
-        return own
+    return deck.get("desiredRetention") if deck else None
+
+
+def _preset_retention(col: Collection, did: DeckId) -> int:
     return round(col.decks.config_dict_for_deck_id(did)["desiredRetention"] * 100)
 
 
-def _set_retention(col: Collection, did: DeckId, percent: int) -> None:
-    """Gives the deck a desired retention of its own, along with the subdecks
-    that had the same one. Its preset may be used by other decks, so it is left
-    alone."""
-    before = _retention(col, did)
-    if percent == before:
-        return
-    for child in col.decks.deck_and_child_ids(did):
-        if not col.decks.is_filtered(child) and _retention(col, child) == before:
-            deck = col.decks.get(child, default=False)
-            assert deck is not None
-            deck["desiredRetention"] = percent
-            col.decks.update_dict(deck)
+def _set_retention(col: Collection, did: DeckId, percent: int | None) -> None:
+    # the preset may be used by other decks, so it is left alone
+    deck = col.decks.get(did, default=False)
+    if deck and deck.get("desiredRetention") != percent:
+        deck["desiredRetention"] = percent
+        col.decks.update_dict(deck)
+
+
+def _retentions(col: Collection) -> list[dict[str, Any]]:
+    """Every deck, with subdecks after their parent. A subdeck with the same
+    desired retention as its parent follows it when that is changed."""
+    decks: list[dict[str, Any]] = []
+    # the last deck seen on each level
+    parents: list[dict[str, Any]] = []
+    for deck in col.decks.all_names_and_ids(
+        skip_empty_default=True, include_filtered=False
+    ):
+        did = DeckId(deck.id)
+        level = deck.name.count("::")
+        entry = {
+            "id": str(did),
+            "name": deck.name.rsplit("::", 1)[-1],
+            "level": level,
+            "own": _own_retention(col, did),
+            "preset": _preset_retention(col, did),
+        }
+        parent = parents[level - 1] if 0 < level <= len(parents) else None
+        entry["follows"] = parent is not None and all(
+            entry[key] == parent[key] for key in ("own", "preset")
+        )
+        parents[level:] = [entry]
+        decks.append(entry)
+    return decks
 
 
 def page_state(col: Collection) -> dict[str, Any]:
@@ -160,7 +183,6 @@ def page_state(col: Collection) -> dict[str, Any]:
                 "enabled": suggest_all
                 or (deck.enabled if deck else setup.default_minutes is not None),
                 "minutes": deck.minutes if deck else default_minutes,
-                "retention": _retention(col, did),
                 # a week of times, which is set elsewhere
                 "week": tr.qt_misc_time_budget_minutes_range(
                     min=str(span[0]), max=str(span[1])
@@ -178,7 +200,15 @@ def page_state(col: Collection) -> dict[str, Any]:
         "maxMinutes": MAX_MINUTES,
         "decks": decks,
         "oncePerDay": load_options(col).once_per_day,
-        "defaultRetention": _retention(col, DeckId(1)),
+        "retentions": _retentions(col),
+        "defaultRetention": {
+            "id": "",
+            "name": tr.qt_misc_onboarding_retention_new_decks(),
+            "level": 0,
+            "own": None,
+            "preset": _preset_retention(col, DeckId(1)),
+            "follows": False,
+        },
         "minRetention": MIN_RETENTION,
         "maxRetention": MAX_RETENTION,
     }
@@ -244,9 +274,8 @@ def apply_answers(col: Collection, answers: Answers) -> None:
         _update_fsrs_memory(col)
     if answers.pulls_due_cards:
         if has_decks:
-            for did, answer in answers.decks.items():
-                if answer.retention is not None:
-                    _set_retention(col, did, answer.retention)
+            for did, retention in answers.retentions.items():
+                _set_retention(col, did, retention)
         elif answers.default_retention is not None:
             # the preset new decks start with
             config = col.decks.config_dict_for_deck_id(DeckId(1))
@@ -295,9 +324,13 @@ def _strings() -> dict[str, str]:
         "minutesLater": tr.qt_misc_onboarding_minutes_later(),
         "pull": tr.qt_misc_onboarding_pull(),
         "pullOnce": tr.qt_misc_onboarding_pull_once(),
+        "pullOnceHelp": tr.qt_misc_onboarding_pull_once_help(),
         "pullLive": tr.qt_misc_onboarding_pull_live(),
+        "pullLiveHelp": tr.qt_misc_onboarding_pull_live_help(),
         "retention": tr.qt_misc_onboarding_retention(),
-        "retentionNewDecks": tr.qt_misc_onboarding_retention_new_decks(),
+        "retentionPresetHelp": tr.qt_misc_onboarding_retention_preset_help(),
+        "expand": tr.browsing_sidebar_expand(),
+        "collapse": tr.browsing_sidebar_collapse(),
         "retentionOnceHelp": tr.qt_misc_onboarding_retention_once_help(),
         "retentionLiveHelp": tr.qt_misc_onboarding_retention_live_help(),
         # filled in by the page as the times change

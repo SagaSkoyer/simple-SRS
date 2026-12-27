@@ -162,10 +162,10 @@ qt-misc-onboarding-fsrs-help = Anki's standard algorithm
 # qt-misc-onboarding-neural-net and the string below.
 qt-misc-onboarding-ordering = How should cards, due today, be ordered?
 qt-misc-onboarding-ordering-steps = Classic Anki learning steps
-qt-misc-onboarding-target = How do you want to set your daily studying?
-qt-misc-onboarding-time-based = Time-based study
+qt-misc-onboarding-target = How do you want to study each day?
+qt-misc-onboarding-time-based = Time based
 qt-misc-onboarding-time-based-help = Study for a specified amount of minutes per deck each day
-qt-misc-onboarding-due-counts = Classic Anki
+qt-misc-onboarding-due-counts = Classic Anki (due cards)
 qt-misc-onboarding-due-counts-help = Study time will be highly variable across days, not recommended if using neural net predictions
 qt-misc-onboarding-ankiconnect = Enable AnkiConnect?
 qt-misc-onboarding-ankiconnect-help = This will allow websites and external tools to send cards to Anki.
@@ -186,15 +186,19 @@ qt-misc-onboarding-minutes-later = You can change this per deck later.
 # Asked if the neural net picks the due cards and no study time is set.
 qt-misc-onboarding-pull = How do you want due cards to be calculated with the neural net?
 qt-misc-onboarding-pull-once = Once, at the first session of the day
+qt-misc-onboarding-pull-once-help = Less accurate, but more predictable
 qt-misc-onboarding-pull-live = Update the due cards as I review within the day
-# Heading of a list of decks, each with a percentage.
-qt-misc-onboarding-retention = Desired retention for each deck
+qt-misc-onboarding-pull-live-help = More accurate, but will change remaining card count within the day unpredictably
+# Asked after qt-misc-onboarding-pull, above a list of decks, each with a percentage.
+qt-misc-onboarding-retention = Review your desired retention for each deck
 # In place of the deck names, for someone who has no decks yet.
 qt-misc-onboarding-retention-new-decks = New decks
 # Below the list, if the due cards are calculated once.
 qt-misc-onboarding-retention-once-help = Cards you're predicted to remember less than this % are pulled once, at your first session of the day.
 # Below the list, if the due cards are updated.
 qt-misc-onboarding-retention-live-help = Your due count will go up and down as you review, as cards' predictions move below or above this %.
+# Below the list. The percentages of the options preset are shown in grey.
+qt-misc-onboarding-retention-preset-help = Greyed out values come from the deck's preset.
 # Name of the deck made for a new user who has none.
 qt-misc-onboarding-placeholder-deck = Placeholder Deck
 

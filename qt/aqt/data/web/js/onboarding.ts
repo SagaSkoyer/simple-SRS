@@ -8,10 +8,21 @@ interface OnboardingDeck {
     name: string;
     enabled: boolean;
     minutes: number;
-    // desired retention in percent
-    retention: number;
     // set when the deck has a time for each weekday instead
     week: string | null;
+}
+
+// Desired retentions are in percent.
+interface OnboardingRetention {
+    id: string;
+    name: string;
+    // how many decks it is inside of; subdecks are listed after their parent
+    level: number;
+    // null uses the one of the preset
+    own: number | null;
+    preset: number;
+    // changed along with the parent's, until it is changed itself
+    follows: boolean;
 }
 
 interface OnboardingState {
@@ -25,10 +36,11 @@ interface OnboardingState {
     defaultMinutes: number;
     maxMinutes: number;
     decks: OnboardingDeck[];
-    // these and the decks' retention are only asked if the neural net was
-    // chosen without a study time
+    // these are only asked if the neural net was chosen without a study time
     oncePerDay: boolean;
-    defaultRetention: number;
+    retentions: OnboardingRetention[];
+    // shown if there are no decks
+    defaultRetention: OnboardingRetention;
     minRetention: number;
     maxRetention: number;
 }
@@ -56,6 +68,8 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     const { tr, state } = data;
     const form = document.getElementById("onboarding") as HTMLFormElement;
     let step = 0;
+    // decks whose subdecks are shown, by ID
+    const expanded = new Set<string>();
 
     // The state with RWKV in place of the answers to questions that are not
     // asked. Kept apart, so going back brings back the earlier answers.
@@ -74,7 +88,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
             ankiconnect,
             target,
             ...(state.timeBased ? [minutes] : []),
-            ...(!state.timeBased && !answers().useFsrs ? [dueCards] : []),
+            ...(!state.timeBased && !answers().useFsrs ? [pull, retention] : []),
         ];
     }
 
@@ -87,7 +101,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
             | "ankiconnect"
             | "oncePerDay",
         options: OnboardingOption[],
-        onChange?: () => void,
     ): HTMLElement {
         const group = element("div", { className: "options" });
         group.setAttribute("role", "radiogroup");
@@ -107,7 +120,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                     state[key] = option.value;
                     update();
                     updateProgress();
-                    onChange?.();
                 },
             });
             const label = element("label", {}, input, element("b", {}, option.title));
@@ -129,17 +141,11 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         return group;
     }
 
-    function numberInput(
-        value: number,
-        min: number,
-        max: number,
-        label: string,
-        onChange: (value: number) => void,
-    ) {
+    function minutesInput(value: number, label: string, onChange: (value: number) => void) {
         const input = element("input", {
             type: "number",
-            min: String(min),
-            max: String(max),
+            min: "1",
+            max: String(state.maxMinutes),
             required: true,
             value: String(value),
             oninput: () => {
@@ -150,10 +156,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         });
         input.setAttribute("aria-label", label);
         return input;
-    }
-
-    function minutesInput(value: number, label: string, onChange: (value: number) => void) {
-        return numberInput(value, 1, state.maxMinutes, label, onChange);
     }
 
     function deckMinutes(): HTMLElement[] {
@@ -301,46 +303,110 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
             : [tr.defaultMinutes, [...defaultMinutes(), later]];
     }
 
-    function dueCards(): [string, HTMLElement[]] {
-        const help = element("p", { className: "hint" });
-        const updateHelp = () => {
-            help.textContent = state.oncePerDay ? tr.retentionOnceHelp : tr.retentionLiveHelp;
-        };
-        const options = choice("oncePerDay", [
-            { value: true, title: tr.pullOnce },
-            { value: false, title: tr.pullLive },
-        ], updateHelp);
-        options.classList.add("compact");
-        updateHelp();
-        const row = (name: string, value: number, onChange: (value: number) => void) => {
-            const input = numberInput(
-                value,
-                state.minRetention,
-                state.maxRetention,
-                name,
-                onChange,
-            );
-            return element(
+    function pull(): [string, HTMLElement[]] {
+        return [tr.pull, [
+            choice("oncePerDay", [
+                { value: true, title: tr.pullOnce, help: tr.pullOnceHelp },
+                { value: false, title: tr.pullLive, help: tr.pullLiveHelp },
+            ]),
+        ]];
+    }
+
+    function retentionList(decks: OnboardingRetention[]): HTMLElement {
+        const hasSubdecks = decks.some((deck) => deck.level > 0);
+        const parents: number[] = [];
+        const rows = decks.map((deck, index) => {
+            parents.length = deck.level;
+            const parent = parents[deck.level - 1];
+            parents[deck.level] = index;
+            const toggle = element("button", {
+                type: "button",
+                className: "toggle",
+                onclick: () => {
+                    if (!expanded.delete(deck.id)) {
+                        expanded.add(deck.id);
+                    }
+                    updateShown();
+                },
+            });
+            const input = element("input", {
+                type: "number",
+                id: `retention-${index}`,
+                min: String(state.minRetention),
+                max: String(state.maxRetention),
+                oninput: () => {
+                    if (input.validity.valid) {
+                        // emptied, it goes back to the preset's
+                        deck.own = input.value ? input.valueAsNumber : null;
+                        deck.follows = false;
+                        updateFollowers(index);
+                    }
+                    input.classList.toggle("preset", !input.value);
+                },
+                onchange: () => {
+                    if (input.validity.valid) {
+                        rows[index].updateValue();
+                    }
+                },
+                // it can't be pointed out while it is hidden
+                oninvalid: () => {
+                    for (let i = parent; i !== undefined; i = rows[i].parent) {
+                        expanded.add(decks[i].id);
+                    }
+                    updateShown();
+                },
+            });
+            const updateValue = () => {
+                input.value = String(deck.own ?? deck.preset);
+                input.classList.toggle("preset", deck.own === null);
+            };
+            updateValue();
+            const node = element(
                 "li",
                 {},
-                element("label", {}, name),
+                ...(hasSubdecks ? [toggle] : []),
+                element("label", { htmlFor: input.id }, deck.name),
                 element("span", { className: "time" }, input, "%"),
             );
-        };
-        const rows = state.decks.length
-            ? state.decks.map((deck) =>
-                row(deck.name, deck.retention, (value) => {
-                    deck.retention = value;
-                })
-            )
-            : [row(tr.retentionNewDecks, state.defaultRetention, (value) => {
-                state.defaultRetention = value;
-            })];
-        return [tr.pull, [
-            options,
-            element("h2", {}, tr.retention),
-            element("ul", {}, ...rows),
-            help,
+            node.style.setProperty("--level", String(deck.level));
+            return { node, toggle, parent, updateValue };
+        });
+
+        function updateFollowers(changed: number): void {
+            decks.forEach((deck, index) => {
+                if (deck.follows && rows[index].parent === changed) {
+                    deck.own = decks[changed].own;
+                    rows[index].updateValue();
+                    updateFollowers(index);
+                }
+            });
+        }
+
+        function updateShown(): void {
+            rows.forEach(({ node, toggle, parent }, index) => {
+                node.hidden = parent !== undefined
+                    && (!!rows[parent].node.hidden || !expanded.has(decks[parent].id));
+                const open = expanded.has(decks[index].id);
+                toggle.classList.toggle("none", !rows.some((row) => row.parent === index));
+                toggle.setAttribute("aria-expanded", String(open));
+                toggle.setAttribute(
+                    "aria-label",
+                    `${open ? tr.collapse : tr.expand}: ${decks[index].name}`,
+                );
+            });
+        }
+
+        updateShown();
+        return element("ul", {}, ...rows.map((row) => row.node));
+    }
+
+    function retention(): [string, HTMLElement[]] {
+        const decks = state.retentions.length ? state.retentions : [state.defaultRetention];
+        const help = state.oncePerDay ? tr.retentionOnceHelp : tr.retentionLiveHelp;
+        return [tr.retention, [
+            retentionList(decks),
+            element("p", { className: "hint" }, help),
+            element("p", { className: "hint" }, tr.retentionPresetHelp),
         ]];
     }
 

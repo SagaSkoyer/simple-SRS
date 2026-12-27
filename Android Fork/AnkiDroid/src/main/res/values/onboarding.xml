@@ -20,10 +20,10 @@
     <string name="onboarding_fsrs_help">Anki\'s standard algorithm</string>
     <string name="onboarding_ordering">How should cards, due today, be ordered?</string>
     <string name="onboarding_ordering_steps">Classic Anki learning steps</string>
-    <string name="onboarding_target">How do you want to set your daily studying?</string>
-    <string name="onboarding_time_based">Time-based study</string>
+    <string name="onboarding_target">How do you want to study each day?</string>
+    <string name="onboarding_time_based">Time based</string>
     <string name="onboarding_time_based_help">Study for a specified amount of minutes per deck each day</string>
-    <string name="onboarding_due_counts">Classic Anki</string>
+    <string name="onboarding_due_counts">Classic Anki (due cards)</string>
     <string name="onboarding_due_counts_help">Study time will be highly variable across days, not recommended if using neural net predictions</string>
     <string name="onboarding_deck_minutes">How long do you want to study each deck per day?</string>
     <string name="onboarding_minutes_per_day">min per day</string>
@@ -36,10 +36,13 @@
     <string name="onboarding_minutes_later">You can change this per deck later.</string>
     <string name="onboarding_pull">How do you want due cards to be calculated with the neural net?</string>
     <string name="onboarding_pull_once">Once, at the first session of the day</string>
+    <string name="onboarding_pull_once_help">Less accurate, but more predictable</string>
     <string name="onboarding_pull_live">Update the due cards as I review within the day</string>
-    <string name="onboarding_retention">Desired retention for each deck</string>
+    <string name="onboarding_pull_live_help">More accurate, but will change remaining card count within the day unpredictably</string>
+    <string name="onboarding_retention">Review your desired retention for each deck</string>
     <string name="onboarding_retention_new_decks">New decks</string>
     <string name="onboarding_retention_once_help" formatted="false">Cards you\'re predicted to remember less than this % are pulled once, at your first session of the day.</string>
     <string name="onboarding_retention_live_help" formatted="false">Your due count will go up and down as you review, as cards\' predictions move below or above this %.</string>
+    <string name="onboarding_retention_preset_help">Greyed out values come from the deck\'s preset.</string>
     <string name="onboarding_placeholder_deck">Placeholder Deck</string>
 </resources>

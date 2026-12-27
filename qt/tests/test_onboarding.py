@@ -164,8 +164,19 @@ def test_rwkv_with_due_counts_sets_each_decks_retention(col: Collection) -> None
 
     state = page_state(col)
     assert not state["oncePerDay"]
-    assert [d["retention"] for d in state["decks"]] == [90, 90]
-    state["decks"][0]["retention"] = 85
+    # the subdeck with its own does not follow its parent
+    assert [
+        (d["name"], d["level"], d["own"], d["preset"], d["follows"])
+        for d in state["retentions"]
+    ] == [
+        ("One", 0, None, 90, False),
+        ("Other", 1, 80, 90, False),
+        ("Same", 1, None, 90, True),
+        ("Two", 0, None, 90, False),
+    ]
+    by_id = {int(d["id"]): d for d in state["retentions"]}
+    by_id[one]["own"] = 85
+    by_id[other]["own"] = None
     answers = {
         **state,
         "usedAnki": True,
@@ -178,19 +189,16 @@ def test_rwkv_with_due_counts_sets_each_decks_retention(col: Collection) -> None
     options = load_options(col)
     assert options.all_decks and options.once_per_day
     assert col.get_config(PULLED_TODAY_KEY, None) is None
-    # a subdeck follows, unless it was different already; the preset and so
-    # the other deck are left alone
-    assert _retention(col, one) == _retention(col, same) == 85
-    assert _retention(col, other) == 80
-    assert _retention(col, two) is None
-    state = page_state(col)
-    assert state["oncePerDay"]
-    assert [d["retention"] for d in state["decks"]] == [85, 90]
+    assert _retention(col, one) == 85
+    # back to the preset, which is left alone
+    for did in same, other, two:
+        assert _retention(col, did) is None
+    assert {d["preset"] for d in page_state(col)["retentions"]} == {90}
 
     # not asked, so not changed
+    by_id[one]["own"] = 75
     for unasked in ({"timeBased": True}, {"useFsrs": True}):
-        state["decks"][0]["retention"] = 75
-        apply_answers(col, Answers.from_json({**answers, **state, **unasked}))
+        apply_answers(col, Answers.from_json({**answers, **unasked}))
         assert _retention(col, one) == 85
 
 
@@ -207,7 +215,9 @@ def test_retention_without_decks_applies_to_new_ones(
             default_retention=80,
         ),
     )
-    assert [d["retention"] for d in page_state(col)["decks"]] == [80] * (not used_anki)
+    state = page_state(col)
+    assert state["defaultRetention"]["preset"] == 80
+    assert [d["preset"] for d in state["retentions"]] == [80] * (not used_anki)
     did = _deck(col, "Later")
     config = col.decks.config_dict_for_deck_id(did)
     assert round(config["desiredRetention"] * 100) == 80

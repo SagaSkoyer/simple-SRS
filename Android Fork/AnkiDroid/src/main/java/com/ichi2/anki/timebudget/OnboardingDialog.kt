@@ -16,6 +16,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -45,6 +46,7 @@ import com.ichi2.anki.common.preferences.sharedPrefs
 import com.ichi2.anki.common.utils.dp
 import com.ichi2.anki.databinding.DialogOnboardingBinding
 import com.ichi2.anki.launchCatchingTask
+import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.withProgress
 import com.ichi2.themes.Themes
 import timber.log.Timber
@@ -55,6 +57,9 @@ class OnboardingViewModel : ViewModel() {
     /** null until loaded */
     var answers: OnboardingAnswers? = null
     var step = 0
+
+    /** Decks whose subdecks are shown when reviewing the desired retentions. */
+    val expanded = mutableSetOf<DeckId>()
 }
 
 /**
@@ -166,7 +171,8 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
                 if (answers.asksEachDeck) drawDeckMinutes() else drawDefaultMinutes()
                 binding.content.addView(requireContext().paragraph(getString(R.string.onboarding_minutes_later)))
             }
-            OnboardingQuestion.DUE_CARDS -> drawDueCards()
+            OnboardingQuestion.PULL -> drawPull()
+            OnboardingQuestion.RETENTION -> drawRetention()
         }
         binding.scroll.scrollTo(0, 0)
         updateProgress()
@@ -194,7 +200,6 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
     private fun choice(
         selected: Boolean?,
         vararg options: Option,
-        onChange: () -> Unit = {},
         onSelected: OnboardingAnswers.(Boolean) -> OnboardingAnswers,
     ) {
         val context = requireContext()
@@ -211,7 +216,6 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
                     setOnClickListener {
                         answers = answers.onSelected(option.value)
                         updateProgress()
-                        onChange()
                     }
                 }
             val params = RadioGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
@@ -286,9 +290,8 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
     }
 
     /** A field that passes on each number it can use. */
-    private fun usableField(
+    private fun minutesField(
         value: Int,
-        range: IntRange,
         label: String,
         onChange: (Int) -> Unit,
     ): EditText =
@@ -298,78 +301,137 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
                 text
                     .toString()
                     .toIntOrNull()
-                    ?.takeIf { it in range }
+                    ?.takeIf { it in 1..MAX_MINUTES }
                     ?.let(onChange)
             }
         }
 
-    private fun minutesField(
-        value: Int,
-        label: String,
-        onChange: (Int) -> Unit,
-    ): EditText = usableField(value, 1..MAX_MINUTES, label, onChange)
-
-    private fun drawDueCards() {
-        val context = requireContext()
-        val help = context.paragraph("")
-
-        fun updateHelp() {
-            help.setText(
-                if (answers.oncePerDay) R.string.onboarding_retention_once_help else R.string.onboarding_retention_live_help,
-            )
-        }
-
+    private fun drawPull() {
         binding.question.setText(R.string.onboarding_pull)
         choice(
             answers.oncePerDay,
-            Option(true, R.string.onboarding_pull_once),
-            Option(false, R.string.onboarding_pull_live),
-            onChange = ::updateHelp,
+            Option(true, R.string.onboarding_pull_once, R.string.onboarding_pull_once_help),
+            Option(false, R.string.onboarding_pull_live, R.string.onboarding_pull_live_help),
         ) { copy(oncePerDay = it) }
+    }
 
-        val heading =
-            context.paragraph(getString(R.string.onboarding_retention)).apply {
-                setTypeface(typeface, Typeface.BOLD)
-                textSize = 18f
-                ViewCompat.setAccessibilityHeading(this, true)
+    private class RetentionRow(
+        val row: View,
+        val field: EditText,
+        val arrow: ImageButton,
+    )
+
+    private fun drawRetention() {
+        val context = requireContext()
+        val hasDecks = answers.retentions.isNotEmpty()
+
+        fun decks(): List<OnboardingRetention> =
+            answers.retentions.ifEmpty {
+                listOf(
+                    OnboardingRetention(
+                        id = 0,
+                        name = getString(R.string.onboarding_retention_new_decks),
+                        own = answers.defaultRetention,
+                        preset = answers.defaultPresetRetention,
+                    ),
+                )
             }
-        binding.content.addView(
-            heading,
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.timeBudgetPadding },
-        )
 
-        val fields = mutableListOf<Pair<String, EditText>>()
+        val rows = mutableListOf<RetentionRow>()
+        // while the fields of subdecks are changed to follow their parent's
+        var updating = false
 
-        fun addDeck(
-            name: String,
-            value: Int,
-            onChange: (Int) -> Unit,
+        fun onChange(
+            index: Int,
+            own: Int?,
         ) {
-            val field = usableField(value, MIN_RETENTION..MAX_RETENTION, name, onChange)
-            fields.add(name to field)
-            val row = context.row()
-            row.addView(context.paragraph(name), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            row.addView(field, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
-            row.addView(context.paragraph("%"))
-            binding.content.addView(row)
+            if (!hasDecks) {
+                answers = answers.copy(defaultRetention = own)
+                return
+            }
+            val before = answers.retentions
+            answers = answers.copy(retentions = before.withRetention(index, own))
+            updating = true
+            answers.retentions.forEachIndexed { i, deck ->
+                if (i != index && deck != before[i]) rows[i].field.setText(deck.own?.toString().orEmpty())
+            }
+            updating = false
         }
 
-        answers.decks.forEachIndexed { index, deck ->
-            addDeck(deck.name, deck.retention) { retention ->
-                answers =
-                    answers.copy(
-                        decks = answers.decks.mapIndexed { i, other -> if (i == index) other.copy(retention = retention) else other },
+        val all = decks()
+        val parents = all.indices.map { all.parentOf(it) }
+
+        fun updateShown() {
+            val shown = mutableSetOf<Int>()
+            rows.forEachIndexed { index, views ->
+                val parent = parents[index]
+                if (parent == null || (parent in shown && all[parent].id in viewModel.expanded)) shown.add(index)
+                views.row.isVisible = index in shown
+                val open = all[index].id in viewModel.expanded
+                views.arrow.setImageResource(
+                    if (open) R.drawable.ic_expand_less_black_24dp else R.drawable.ic_expand_more_black_24dp_xml,
+                )
+                views.arrow.contentDescription =
+                    getString(
+                        if (open) R.string.time_budget_hide_subdecks else R.string.time_budget_show_subdecks,
+                        all[index].name,
                     )
             }
         }
-        if (answers.decks.isEmpty()) {
-            addDeck(getString(R.string.onboarding_retention_new_decks), answers.defaultRetention) {
-                answers = answers.copy(defaultRetention = it)
+
+        binding.question.setText(R.string.onboarding_retention)
+        all.forEachIndexed { index, deck ->
+            val field =
+                context.numberField(deck.preset).apply {
+                    contentDescription = deck.name
+                    // the hint is greyed out, and comes back when the field is emptied
+                    hint = deck.preset.toString()
+                    setText(deck.own?.toString().orEmpty())
+                    doAfterTextChanged { text ->
+                        val own = text.toString().toIntOrNull()
+                        if (!updating && (text.isNullOrEmpty() || own in MIN_RETENTION..MAX_RETENTION)) onChange(index, own)
+                    }
+                }
+            val arrow =
+                context.iconButton(R.drawable.ic_expand_more_black_24dp_xml, "") {
+                    if (!viewModel.expanded.remove(deck.id)) viewModel.expanded.add(deck.id)
+                    updateShown()
+                }
+            if (parents.all { it == null }) {
+                arrow.isVisible = false
+            } else {
+                // keeps the names in line
+                arrow.isInvisible = index !in parents
+            }
+            val row = context.row()
+            row.setPaddingRelative((INDENT_DP * deck.level).dp.toPx(context), 0, 0, 0)
+            row.addView(arrow)
+            row.addView(context.paragraph(deck.name), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(field, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
+            row.addView(context.paragraph("%"))
+            binding.content.addView(row)
+            rows.add(RetentionRow(row, field, arrow))
+        }
+        updateShown()
+        binding.content.addView(
+            context.helpText(
+                if (answers.oncePerDay) R.string.onboarding_retention_once_help else R.string.onboarding_retention_live_help,
+            ),
+        )
+        binding.content.addView(context.helpText(R.string.onboarding_retention_preset_help))
+        validate = {
+            rows.withIndex().all { (index, views) ->
+                val text = views.field.text.toString()
+                val isUsable = text.isEmpty() || text.toIntOrNull() in MIN_RETENTION..MAX_RETENTION
+                if (!isUsable) {
+                    // the message can't be seen while the row is hidden
+                    generateSequence(parents[index]) { parents[it] }.forEach { viewModel.expanded.add(all[it].id) }
+                    updateShown()
+                    views.field.intIn(all[index].name, MIN_RETENTION, MAX_RETENTION)
+                }
+                isUsable
             }
         }
-        binding.content.addView(help)
-        updateHelp()
-        validate = { fields.all { (name, field) -> field.intIn(name, MIN_RETENTION, MAX_RETENTION) != null } }
     }
 
     private fun drawDefaultMinutes() {
@@ -447,6 +509,7 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         const val REQUEST_KEY = "request_onboarding"
 
         private const val HELP_SIZE = 0.8f
+        private const val INDENT_DP = 20
 
         /** Closing the questions unanswered is remembered as well. */
         @VisibleForTesting

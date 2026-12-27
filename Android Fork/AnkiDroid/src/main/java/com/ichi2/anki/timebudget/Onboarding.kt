@@ -69,8 +69,11 @@ enum class OnboardingQuestion {
     TARGET,
     MINUTES,
 
-    /** When RWKV picks the due cards, and below which predicted recall. Asked if there is no set time. */
-    DUE_CARDS,
+    /** When RWKV picks the due cards. Asked if there is no set time, as is [RETENTION]. */
+    PULL,
+
+    /** Below which predicted recall a card is due. */
+    RETENTION,
 }
 
 /** Desired retention in percent, as in the deck options. */
@@ -86,9 +89,39 @@ data class OnboardingDeck(
     val minutes: Int,
     /** The least and most time of any weekday, if the deck has a time for each instead. */
     val week: Pair<Int, Int>? = null,
-    /** Desired retention in percent. */
-    val retention: Int = DEFAULT_RETENTION,
 )
+
+/** The desired retention of a deck or subdeck, in percent. */
+data class OnboardingRetention(
+    val id: DeckId,
+    /** Without the names of its parents. */
+    val name: String,
+    /** How many decks it is inside of. */
+    val level: Int = 0,
+    /** null uses the one of the preset. */
+    val own: Int? = null,
+    val preset: Int = DEFAULT_RETENTION,
+    /** Changed along with the parent's, until it is changed itself. */
+    val follows: Boolean = false,
+)
+
+/** Changes the desired retention at [index], and of the subdecks that follow it. */
+fun List<OnboardingRetention>.withRetention(
+    index: Int,
+    own: Int?,
+): List<OnboardingRetention> {
+    val changed = mutableSetOf(index)
+    return mapIndexed { i, deck ->
+        when {
+            i == index -> deck.copy(own = own, follows = false)
+            deck.follows && parentOf(i) in changed -> deck.copy(own = own).also { changed.add(i) }
+            else -> deck
+        }
+    }
+}
+
+/** The index of the parent, as subdecks are listed after it. */
+fun List<OnboardingRetention>.parentOf(index: Int): Int? = (index - 1 downTo 0).firstOrNull { this[it].level < this[index].level }
 
 /** The answers so far. */
 data class OnboardingAnswers(
@@ -105,8 +138,11 @@ data class OnboardingAnswers(
     val skipUsedAnki: Boolean = false,
     /** Whether RWKV picks the due cards once per day, rather than as cards are answered. */
     val oncePerDay: Boolean = false,
-    /** Desired retention in percent of new decks, for someone who has none yet. */
-    val defaultRetention: Int = DEFAULT_RETENTION,
+    /** Every deck, with subdecks after their parent. */
+    val retentions: List<OnboardingRetention> = emptyList(),
+    /** Desired retention in percent of new decks, for someone who has none yet. null leaves it alone. */
+    val defaultRetention: Int? = null,
+    val defaultPresetRetention: Int = DEFAULT_RETENTION,
 ) {
     /**
      * The answers with RWKV in place of those to questions that are not asked: a newcomer has no
@@ -129,7 +165,8 @@ data class OnboardingAnswers(
                 if (timeBased) {
                     add(OnboardingQuestion.MINUTES)
                 } else if (!resolved().useFsrs) {
-                    add(OnboardingQuestion.DUE_CARDS)
+                    add(OnboardingQuestion.PULL)
+                    add(OnboardingQuestion.RETENTION)
                 }
             }
 
@@ -152,25 +189,33 @@ private fun Collection.topLevelDecks() = decks.allNamesAndIds(skipEmptyDefault =
 
 private fun TimeBudgetSettings.anyDeckEnabled() = decks.values.any { it.enabled }
 
-/** The deck's desired retention in percent: its own, or its preset's. */
-private fun Collection.retention(did: DeckId): Int =
-    decks.getLegacy(did)?.desiredRetention ?: (decks.configDictForDeckId(did).desiredRetention * 100).roundToInt()
+private fun Collection.presetRetention(did: DeckId): Int = (decks.configDictForDeckId(did).desiredRetention * 100).roundToInt()
 
-/**
- * Gives the deck a desired retention of its own, along with the subdecks that had the same one.
- * Its preset may be used by other decks, so it is left alone.
- */
 private fun Collection.setRetention(
     did: DeckId,
-    percent: Int,
+    percent: Int?,
 ) {
-    val before = retention(did)
-    if (percent == before) return
-    for (child in decks.deckAndChildIds(did)) {
-        val deck = decks.getLegacy(child) ?: continue
-        if (deck.isFiltered || retention(child) != before) continue
-        deck.desiredRetention = percent
-        decks.updateDict(deck)
+    // the preset may be used by other decks, so it is left alone
+    val deck = decks.getLegacy(did) ?: return
+    if (deck.desiredRetention == percent) return
+    deck.desiredRetention = percent
+    decks.updateDict(deck)
+}
+
+private fun Collection.retentions(): List<OnboardingRetention> {
+    val all =
+        decks.allNamesAndIds(skipEmptyDefault = true, includeFiltered = false).map { (name, id) ->
+            OnboardingRetention(
+                id = id,
+                name = name.substringAfterLast("::"),
+                level = name.split("::").size - 1,
+                own = decks.getLegacy(id)?.desiredRetention,
+                preset = presetRetention(id),
+            )
+        }
+    return all.mapIndexed { index, deck ->
+        val parent = all.parentOf(index)?.let { all[it] }
+        deck.copy(follows = parent != null && parent.own == deck.own && parent.preset == deck.preset)
     }
 }
 
@@ -189,7 +234,8 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
         timeBased = !(answered && suggestAll),
         defaultMinutes = defaultMinutes,
         oncePerDay = loadRwkvOptions().oncePerDay,
-        defaultRetention = retention(DEFAULT_DECK_ID),
+        retentions = retentions(),
+        defaultPresetRetention = presetRetention(DEFAULT_DECK_ID),
         decks =
             topLevelDecks().map { (name, id) ->
                 val deck = settings.decks[id]
@@ -199,7 +245,6 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
                     enabled = suggestAll || (deck?.enabled ?: (setup.defaultMinutes != null)),
                     minutes = deck?.minutes ?: defaultMinutes,
                     week = deck?.overrides?.minutesRange(),
-                    retention = retention(id),
                 )
             },
     )
@@ -256,10 +301,10 @@ fun Collection.applyOnboarding(
     }
 
     if (answers.useFsrs) updateFsrsMemory()
-    if (OnboardingQuestion.DUE_CARDS in answers.questions) {
+    if (OnboardingQuestion.RETENTION in answers.questions) {
         if (hasDecks) {
-            answers.decks.forEach { setRetention(it.id, it.retention) }
-        } else {
+            answers.retentions.forEach { setRetention(it.id, it.own) }
+        } else if (answers.defaultRetention != null) {
             // the preset new decks start with
             val config = decks.configDictForDeckId(DEFAULT_DECK_ID)
             config.desiredRetention = answers.defaultRetention / 100.0
