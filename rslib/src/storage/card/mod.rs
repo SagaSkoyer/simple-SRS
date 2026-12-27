@@ -277,10 +277,11 @@ impl super::SqliteStorage {
         Ok(())
     }
 
-    /// Call func() for each review card or interday learning card, stopping
-    /// when it returns false or no more cards found.
+    /// Call func() for each review card or interday learning card due by
+    /// `day_cutoff`, stopping when it returns false or no more cards found.
     pub(crate) fn for_each_due_card_in_active_decks<F>(
         &self,
+        day_cutoff: i32,
         timing: SchedTimingToday,
         order: ReviewCardOrder,
         kind: DueCardKind,
@@ -300,7 +301,7 @@ impl super::SqliteStorage {
             DueCardKind::Review => CardQueue::Review,
             DueCardKind::Learning => CardQueue::DayLearn,
         };
-        let mut rows = stmt.query(params![queue as i8, timing.days_elapsed])?;
+        let mut rows = stmt.query(params![queue as i8, day_cutoff])?;
         while let Some(row) = rows.next()? {
             if !func(DueCard {
                 id: row.get(0)?,

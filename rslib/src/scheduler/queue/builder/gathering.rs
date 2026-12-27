@@ -8,6 +8,7 @@ use crate::deckconfig::NewCardGatherPriority;
 use crate::decks::limits::LimitKind;
 use crate::prelude::*;
 use crate::scheduler::queue::DueCardKind;
+use crate::scheduler::rwkv_options::PulledCards;
 use crate::storage::card::NewCardSorting;
 
 impl QueueBuilder {
@@ -36,28 +37,69 @@ impl QueueBuilder {
         if self.limits.root_limit_reached(LimitKind::Review) {
             return Ok(());
         }
+        if let Some(pulled) = self.pulled.take_if(|pulled| pulled.picks(kind)) {
+            let cards = self.pulled_due_cards(col, &pulled, kind)?;
+            self.pulled = Some(pulled);
+            for card in cards {
+                if !self.gather_due_card(card)? {
+                    break;
+                }
+            }
+            return Ok(());
+        }
         col.storage.for_each_due_card_in_active_decks(
+            self.context.timing.days_elapsed as i32,
+            self.context.timing,
+            self.context.sort_options.review_order,
+            kind,
+            self.context.fsrs,
+            |card| self.gather_due_card(card),
+        )
+    }
+
+    /// The cards due by predicted recall, in the order they are shown.
+    fn pulled_due_cards(
+        &self,
+        col: &mut Collection,
+        pulled: &PulledCards,
+        kind: DueCardKind,
+    ) -> Result<Vec<DueCard>> {
+        let mut cards = vec![];
+        col.storage.for_each_due_card_in_active_decks(
+            i32::MAX,
             self.context.timing,
             self.context.sort_options.review_order,
             kind,
             self.context.fsrs,
             |card| {
-                if self.limits.root_limit_reached(LimitKind::Review) {
-                    return Ok(false);
-                }
-                if !self
-                    .limits
-                    .limit_reached(card.current_deck_id, LimitKind::Review)?
-                    && self.add_due_card(card)
-                {
-                    self.limits.decrement_deck_and_parent_limits(
-                        card.current_deck_id,
-                        LimitKind::Review,
-                    )?;
+                if pulled.cards.contains_key(&card.id) {
+                    cards.push(card);
                 }
                 Ok(true)
             },
-        )
+        )?;
+        if !pulled.pull.learning_steps {
+            // before the limits are applied, so they keep the weakest cards
+            let recall = |card: &DueCard| pulled.cards[&card.id].recall;
+            cards.sort_by(|a, b| recall(a).total_cmp(&recall(b)).then(a.id.cmp(&b.id)));
+        }
+        Ok(cards)
+    }
+
+    /// Adds the card, if the limits allow. False if no more can be added.
+    fn gather_due_card(&mut self, card: DueCard) -> Result<bool> {
+        if self.limits.root_limit_reached(LimitKind::Review) {
+            return Ok(false);
+        }
+        if !self
+            .limits
+            .limit_reached(card.current_deck_id, LimitKind::Review)?
+            && self.add_due_card(card)
+        {
+            self.limits
+                .decrement_deck_and_parent_limits(card.current_deck_id, LimitKind::Review)?;
+        }
+        Ok(true)
     }
 
     fn gather_new_cards(&mut self, col: &mut Collection) -> Result<()> {

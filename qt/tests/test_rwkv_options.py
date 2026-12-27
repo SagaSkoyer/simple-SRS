@@ -32,7 +32,7 @@ def test_options_round_trip() -> None:
         assert load_options(col) == RwkvOptions(all_decks=False)
         save_options(col, RwkvOptions(all_decks=True))
         assert load_options(col) == RwkvOptions(all_decks=True)
-        assert col.get_config("rwkvOptions") == {"allDecks": True}
+        assert col.get_config("rwkvOptions") == {"allDecks": True, "oncePerDay": False}
         save_options(col, RwkvOptions())
         assert not load_options(col).all_decks
     finally:
@@ -55,11 +55,13 @@ def dialog_mw(qapp) -> Iterator[QWidget]:
 def test_dropdown_starts_on_the_current_choice(
     dialog_mw, all_decks: bool, shown: str
 ) -> None:
-    save_options(dialog_mw.col, RwkvOptions(all_decks=all_decks))
+    # what is only asked in the onboarding is kept
+    options = RwkvOptions(all_decks=all_decks, once_per_day=True)
+    save_options(dialog_mw.col, options)
     dialog = RwkvOptionsDialog(dialog_mw)
     assert dialog.due_cards.currentText() == shown
     dialog.accept()
-    assert load_options(dialog_mw.col).all_decks == all_decks
+    assert load_options(dialog_mw.col) == options
 
 
 @pytest.mark.parametrize("all_decks,other", [(True, "FSRS"), (False, "RWKV")])

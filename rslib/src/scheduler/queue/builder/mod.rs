@@ -25,6 +25,7 @@ use crate::deckconfig::ReviewCardOrder;
 use crate::deckconfig::ReviewMix;
 use crate::decks::limits::LimitTreeMap;
 use crate::prelude::*;
+use crate::scheduler::rwkv_options::PulledCards;
 use crate::scheduler::states::load_balancer::LoadBalancer;
 use crate::scheduler::timing::SchedTimingToday;
 
@@ -110,6 +111,8 @@ pub(super) struct QueueBuilder {
     pub(super) day_learning: Vec<DueCard>,
     limits: LimitTreeMap,
     load_balancer: Option<LoadBalancer>,
+    /// The due cards, if they are picked by predicted recall.
+    pulled: Option<PulledCards>,
     context: Context,
 }
 
@@ -172,6 +175,7 @@ impl QueueBuilder {
             day_learning: Vec::new(),
             limits,
             load_balancer,
+            pulled: None,
             context: Context {
                 timing,
                 config_map,
@@ -225,7 +229,8 @@ impl QueueBuilder {
             current_learning_cutoff: now,
             fsrs_enabled: self.context.fsrs,
             fsrs_short_term_with_steps: self.context.fsrs_short_term_with_steps,
-            ordered_by_recall: false,
+            pull: None,
+            answered: 0,
         }
     }
 }
@@ -287,13 +292,18 @@ fn sort_learning(learning: Vec<DueCard>) -> VecDeque<LearningQueueEntry> {
 
 impl Collection {
     pub(crate) fn build_queues(&mut self, deck_id: DeckId) -> Result<CardQueues> {
+        let pull = self.recall_pull(deck_id)?;
+        let pulled = self.pull_cards_for_queue(deck_id)?;
         let mut queues = QueueBuilder::new(self, deck_id)?;
         self.storage
             .update_active_decks(&queues.context.root_deck)?;
 
+        queues.pulled = pulled;
         queues.gather_cards(self)?;
 
-        let queues = queues.build(self.learn_ahead_secs() as i64);
+        let mut queues = queues.build(self.learn_ahead_secs() as i64);
+        // also if the model could not be used, so it is not tried each time
+        queues.pull = pull;
 
         Ok(queues)
     }

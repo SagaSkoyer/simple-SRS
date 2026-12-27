@@ -352,6 +352,9 @@ const BATCH_SIZE: usize = 10;
 /// The next batch is scored once this many cards of the current one are left
 /// (after five of ten have been answered).
 const REFILL_AT: usize = 5;
+/// Answers after which a deck without a budget picks its due cards again:
+/// as often as a batch is scored.
+const REFRESH_AFTER: usize = BATCH_SIZE - REFILL_AT;
 
 /// The next cards of a time-budget session, lowest predicted recall first.
 /// Answered cards are removed; the batch is dropped whenever Anki's study
@@ -992,7 +995,7 @@ impl Collection {
     pub(crate) fn prefetch_time_budget_cards(&mut self) -> Result<bool> {
         let study_deck = self.get_current_deck_id();
         let Some(active) = self.active_time_budget(study_deck)? else {
-            return Ok(false);
+            return self.prefetch_pulled_cards();
         };
         // A full replay (after a Forget, say) happens here, off the
         // reviewer's thread; the batch scored with the stale model is
@@ -1009,6 +1012,24 @@ impl Collection {
         if needed {
             let session = self.time_budget_session(&active)?;
             self.refill_time_budget_batch(&active, study_deck, &session, day)?;
+        }
+        Ok(needed)
+    }
+
+    /// As [Self::prefetch_time_budget_cards], for a deck whose due cards are
+    /// picked by predicted recall without a budget.
+    fn prefetch_pulled_cards(&mut self) -> Result<bool> {
+        let deck_id = self.get_current_deck_id();
+        if self.recall_pull(deck_id)?.is_none() {
+            return Ok(false);
+        }
+        let rebuilt = self.rebuild_stale_instant_history()?;
+        let needed =
+            self.state.card_queues.as_ref().is_some_and(|queues| {
+                queues.wants_refresh(if rebuilt { 0 } else { REFRESH_AFTER })
+            });
+        if needed {
+            self.refresh_pulled_queue()?;
         }
         Ok(needed)
     }
@@ -1304,7 +1325,7 @@ impl Collection {
         Ok(NewLimits { remaining, chains })
     }
 
-    fn answers_today_by_card(&mut self) -> Result<HashMap<CardId, u32>> {
+    pub(crate) fn answers_today_by_card(&mut self) -> Result<HashMap<CardId, u32>> {
         let day_start = self.day_start_millis()?;
         self.storage
             .db
@@ -1366,7 +1387,7 @@ mod test {
             col.storage
                 .add_revlog_entry(
                     &RevlogEntry {
-                        id: RevlogId(now - days_ago * DAY_MILLIS - 60_000 - offset),
+                        id: RevlogId(now - days_ago * DAY_MILLIS - 60_000 + offset),
                         cid: card.id,
                         button_chosen: *button,
                         interval: 1,

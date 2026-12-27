@@ -5,8 +5,10 @@ package com.ichi2.anki.timebudget
 import anki.deck_config.UpdateDeckConfigsMode
 import anki.deck_config.copy
 import com.ichi2.anki.libanki.Collection
+import com.ichi2.anki.libanki.Consts.DEFAULT_DECK_ID
 import com.ichi2.anki.libanki.DeckId
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /*
  * The questions asked the first time Simple SRS is used: the Android counterpart of
@@ -66,7 +68,16 @@ enum class OnboardingQuestion {
     ORDERING,
     TARGET,
     MINUTES,
+
+    /** When RWKV picks the due cards, and below which predicted recall. Asked if there is no set time. */
+    DUE_CARDS,
 }
+
+/** Desired retention in percent, as in the deck options. */
+const val MIN_RETENTION = 70
+const val MAX_RETENTION = 99
+
+private const val DEFAULT_RETENTION = 90
 
 data class OnboardingDeck(
     val id: DeckId,
@@ -75,6 +86,8 @@ data class OnboardingDeck(
     val minutes: Int,
     /** The least and most time of any weekday, if the deck has a time for each instead. */
     val week: Pair<Int, Int>? = null,
+    /** Desired retention in percent. */
+    val retention: Int = DEFAULT_RETENTION,
 )
 
 /** The answers so far. */
@@ -90,6 +103,10 @@ data class OnboardingAnswers(
     val decks: List<OnboardingDeck> = emptyList(),
     /** Whether to leave out the first question, as [usedAnki] is known without asking. */
     val skipUsedAnki: Boolean = false,
+    /** Whether RWKV picks the due cards once per day, rather than as cards are answered. */
+    val oncePerDay: Boolean = false,
+    /** Desired retention in percent of new decks, for someone who has none yet. */
+    val defaultRetention: Int = DEFAULT_RETENTION,
 ) {
     /**
      * The answers with RWKV in place of those to questions that are not asked: a newcomer has no
@@ -109,7 +126,11 @@ data class OnboardingAnswers(
                     if (!useFsrs) add(OnboardingQuestion.ORDERING)
                 }
                 add(OnboardingQuestion.TARGET)
-                if (timeBased) add(OnboardingQuestion.MINUTES)
+                if (timeBased) {
+                    add(OnboardingQuestion.MINUTES)
+                } else if (!resolved().useFsrs) {
+                    add(OnboardingQuestion.DUE_CARDS)
+                }
             }
 
     /** Whether each deck gets a time of its own, rather than one time for all of them. */
@@ -131,6 +152,28 @@ private fun Collection.topLevelDecks() = decks.allNamesAndIds(skipEmptyDefault =
 
 private fun TimeBudgetSettings.anyDeckEnabled() = decks.values.any { it.enabled }
 
+/** The deck's desired retention in percent: its own, or its preset's. */
+private fun Collection.retention(did: DeckId): Int =
+    decks.getLegacy(did)?.desiredRetention ?: (decks.configDictForDeckId(did).desiredRetention * 100).roundToInt()
+
+/**
+ * Gives the deck a desired retention of its own, along with the subdecks that had the same one.
+ * Its preset may be used by other decks, so it is left alone.
+ */
+private fun Collection.setRetention(
+    did: DeckId,
+    percent: Int,
+) {
+    val before = retention(did)
+    if (percent == before) return
+    for (child in decks.deckAndChildIds(did)) {
+        val deck = decks.getLegacy(child) ?: continue
+        if (deck.isFiltered || retention(child) != before) continue
+        deck.desiredRetention = percent
+        decks.updateDict(deck)
+    }
+}
+
 /** What to start with: the current settings, or the recommended ones if there are none yet. */
 fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
     val answered = studySetupJson().length() > 0
@@ -145,6 +188,8 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
         learningSteps = setup.learningSteps,
         timeBased = !(answered && suggestAll),
         defaultMinutes = defaultMinutes,
+        oncePerDay = loadRwkvOptions().oncePerDay,
+        defaultRetention = retention(DEFAULT_DECK_ID),
         decks =
             topLevelDecks().map { (name, id) ->
                 val deck = settings.decks[id]
@@ -154,6 +199,7 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
                     enabled = suggestAll || (deck?.enabled ?: (setup.defaultMinutes != null)),
                     minutes = deck?.minutes ?: defaultMinutes,
                     week = deck?.overrides?.minutesRange(),
+                    retention = retention(id),
                 )
             },
     )
@@ -210,8 +256,19 @@ fun Collection.applyOnboarding(
     }
 
     if (answers.useFsrs) updateFsrsMemory()
-    // decks without a time are only ordered by RWKV, not picked from
-    saveRwkvOptions(RwkvOptions(allDecks = !answers.useFsrs && !answers.learningSteps))
+    if (OnboardingQuestion.DUE_CARDS in answers.questions) {
+        if (hasDecks) {
+            answers.decks.forEach { setRetention(it.id, it.retention) }
+        } else {
+            // the preset new decks start with
+            val config = decks.configDictForDeckId(DEFAULT_DECK_ID)
+            config.desiredRetention = answers.defaultRetention / 100.0
+            decks.save(config)
+        }
+    }
+    saveRwkvOptions(RwkvOptions(allDecks = !answers.useFsrs, oncePerDay = answers.oncePerDay))
+    // the new answers apply from now on, not from tomorrow
+    config.remove(PULLED_TODAY_KEY)
     saveTimeBudgetSettings(settings.copy(decks = budgets))
     saveStudySetup(setup.copy(defaultMinutes = defaultMinutes))
 }

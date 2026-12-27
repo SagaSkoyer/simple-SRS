@@ -18,6 +18,11 @@ impl Collection {
         let deck = self.get_current_deck()?;
         let today = self.timing_today()?.days_elapsed;
         let info = self.storage.congrats_info(&deck, today)?;
+        // with cards due by predicted recall, one due by date may not be
+        let review_remaining = match self.pull_cards_for_queue(deck.id)? {
+            Some(pulled) => !pulled.cards.is_empty(),
+            None => info.review_remaining,
+        };
         let is_filtered_deck = deck.is_filtered();
         let deck_description = deck.rendered_description();
         let secs_until_next_learn = if info.next_learn_due == 0 {
@@ -29,7 +34,7 @@ impl Collection {
         };
         Ok(anki_proto::scheduler::CongratsInfoResponse {
             learn_remaining: info.learn_count,
-            review_remaining: info.review_remaining,
+            review_remaining,
             new_remaining: info.new_remaining,
             have_sched_buried: info.have_sched_buried,
             have_user_buried: info.have_user_buried,

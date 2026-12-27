@@ -5,15 +5,15 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0a0f0c,#eefaf4);--q:light-dark(#5fd6a8,#00704a);--end:light-dark(#ffd6e0,#6b2a3d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif}
-main{max-width:1000px;margin:auto;padding:28px 16px 48px}h1{font-size:34px;line-height:1.05;margin:0 0 12px}
+main{max-width:1240px;margin:auto;padding:28px 16px 48px}h1{font-size:34px;line-height:1.05;margin:0 0 12px}
 .key{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0 0 20px;padding:0;list-style:none;font-size:14px}.key li{display:flex;align-items:center;gap:8px}
 .key i{width:22px;height:14px;border:1.5px solid var(--ink);border-radius:3px;background:var(--q)}.key .e{background:var(--end);border-radius:7px}.key .c{width:13px;height:13px;border-radius:0;background:none;transform:rotate(45deg)}
-figure{margin:0}.scroll{overflow-x:auto}svg{display:block;width:100%;min-width:760px;height:auto}
+figure{margin:0}.scroll{overflow-x:auto}svg{display:block;width:100%;min-width:1000px;height:auto}
 figcaption{margin-top:20px;max-width:68ch}text{fill:var(--ink)}.b{font-size:15px;font-weight:700}.s{font-size:14px}.l{font-size:14px;font-weight:600}
 .q,.end,.chk{stroke:var(--ink);stroke-width:1.5}.q{fill:var(--q)}.end{fill:var(--end)}.chk{fill:var(--bg)}.ln{fill:none;stroke:var(--ink);stroke-width:1.5}.ah{fill:var(--ink)}
 </style></head><body><main><h1>Simple SRS onboarding</h1>
 <ul class="key"><li><i></i>Question the user sees</li><li><i class="c"></i>Check the app makes</li><li><i class="e"></i>Start or end</li><li>★ Recommended</li></ul>
-<figure><div class="scroll" tabindex="0" aria-label="Flowchart"><svg viewBox="0 0 900 1610" role="img" aria-label="Flowchart of the Simple SRS onboarding, from launch through the questions to saved answers"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs><polyline points="160,86 160,112 450,112" class="ln"/>
+<figure><div class="scroll" tabindex="0" aria-label="Flowchart"><svg viewBox="0 0 1200 1610" role="img" aria-label="Flowchart of the Simple SRS onboarding, from launch through the questions to saved answers"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs><polyline points="160,86 160,112 450,112" class="ln"/>
 <polyline points="450,86 450,134" class="ln" marker-end="url(#a)"/>
 <polyline points="305,200 290,200" class="ln" marker-end="url(#a)"/>
 <text x="298" y="190" text-anchor="middle" class="l">No</text>
@@ -40,15 +40,20 @@ figcaption{margin-top:20px;max-width:68ch}text{fill:var(--ink)}.b{font-size:15px
 <text x="460" y="1015" text-anchor="start" class="l">Either answer</text>
 <polyline points="450,1134 450,1184" class="ln" marker-end="url(#a)"/>
 <text x="460" y="1160" text-anchor="start" class="l">Time-based study</text>
-<polyline points="580,1085 885,1085 885,1450" class="ln"/>
+<polyline points="580,1085 1040,1085 1040,1114" class="ln" marker-end="url(#a)"/>
 <text x="595" y="1075" text-anchor="start" class="l">Classic Anki</text>
+<polyline points="1040,1246 1040,1274" class="ln" marker-end="url(#a)"/>
+<text x="1050" y="1265" text-anchor="start" class="l">Yes</text>
+<polyline points="1040,1386 1040,1450" class="ln"/>
+<polyline points="1185,1180 1190,1180 1190,1490 585,1490" class="ln" marker-end="url(#a)"/>
+<text x="1180" y="1430" text-anchor="end" class="l">No: FSRS</text>
 <polyline points="305,1250 160,1250 160,1286" class="ln" marker-end="url(#a)"/>
 <text x="235" y="1240" text-anchor="middle" class="l">Yes</text>
 <polyline points="595,1250 740,1250 740,1286" class="ln" marker-end="url(#a)"/>
 <text x="665" y="1240" text-anchor="middle" class="l">No</text>
 <polyline points="160,1374 160,1450 315,1450" class="ln" marker-end="url(#a)"/>
 <polyline points="740,1374 740,1450" class="ln"/>
-<polyline points="885,1450 585,1450" class="ln" marker-end="url(#a)"/>
+<polyline points="1040,1450 585,1450" class="ln" marker-end="url(#a)"/>
 <polyline points="450,1506 450,1542" class="ln" marker-end="url(#a)"/>
 <rect x="35.0" y="20.0" width="250" height="66" rx="33.0" class="end"/>
 <text x="160" y="49" text-anchor="middle" class="b">Desktop</text>
@@ -105,6 +110,15 @@ figcaption{margin-top:20px;max-width:68ch}text{fill:var(--ink)}.b{font-size:15px
 <text x="740" y="1316" text-anchor="middle" class="b">How long do you want to</text>
 <text x="740" y="1337" text-anchor="middle" class="b">study each day?</text>
 <text x="740" y="1355" text-anchor="middle" class="s">One time for every deck</text>
+<polygon points="895,1180 1040,1114 1185,1180 1040,1246" class="chk"/>
+<text x="1040" y="1175" text-anchor="middle" class="b">Neural net pulls</text>
+<text x="1040" y="1196" text-anchor="middle" class="b">the due cards?</text>
+<rect x="905.0" y="1274.0" width="270" height="112" rx="8" class="q"/>
+<text x="1040" y="1298" text-anchor="middle" class="b">How do you want due</text>
+<text x="1040" y="1319" text-anchor="middle" class="b">cards to be calculated?</text>
+<text x="1040" y="1337" text-anchor="middle" class="s">Once a day / As I review</text>
+<text x="1040" y="1355" text-anchor="middle" class="s">+ desired retention</text>
+<text x="1040" y="1373" text-anchor="middle" class="s">per deck</text>
 <rect x="315.0" y="1394.0" width="270" height="112" rx="56.0" class="end"/>
 <text x="450" y="1437" text-anchor="middle" class="b">Finish: answers saved</text>
 <text x="450" y="1456" text-anchor="middle" class="s">A new user with no decks</text>

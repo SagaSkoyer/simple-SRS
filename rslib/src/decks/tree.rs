@@ -274,7 +274,10 @@ impl Collection {
             let parent_limits = self
                 .get_config_bool(BoolKey::ApplyAllParentLimits)
                 .then(Default::default);
-            let counts = self.due_counts(days_elapsed, learn_cutoff)?;
+            let mut counts = self.due_counts(days_elapsed, learn_cutoff)?;
+            if days_elapsed == timing_today.days_elapsed {
+                self.add_pulled_counts(&mut counts)?;
+            }
             let dconf = self.storage.get_deck_config_map()?;
             add_counts(&mut tree, &counts);
             let limits = remaining_limits_map(

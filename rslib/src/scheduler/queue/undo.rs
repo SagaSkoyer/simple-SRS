@@ -37,6 +37,11 @@ impl Collection {
                         queues.remove_intraday_learning_card(learning.id);
                     }
                     queues.push_undo_entry(update.entry);
+                    if queues.pull.is_some() {
+                        // the cards may have been picked again since
+                        queues.recount();
+                        queues.answered = queues.answered.saturating_sub(1);
+                    }
                 }
 
                 if let Some(card_queues) = self.state.card_queues.as_mut() {
@@ -63,6 +68,10 @@ impl Collection {
                         queues.insert_intraday_learning_card(learning);
                     }
                     queues.restore_cutoff(&update.cutoff_snapshot);
+                    if queues.pull.is_some() {
+                        queues.recount();
+                        queues.answered += 1;
+                    }
                 }
                 self.save_undo(UndoableQueueChange::CardAnswered(update));
 
