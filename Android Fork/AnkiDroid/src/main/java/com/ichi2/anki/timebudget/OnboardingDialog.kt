@@ -161,6 +161,7 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
             OnboardingQuestion.USED_ANKI -> drawUsedAnki()
             OnboardingQuestion.REASON -> drawReason()
             OnboardingQuestion.PREDICTION -> drawPrediction()
+            OnboardingQuestion.ORDERING -> drawOrdering()
             OnboardingQuestion.TARGET -> drawTarget()
             OnboardingQuestion.MINUTES -> if (answers.asksEachDeck) drawDeckMinutes() else drawDefaultMinutes()
         }
@@ -262,6 +263,15 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
             Option(false, R.string.onboarding_neural_net, R.string.onboarding_neural_net_help, recommended = true),
             Option(true, R.string.onboarding_fsrs, R.string.onboarding_fsrs_help),
         ) { copy(useFsrs = it) }
+    }
+
+    private fun drawOrdering() {
+        binding.question.setText(R.string.onboarding_ordering)
+        choice(
+            answers.learningSteps,
+            Option(false, R.string.onboarding_neural_net, recommended = true),
+            Option(true, R.string.onboarding_ordering_steps),
+        ) { copy(learningSteps = it) }
     }
 
     private fun drawTarget() {

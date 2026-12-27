@@ -16,11 +16,13 @@
     <string name="onboarding_reason">Why are you here?</string>
     <string name="onboarding_reason_time">To use the Simple SRS time-based reviews</string>
     <string name="onboarding_reason_rwkv">Just for RWKV-based scheduling, otherwise stock Anki</string>
-    <string name="onboarding_prediction">How should Simple SRS predict what you\'ll remember?</string>
+    <string name="onboarding_prediction">How should Simple SRS pull the due cards for today?</string>
     <string name="onboarding_neural_net">Neural net (RWKV)</string>
     <string name="onboarding_neural_net_help">More accurate algorithm</string>
     <string name="onboarding_fsrs">FSRS</string>
     <string name="onboarding_fsrs_help">Anki\'s standard algorithm</string>
+    <string name="onboarding_ordering">How should cards, due today, be ordered?</string>
+    <string name="onboarding_ordering_steps">Classic Anki learning steps</string>
     <string name="onboarding_target">How do you want to set your daily studying?</string>
     <string name="onboarding_time_based">Time-based study</string>
     <string name="onboarding_time_based_help">Study for a specified amount of minutes per deck each day</string>

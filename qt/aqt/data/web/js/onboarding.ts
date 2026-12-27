@@ -18,6 +18,8 @@ interface OnboardingState {
     // only for the neural net
     forTime: boolean | null;
     useFsrs: boolean;
+    // asked if the neural net was chosen
+    learningSteps: boolean;
     timeBased: boolean;
     ankiconnect: boolean;
     defaultMinutes: number;
@@ -52,31 +54,32 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     // The state with the questions that the reason for being here has already
     // answered. Kept apart, so changing the reason brings back earlier answers.
     function answers(): OnboardingState {
-        if (!state.usedAnki || state.forTime === null) {
-            return state;
+        const given = { ...state };
+        if (state.usedAnki && state.forTime !== null) {
+            given.timeBased = state.forTime;
+            given.useFsrs = state.forTime && state.useFsrs;
+            given.learningSteps = state.forTime && state.learningSteps;
         }
-        return {
-            ...state,
-            timeBased: state.forTime,
-            useFsrs: state.forTime && state.useFsrs,
-        };
+        given.learningSteps = given.learningSteps && !given.useFsrs;
+        return given;
     }
 
     function questions(): (() => [string, HTMLElement[]])[] {
         const list = [usedAnki];
+        const pulling = state.useFsrs ? [prediction] : [prediction, ordering];
         if (!state.usedAnki) {
-            list.push(prediction, target);
+            list.push(...pulling, target);
         } else if (state.forTime === false) {
             list.push(reason);
         } else {
-            list.push(reason, prediction);
+            list.push(reason, ...pulling);
         }
         list.push(ankiconnect);
         return answers().timeBased ? [...list, minutes] : list;
     }
 
     function choice(
-        key: "usedAnki" | "forTime" | "useFsrs" | "timeBased" | "ankiconnect",
+        key: "usedAnki" | "forTime" | "useFsrs" | "learningSteps" | "timeBased" | "ankiconnect",
         options: OnboardingOption[],
     ): HTMLElement {
         const group = element("div", { className: "options" });
@@ -233,6 +236,15 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                     recommended: true,
                 },
                 { value: true, title: tr.fsrs, help: tr.fsrsHelp },
+            ]),
+        ]];
+    }
+
+    function ordering(): [string, HTMLElement[]] {
+        return [tr.ordering, [
+            choice("learningSteps", [
+                { value: false, title: tr.neuralNet, recommended: true },
+                { value: true, title: tr.orderingSteps },
             ]),
         ]];
     }

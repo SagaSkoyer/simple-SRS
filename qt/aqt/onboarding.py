@@ -57,6 +57,9 @@ class Answers:
     use_fsrs: bool
     time_based: bool
     ankiconnect: bool = True
+    # only asked if RWKV was chosen: it picks the day's cards, but they are
+    # ordered by Anki's learning steps
+    learning_steps: bool = False
     # time for each deck without a time of its own
     default_minutes: int = DEFAULT_MINUTES
     # only for someone who has used Anki before, and has decks
@@ -69,6 +72,7 @@ class Answers:
             use_fsrs=bool(data["useFsrs"]),
             time_based=bool(data["timeBased"]),
             ankiconnect=bool(data["ankiconnect"]),
+            learning_steps=bool(data["learningSteps"]),
             default_minutes=int(data["defaultMinutes"]),
             decks={
                 DeckId(int(deck["id"])): DeckAnswer(
@@ -130,6 +134,7 @@ def page_state(col: Collection) -> dict[str, Any]:
         "usedAnki": setup.used_anki,
         "forTime": for_time,
         "useFsrs": setup.use_fsrs,
+        "learningSteps": setup.learning_steps,
         "timeBased": time_based,
         "defaultMinutes": default_minutes,
         "maxMinutes": MAX_MINUTES,
@@ -174,6 +179,7 @@ def apply_answers(col: Collection, answers: Answers) -> None:
     setup = load_setup(col)
     setup.used_anki = answers.used_anki
     setup.use_fsrs = answers.use_fsrs
+    setup.learning_steps = answers.learning_steps and not answers.use_fsrs
     settings = load_settings(col)
     if not answers.time_based:
         # the times are kept, in case the answer changes
@@ -194,7 +200,9 @@ def apply_answers(col: Collection, answers: Answers) -> None:
 
     if answers.use_fsrs:
         _update_fsrs_memory(col)
-    save_options(col, RwkvOptions(all_decks=not answers.use_fsrs))
+    # decks without a time are only ordered by RWKV, not picked from
+    by_recall = not answers.use_fsrs and not setup.learning_steps
+    save_options(col, RwkvOptions(all_decks=by_recall))
     save_settings(col, settings)
     save_setup(col, setup)
 
@@ -212,6 +220,8 @@ def _strings() -> dict[str, str]:
         "neuralNetHelp": tr.qt_misc_onboarding_neural_net_help(),
         "fsrs": tr.qt_misc_onboarding_fsrs(),
         "fsrsHelp": tr.qt_misc_onboarding_fsrs_help(),
+        "ordering": tr.qt_misc_onboarding_ordering(),
+        "orderingSteps": tr.qt_misc_onboarding_ordering_steps(),
         "target": tr.qt_misc_onboarding_target(),
         "timeBased": tr.qt_misc_onboarding_time_based(),
         "timeBasedHelp": tr.qt_misc_onboarding_time_based_help(),

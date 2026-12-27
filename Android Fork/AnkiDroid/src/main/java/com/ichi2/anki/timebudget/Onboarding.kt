@@ -23,6 +23,11 @@ data class StudySetup(
     val usedAnki: Boolean? = null,
     /** Predict recall with FSRS instead of RWKV-Instant in time budgets. */
     val useFsrs: Boolean = false,
+    /**
+     * With RWKV-Instant, show cards in their learning steps when the step is due rather than by
+     * predicted recall.
+     */
+    val learningSteps: Boolean = false,
     /** Time of each top-level deck without a budget of its own; null gives such decks no budget. */
     val defaultMinutes: Int? = null,
 ) {
@@ -31,6 +36,7 @@ data class StudySetup(
         JSONObject(original.toString())
             .put("usedAnki", usedAnki ?: JSONObject.NULL)
             .put("useFsrs", useFsrs)
+            .put("learningSteps", learningSteps)
             .put("defaultMinutes", defaultMinutes ?: JSONObject.NULL)
 
     companion object {
@@ -38,6 +44,7 @@ data class StudySetup(
             StudySetup(
                 usedAnki = data.opt("usedAnki") as? Boolean,
                 useFsrs = data.optBoolean("useFsrs", false),
+                learningSteps = data.optBoolean("learningSteps", false),
                 defaultMinutes = (data.opt("defaultMinutes") as? Number)?.toInt(),
             )
     }
@@ -55,6 +62,9 @@ enum class OnboardingQuestion {
     /** Why someone who has used Anki is here. */
     REASON,
     PREDICTION,
+
+    /** How to order the day's cards. Asked if RWKV picks them. */
+    ORDERING,
     TARGET,
     MINUTES,
 }
@@ -77,6 +87,8 @@ data class OnboardingAnswers(
      */
     val forTime: Boolean? = null,
     val useFsrs: Boolean = false,
+    /** Order the day's cards by Anki's learning steps rather than RWKV. */
+    val learningSteps: Boolean = false,
     val timeBased: Boolean = true,
     /** Time for each deck without a time of its own. */
     val defaultMinutes: Int = DEFAULT_MINUTES,
@@ -93,20 +105,19 @@ data class OnboardingAnswers(
         if (usedAnki != true || forTime == null) {
             this
         } else {
-            copy(timeBased = forTime, useFsrs = forTime && useFsrs)
-        }
+            copy(timeBased = forTime, useFsrs = forTime && useFsrs, learningSteps = forTime && learningSteps)
+        }.let { it.copy(learningSteps = it.learningSteps && !it.useFsrs) }
 
     val questions: List<OnboardingQuestion>
         get() =
             buildList {
                 if (!skipUsedAnki) add(OnboardingQuestion.USED_ANKI)
-                if (usedAnki != true) {
+                if (usedAnki == true) add(OnboardingQuestion.REASON)
+                if (usedAnki != true || forTime != false) {
                     add(OnboardingQuestion.PREDICTION)
-                    add(OnboardingQuestion.TARGET)
-                } else {
-                    add(OnboardingQuestion.REASON)
-                    if (forTime != false) add(OnboardingQuestion.PREDICTION)
+                    if (!useFsrs) add(OnboardingQuestion.ORDERING)
                 }
+                if (usedAnki != true) add(OnboardingQuestion.TARGET)
                 if (resolved().timeBased) add(OnboardingQuestion.MINUTES)
             }
 
@@ -144,6 +155,7 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
         // worked out from the other answers; FSRS with due card counts fits neither reason
         forTime = timeBased.takeIf { setup.usedAnki == true && (timeBased || !setup.useFsrs) },
         useFsrs = setup.useFsrs,
+        learningSteps = setup.learningSteps,
         timeBased = timeBased,
         defaultMinutes = defaultMinutes,
         decks =
@@ -185,7 +197,7 @@ fun Collection.applyOnboarding(
         decks.select(decks.id(placeholderDeck))
     }
 
-    val setup = loadStudySetup().copy(usedAnki = usedAnki, useFsrs = answers.useFsrs)
+    val setup = loadStudySetup().copy(usedAnki = usedAnki, useFsrs = answers.useFsrs, learningSteps = answers.learningSteps)
     val settings = loadTimeBudgetSettings()
 
     fun withDecksEnabled(enabled: Boolean) = settings.decks.mapValues { (_, deck) -> deck.copy(enabled = enabled) }
@@ -211,7 +223,8 @@ fun Collection.applyOnboarding(
     }
 
     if (answers.useFsrs) updateFsrsMemory()
-    saveRwkvOptions(RwkvOptions(allDecks = !answers.useFsrs))
+    // decks without a time are only ordered by RWKV, not picked from
+    saveRwkvOptions(RwkvOptions(allDecks = !answers.useFsrs && !answers.learningSteps))
     saveTimeBudgetSettings(settings.copy(decks = budgets))
     saveStudySetup(setup.copy(defaultMinutes = defaultMinutes))
 }

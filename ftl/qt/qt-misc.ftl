@@ -156,11 +156,15 @@ qt-misc-onboarding-no = No
 qt-misc-onboarding-reason = Why are you here?
 qt-misc-onboarding-reason-time = To use the Simple SRS time-based reviews
 qt-misc-onboarding-reason-rwkv = Just for RWKV-based scheduling, otherwise stock Anki
-qt-misc-onboarding-prediction = How should Simple SRS predict what you'll remember?
+qt-misc-onboarding-prediction = How should Simple SRS pull the due cards for today?
 qt-misc-onboarding-neural-net = Neural net (RWKV)
 qt-misc-onboarding-neural-net-help = More accurate algorithm
 qt-misc-onboarding-fsrs = FSRS
 qt-misc-onboarding-fsrs-help = Anki's standard algorithm
+# Asked if the neural net was chosen. The answers are
+# qt-misc-onboarding-neural-net and the string below.
+qt-misc-onboarding-ordering = How should cards, due today, be ordered?
+qt-misc-onboarding-ordering-steps = Classic Anki learning steps
 qt-misc-onboarding-target = How do you want to set your daily studying?
 qt-misc-onboarding-time-based = Time-based study
 qt-misc-onboarding-time-based-help = Study for a specified amount of minutes per deck each day

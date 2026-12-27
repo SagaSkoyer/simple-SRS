@@ -16,6 +16,7 @@ import com.ichi2.anki.R
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.timebudget.OnboardingQuestion.MINUTES
+import com.ichi2.anki.timebudget.OnboardingQuestion.ORDERING
 import com.ichi2.anki.timebudget.OnboardingQuestion.PREDICTION
 import com.ichi2.anki.timebudget.OnboardingQuestion.REASON
 import com.ichi2.anki.timebudget.OnboardingQuestion.TARGET
@@ -39,13 +40,31 @@ class OnboardingTest : RobolectricTest() {
     @Test
     fun `the reason decides what an Anki user is asked`() {
         val ankiUser = OnboardingAnswers(usedAnki = true)
-        assertEquals(listOf(USED_ANKI, REASON, PREDICTION, MINUTES), ankiUser.copy(forTime = true).questions)
+        assertEquals(listOf(USED_ANKI, REASON, PREDICTION, ORDERING, MINUTES), ankiUser.copy(forTime = true).questions)
         assertEquals(listOf(USED_ANKI, REASON), ankiUser.copy(forTime = false).questions)
         assertEquals(
-            listOf(USED_ANKI, PREDICTION, TARGET, MINUTES),
+            listOf(USED_ANKI, PREDICTION, ORDERING, TARGET, MINUTES),
             OnboardingAnswers(usedAnki = false).questions,
             "a newcomer is not asked for one",
         )
+    }
+
+    @Test
+    fun `the order is only asked if RWKV was chosen`() {
+        val newcomer = OnboardingAnswers(usedAnki = false, learningSteps = true)
+        assertTrue(ORDERING in newcomer.questions)
+        assertTrue(newcomer.resolved().learningSteps)
+        val fsrs = newcomer.copy(useFsrs = true)
+        assertFalse(ORDERING in fsrs.questions)
+        assertFalse(fsrs.resolved().learningSteps)
+    }
+
+    @Test
+    fun `learning steps leave the order of decks without a time alone`() {
+        apply(OnboardingAnswers(usedAnki = false, learningSteps = true))
+        assertTrue(col.loadStudySetup().learningSteps)
+        assertTrue(col.loadOnboardingAnswers().learningSteps)
+        assertFalse(col.loadRwkvOptions().allDecks)
     }
 
     @Test
@@ -174,8 +193,8 @@ class OnboardingTest : RobolectricTest() {
             dialog.pick(R.string.onboarding_yes)
             dialog.next.performClick()
             dialog.pick(R.string.onboarding_reason_time)
-            dialog.next.performClick()
-            dialog.next.performClick()
+            // past the questions on pulling and ordering cards
+            repeat(3) { dialog.next.performClick() }
             val field = dialog.views().filterIsInstance<EditText>().single()
             field.setText("0")
             dialog.next.performClick()

@@ -145,6 +145,25 @@ def test_reopening_shows_why_an_anki_user_is_here(
     assert page_state(col)["forTime"] is for_time
 
 
+def test_learning_steps_are_kept_only_with_rwkv(col: Collection) -> None:
+    did = _deck(col, "One")
+    answers = Answers(
+        used_anki=False, use_fsrs=False, time_based=True, learning_steps=True
+    )
+    apply_answers(col, answers)
+    assert load_setup(col).learning_steps
+    assert page_state(col)["learningSteps"] is True
+    # Anki's own order is left alone in decks without a time
+    assert not load_options(col).all_decks
+    # RWKV still picks the cards of a deck with one
+    assert not load_setup(col).use_fsrs
+    assert did in _budgets(col)
+
+    answers.use_fsrs = True
+    apply_answers(col, answers)
+    assert not load_setup(col).learning_steps
+
+
 def test_newcomer_has_no_reason_to_show(col: Collection) -> None:
     apply_answers(col, Answers(used_anki=False, use_fsrs=False, time_based=True))
     assert page_state(col)["forTime"] is None
