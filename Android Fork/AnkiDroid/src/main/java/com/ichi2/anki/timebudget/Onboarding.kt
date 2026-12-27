@@ -58,9 +58,6 @@ fun Collection.saveStudySetup(setup: StudySetup) = config.set(STUDY_SETUP_KEY, s
 
 enum class OnboardingQuestion {
     USED_ANKI,
-
-    /** Why someone who has used Anki is here. */
-    REASON,
     PREDICTION,
 
     /** How to order the day's cards. Asked if RWKV picks them. */
@@ -81,11 +78,6 @@ data class OnboardingDeck(
 /** The answers so far. */
 data class OnboardingAnswers(
     val usedAnki: Boolean? = null,
-    /**
-     * Asked of someone who has used Anki: here for time-based study, or only for the neural net.
-     * Use [resolved] for the questions this answers.
-     */
-    val forTime: Boolean? = null,
     val useFsrs: Boolean = false,
     /** Order the day's cards by Anki's learning steps rather than RWKV. */
     val learningSteps: Boolean = false,
@@ -98,27 +90,19 @@ data class OnboardingAnswers(
     val skipUsedAnki: Boolean = false,
 ) {
     /**
-     * The answers with the ones [forTime] implies filled in. Kept apart, so changing the reason
-     * brings back earlier answers.
+     * The answers without the one to a question that is not asked. Kept apart, so going back to
+     * RWKV brings back the earlier answer.
      */
-    fun resolved(): OnboardingAnswers =
-        if (usedAnki != true || forTime == null) {
-            this
-        } else {
-            copy(timeBased = forTime, useFsrs = forTime && useFsrs, learningSteps = forTime && learningSteps)
-        }.let { it.copy(learningSteps = it.learningSteps && !it.useFsrs) }
+    fun resolved(): OnboardingAnswers = copy(learningSteps = learningSteps && !useFsrs)
 
     val questions: List<OnboardingQuestion>
         get() =
             buildList {
                 if (!skipUsedAnki) add(OnboardingQuestion.USED_ANKI)
-                if (usedAnki == true) add(OnboardingQuestion.REASON)
-                if (usedAnki != true || forTime != false) {
-                    add(OnboardingQuestion.PREDICTION)
-                    if (!useFsrs) add(OnboardingQuestion.ORDERING)
-                }
-                if (usedAnki != true) add(OnboardingQuestion.TARGET)
-                if (resolved().timeBased) add(OnboardingQuestion.MINUTES)
+                add(OnboardingQuestion.PREDICTION)
+                if (!useFsrs) add(OnboardingQuestion.ORDERING)
+                add(OnboardingQuestion.TARGET)
+                if (timeBased) add(OnboardingQuestion.MINUTES)
             }
 
     /** Whether each deck gets a time of its own, rather than one time for all of them. */
@@ -128,7 +112,6 @@ data class OnboardingAnswers(
     fun isAnswered(question: OnboardingQuestion): Boolean =
         when (question) {
             OnboardingQuestion.USED_ANKI -> usedAnki != null
-            OnboardingQuestion.REASON -> forTime != null
             else -> true
         }
 }
@@ -149,14 +132,11 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
     // with no time set anywhere, suggest one for every deck
     val suggestAll = setup.defaultMinutes == null && !settings.anyDeckEnabled()
     val defaultMinutes = setup.defaultMinutes ?: DEFAULT_MINUTES
-    val timeBased = !(answered && suggestAll)
     return OnboardingAnswers(
         usedAnki = setup.usedAnki,
-        // worked out from the other answers; FSRS with due card counts fits neither reason
-        forTime = timeBased.takeIf { setup.usedAnki == true && (timeBased || !setup.useFsrs) },
         useFsrs = setup.useFsrs,
         learningSteps = setup.learningSteps,
-        timeBased = timeBased,
+        timeBased = !(answered && suggestAll),
         defaultMinutes = defaultMinutes,
         decks =
             topLevelDecks().map { (name, id) ->

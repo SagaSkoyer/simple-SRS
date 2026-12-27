@@ -159,7 +159,6 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         binding.content.removeAllViews()
         when (question) {
             OnboardingQuestion.USED_ANKI -> drawUsedAnki()
-            OnboardingQuestion.REASON -> drawReason()
             OnboardingQuestion.PREDICTION -> drawPrediction()
             OnboardingQuestion.ORDERING -> drawOrdering()
             OnboardingQuestion.TARGET -> drawTarget()
@@ -245,15 +244,6 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
             Option(true, R.string.onboarding_yes),
             Option(false, R.string.onboarding_no),
         ) { copy(usedAnki = it) }
-    }
-
-    private fun drawReason() {
-        binding.question.setText(R.string.onboarding_reason)
-        choice(
-            answers.forTime,
-            Option(true, R.string.onboarding_reason_time),
-            Option(false, R.string.onboarding_reason_rwkv),
-        ) { copy(forTime = it) }
     }
 
     private fun drawPrediction() {

@@ -125,26 +125,6 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
     assert two not in _budgets(col)
 
 
-@pytest.mark.parametrize(
-    "use_fsrs,time_based,for_time",
-    [
-        (False, True, True),
-        (True, True, True),
-        (False, False, False),
-        # chosen before the reason was asked, and fits neither
-        (True, False, None),
-    ],
-)
-def test_reopening_shows_why_an_anki_user_is_here(
-    col: Collection, use_fsrs: bool, time_based: bool, for_time: bool | None
-) -> None:
-    assert page_state(col)["forTime"] is None
-    apply_answers(
-        col, Answers(used_anki=True, use_fsrs=use_fsrs, time_based=time_based)
-    )
-    assert page_state(col)["forTime"] is for_time
-
-
 def test_learning_steps_are_kept_only_with_rwkv(col: Collection) -> None:
     did = _deck(col, "One")
     answers = Answers(
@@ -162,11 +142,6 @@ def test_learning_steps_are_kept_only_with_rwkv(col: Collection) -> None:
     answers.use_fsrs = True
     apply_answers(col, answers)
     assert not load_setup(col).learning_steps
-
-
-def test_newcomer_has_no_reason_to_show(col: Collection) -> None:
-    apply_answers(col, Answers(used_anki=False, use_fsrs=False, time_based=True))
-    assert page_state(col)["forTime"] is None
 
 
 def test_due_counts_turn_every_time_off_but_keep_it(col: Collection) -> None:

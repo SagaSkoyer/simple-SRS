@@ -13,9 +13,6 @@
     <string name="onboarding_used_anki">Have you used Anki before?</string>
     <string name="onboarding_yes">Yes</string>
     <string name="onboarding_no">No</string>
-    <string name="onboarding_reason">Why are you here?</string>
-    <string name="onboarding_reason_time">To use the Simple SRS time-based reviews</string>
-    <string name="onboarding_reason_rwkv">Just for RWKV-based scheduling, otherwise stock Anki</string>
     <string name="onboarding_prediction">How should Simple SRS pull the due cards for today?</string>
     <string name="onboarding_neural_net">Neural net (RWKV)</string>
     <string name="onboarding_neural_net_help">More accurate algorithm</string>

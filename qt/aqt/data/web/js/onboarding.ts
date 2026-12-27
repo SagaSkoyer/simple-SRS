@@ -14,9 +14,6 @@ interface OnboardingDeck {
 
 interface OnboardingState {
     usedAnki: boolean | null;
-    // asked of someone who has used Anki: here for time-based study, or
-    // only for the neural net
-    forTime: boolean | null;
     useFsrs: boolean;
     // asked if the neural net was chosen
     learningSteps: boolean;
@@ -51,35 +48,25 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     const form = document.getElementById("onboarding") as HTMLFormElement;
     let step = 0;
 
-    // The state with the questions that the reason for being here has already
-    // answered. Kept apart, so changing the reason brings back earlier answers.
+    // The state with the answer to a question that is not asked left out. Kept
+    // apart, so going back to the neural net brings back the earlier answer.
     function answers(): OnboardingState {
-        const given = { ...state };
-        if (state.usedAnki && state.forTime !== null) {
-            given.timeBased = state.forTime;
-            given.useFsrs = state.forTime && state.useFsrs;
-            given.learningSteps = state.forTime && state.learningSteps;
-        }
-        given.learningSteps = given.learningSteps && !given.useFsrs;
-        return given;
+        return { ...state, learningSteps: state.learningSteps && !state.useFsrs };
     }
 
     function questions(): (() => [string, HTMLElement[]])[] {
-        const list = [usedAnki];
-        const pulling = state.useFsrs ? [prediction] : [prediction, ordering];
-        if (!state.usedAnki) {
-            list.push(...pulling, target);
-        } else if (state.forTime === false) {
-            list.push(reason);
-        } else {
-            list.push(reason, ...pulling);
-        }
-        list.push(ankiconnect);
-        return answers().timeBased ? [...list, minutes] : list;
+        return [
+            usedAnki,
+            prediction,
+            ...(state.useFsrs ? [] : [ordering]),
+            ankiconnect,
+            target,
+            ...(state.timeBased ? [minutes] : []),
+        ];
     }
 
     function choice(
-        key: "usedAnki" | "forTime" | "useFsrs" | "learningSteps" | "timeBased" | "ankiconnect",
+        key: "usedAnki" | "useFsrs" | "learningSteps" | "timeBased" | "ankiconnect",
         options: OnboardingOption[],
     ): HTMLElement {
         const group = element("div", { className: "options" });
@@ -217,15 +204,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         ]];
     }
 
-    function reason(): [string, HTMLElement[]] {
-        return [tr.reason, [
-            choice("forTime", [
-                { value: true, title: tr.reasonTime },
-                { value: false, title: tr.reasonRwkv },
-            ]),
-        ]];
-    }
-
     function prediction(): [string, HTMLElement[]] {
         return [tr.prediction, [
             choice("useFsrs", [
@@ -312,8 +290,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         }
         back.hidden = step === 0;
         next.textContent = step === count - 1 ? tr.finish : tr.continue;
-        next.disabled = state.usedAnki === null
-            || (questions()[step] === reason && state.forTime === null);
+        next.disabled = state.usedAnki === null;
     }
 
     function draw(): void {
