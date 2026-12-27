@@ -230,7 +230,11 @@ class OnboardingTest : RobolectricTest() {
         get() = requireView().findViewById(R.id.next_button)
 
     private fun OnboardingDialog.pick(title: Int) {
-        views().filterIsInstance<TextView>().single { it.text.toString() == getString(title) }.performClick()
+        // an option may have help below its title
+        views()
+            .filterIsInstance<TextView>()
+            .single { it.text.lines().first() == getString(title) }
+            .performClick()
     }
 
     private fun DeckPicker.onboarding() = supportFragmentManager.findFragmentByTag(OnboardingDialog.TAG) as? OnboardingDialog
