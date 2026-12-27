@@ -37,28 +37,35 @@ class OnboardingTest : RobolectricTest() {
     private fun budgets(): Map<DeckId, Int> = col.timeBudgetStatus().mapValues { it.value.budgetSecs / 60 }
 
     @Test
-    fun `everyone is asked the same questions`() {
-        val questions = listOf(USED_ANKI, PREDICTION, ORDERING, TARGET, MINUTES)
-        for (usedAnki in listOf(true, false)) {
-            val answers = OnboardingAnswers(usedAnki = usedAnki)
-            assertEquals(questions, answers.questions)
-            assertEquals(questions - MINUTES, answers.copy(timeBased = false).questions)
+    fun `only someone who has used Anki is asked how to pull and order cards`() {
+        val ankiUser = OnboardingAnswers(usedAnki = true)
+        assertEquals(listOf(USED_ANKI, PREDICTION, ORDERING, TARGET, MINUTES), ankiUser.questions)
+        assertEquals(listOf(USED_ANKI, PREDICTION, ORDERING, TARGET), ankiUser.copy(timeBased = false).questions)
+        assertEquals(listOf(USED_ANKI, TARGET, MINUTES), OnboardingAnswers(usedAnki = false).questions)
+    }
+
+    @Test
+    fun `a newcomer gets RWKV whatever was answered before`() {
+        for (useFsrs in listOf(true, false)) {
+            val answers = OnboardingAnswers(usedAnki = false, useFsrs = useFsrs, learningSteps = true).resolved()
+            assertFalse(answers.useFsrs)
+            assertFalse(answers.learningSteps)
         }
     }
 
     @Test
     fun `the order is only asked if RWKV was chosen`() {
-        val newcomer = OnboardingAnswers(usedAnki = false, learningSteps = true)
-        assertTrue(ORDERING in newcomer.questions)
-        assertTrue(newcomer.resolved().learningSteps)
-        val fsrs = newcomer.copy(useFsrs = true)
+        val rwkv = OnboardingAnswers(usedAnki = true, learningSteps = true)
+        assertTrue(ORDERING in rwkv.questions)
+        assertTrue(rwkv.resolved().learningSteps)
+        val fsrs = rwkv.copy(useFsrs = true)
         assertFalse(ORDERING in fsrs.questions)
         assertFalse(fsrs.resolved().learningSteps)
     }
 
     @Test
     fun `learning steps leave the order of decks without a time alone`() {
-        apply(OnboardingAnswers(usedAnki = false, learningSteps = true))
+        apply(OnboardingAnswers(usedAnki = true, learningSteps = true))
         assertTrue(col.loadStudySetup().learningSteps)
         assertTrue(col.loadOnboardingAnswers().learningSteps)
         assertFalse(col.loadRwkvOptions().allDecks)

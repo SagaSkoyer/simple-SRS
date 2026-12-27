@@ -14,8 +14,9 @@ interface OnboardingDeck {
 
 interface OnboardingState {
     usedAnki: boolean | null;
+    // only asked of someone who has used Anki
     useFsrs: boolean;
-    // asked if the neural net was chosen
+    // only asked if the neural net was chosen as well
     learningSteps: boolean;
     timeBased: boolean;
     ankiconnect: boolean;
@@ -48,17 +49,20 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     const form = document.getElementById("onboarding") as HTMLFormElement;
     let step = 0;
 
-    // The state with the answer to a question that is not asked left out. Kept
-    // apart, so going back to the neural net brings back the earlier answer.
+    // The state with RWKV in place of the answers to questions that are not
+    // asked. Kept apart, so going back brings back the earlier answers.
     function answers(): OnboardingState {
-        return { ...state, learningSteps: state.learningSteps && !state.useFsrs };
+        // a newcomer has no reason to prefer anything else
+        const useFsrs = !!state.usedAnki && state.useFsrs;
+        const learningSteps = !!state.usedAnki && !useFsrs && state.learningSteps;
+        return { ...state, useFsrs, learningSteps };
     }
 
     function questions(): (() => [string, HTMLElement[]])[] {
         return [
             usedAnki,
-            prediction,
-            ...(state.useFsrs ? [] : [ordering]),
+            ...(state.usedAnki ? [prediction] : []),
+            ...(state.usedAnki && !state.useFsrs ? [ordering] : []),
             ankiconnect,
             target,
             ...(state.timeBased ? [minutes] : []),
@@ -241,7 +245,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                     title: tr.dueCounts,
                     help: tr.dueCountsHelp,
                     // only the neural net depends on a set study time
-                    recommended: state.useFsrs ? undefined : false,
+                    recommended: answers().useFsrs ? undefined : false,
                 },
             ]),
         ]];

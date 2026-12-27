@@ -128,7 +128,11 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
 def test_learning_steps_are_kept_only_with_rwkv(col: Collection) -> None:
     did = _deck(col, "One")
     answers = Answers(
-        used_anki=False, use_fsrs=False, time_based=True, learning_steps=True
+        used_anki=True,
+        use_fsrs=False,
+        time_based=True,
+        learning_steps=True,
+        decks={did: DeckAnswer(enabled=True, minutes=30)},
     )
     apply_answers(col, answers)
     assert load_setup(col).learning_steps

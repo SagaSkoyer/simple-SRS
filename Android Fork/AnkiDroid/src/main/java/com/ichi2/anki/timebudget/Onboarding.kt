@@ -58,6 +58,8 @@ fun Collection.saveStudySetup(setup: StudySetup) = config.set(STUDY_SETUP_KEY, s
 
 enum class OnboardingQuestion {
     USED_ANKI,
+
+    /** How to pull the day's cards. Only asked of someone who has used Anki, as is [ORDERING]. */
     PREDICTION,
 
     /** How to order the day's cards. Asked if RWKV picks them. */
@@ -90,17 +92,22 @@ data class OnboardingAnswers(
     val skipUsedAnki: Boolean = false,
 ) {
     /**
-     * The answers without the one to a question that is not asked. Kept apart, so going back to
-     * RWKV brings back the earlier answer.
+     * The answers with RWKV in place of those to questions that are not asked: a newcomer has no
+     * reason to prefer anything else. Kept apart, so going back brings back the earlier answers.
      */
-    fun resolved(): OnboardingAnswers = copy(learningSteps = learningSteps && !useFsrs)
+    fun resolved(): OnboardingAnswers {
+        val fsrs = usedAnki == true && useFsrs
+        return copy(useFsrs = fsrs, learningSteps = usedAnki == true && !fsrs && learningSteps)
+    }
 
     val questions: List<OnboardingQuestion>
         get() =
             buildList {
                 if (!skipUsedAnki) add(OnboardingQuestion.USED_ANKI)
-                add(OnboardingQuestion.PREDICTION)
-                if (!useFsrs) add(OnboardingQuestion.ORDERING)
+                if (usedAnki == true) {
+                    add(OnboardingQuestion.PREDICTION)
+                    if (!useFsrs) add(OnboardingQuestion.ORDERING)
+                }
                 add(OnboardingQuestion.TARGET)
                 if (timeBased) add(OnboardingQuestion.MINUTES)
             }

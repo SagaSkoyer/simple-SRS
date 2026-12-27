@@ -274,7 +274,7 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
                 R.string.onboarding_due_counts,
                 R.string.onboarding_due_counts_help,
                 // only the neural net depends on a set study time
-                recommended = if (answers.useFsrs) null else false,
+                recommended = if (answers.resolved().useFsrs) null else false,
             ),
         ) { copy(timeBased = it) }
     }
