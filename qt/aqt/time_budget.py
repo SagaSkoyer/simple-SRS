@@ -562,6 +562,19 @@ class DeckRow:
     cog: QToolButton
 
 
+@dataclass
+class DialogData:
+    """What the dialog shows, read before it is opened."""
+
+    settings: TimeBudgetSettings
+    setup: StudySetup
+    limits: list[DeckNewLimit]
+
+    @classmethod
+    def load(cls, col: Collection) -> DialogData:
+        return cls(load_settings(col), load_setup(col), new_card_limits(col))
+
+
 class TimeBudgetDialog(QDialog):
     """Time per top-level deck and new cards per deck, with the shared limits
     behind a toggle and each deck's overrides behind its cog.
@@ -580,18 +593,16 @@ class TimeBudgetDialog(QDialog):
     # the cog only stands out for a deck that overrides something
     COG_UNSET_OPACITY = 0.3
 
-    def __init__(self, mw: aqt.main.AnkiQt) -> None:
+    def __init__(self, mw: aqt.main.AnkiQt, data: DialogData) -> None:
         super().__init__(mw)
         self.mw = mw
         self.setWindowTitle(tr.qt_misc_time_budget_title())
         disable_help_button(self)
         self.setWindowModality(Qt.WindowModality.ApplicationModal)
 
-        col = mw.col
-        assert col is not None
-        self.settings = load_settings(col)
-        self.setup = load_setup(col)
-        self.limits = new_card_limits(col)
+        self.settings = data.settings
+        self.setup = data.setup
+        self.limits = data.limits
         self.decks = [
             (deck.deck_id, deck.name) for deck in self.limits if not deck.parent_names
         ]
@@ -854,10 +865,16 @@ class TimeBudgetDialog(QDialog):
             deck.basename,
             on_edit=lambda: self._edit_limit(table_row),
             on_save=lambda limit: self._save_limit(deck.deck_id, limit),
-            on_resize=lambda: self.table.resizeRowToContents(table_row),
+            on_resize=lambda: self._resize_row(table_row),
         )
         self.table.setCellWidget(table_row, self.COL_NEW_CARDS, cell)
         self.limit_cells.append(cell)
+
+    def _resize_row(self, table_row: int) -> None:
+        # The table sizes its rows itself when it is shown. Doing it for each
+        # row while they are added takes seconds with hundreds of decks.
+        if self.isVisible() and not self.table.isRowHidden(table_row):
+            self.table.resizeRowToContents(table_row)
 
     def _set_expanded(self, names: set[str]) -> None:
         """Show the subdecks of the named decks only."""
@@ -870,7 +887,7 @@ class TimeBudgetDialog(QDialog):
             )
         for table_row, deck in enumerate(self.limits):
             hidden = not self.expanded.issuperset(deck.parent_names)
-            if hidden:
+            if hidden and self.limit_cells[table_row].editing:
                 self.limit_cells[table_row].stop_editing()
             self.table.setRowHidden(table_row, hidden)
 
@@ -1382,8 +1399,16 @@ class DeckOverridesPage(QWidget):
         )
 
 
-def open_time_budget_dialog(mw: aqt.main.AnkiQt) -> TimeBudgetDialog:
-    return TimeBudgetDialog(mw)
+def open_time_budget_dialog(mw: aqt.main.AnkiQt) -> None:
+    # Another operation may hold the collection, so it is read in the
+    # background to keep the window responsive. It does not take its turn
+    # behind the other operations, as one may be replaying the review log for
+    # RWKV, which leaves the collection free to read.
+    QueryOp(
+        parent=mw,
+        op=DialogData.load,
+        success=lambda data: TimeBudgetDialog(mw, data),
+    ).with_progress().without_collection().run_in_background()
 
 
 # How long to leave the window alone before scoring the next batch. The

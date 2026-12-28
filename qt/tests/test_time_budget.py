@@ -349,7 +349,9 @@ def dialog(qapp, mw, monkeypatch):
     monkeypatch.setattr(time_budget, "CollectionOp", ImmediateOp)
     monkeypatch.setattr(time_budget, "restoreGeom", lambda *_args: None)
     monkeypatch.setattr(time_budget, "saveGeom", lambda *_args: None)
-    dialog = time_budget.TimeBudgetDialog(window)
+    dialog = time_budget.TimeBudgetDialog(
+        window, time_budget.DialogData.load(window.col)
+    )
     yield dialog
     dialog.close()
     window.col.close()
@@ -406,3 +408,33 @@ def test_ok_saves_a_limit_that_is_still_being_edited(dialog) -> None:
     limits = {deck.name: deck for deck in new_card_limits(col)}
     assert limits["Languages"].override == 40
     assert limits["Other"].override is None
+
+
+def test_rows_are_only_sized_once_the_dialog_is_shown(dialog, monkeypatch) -> None:
+    """Sizing each row as it is added is slow with hundreds of decks."""
+    from aqt import time_budget
+    from aqt.qt import QTableWidget
+
+    resized: list[int] = []
+    monkeypatch.setattr(
+        QTableWidget, "resizeRowToContents", lambda _table, row: resized.append(row)
+    )
+    data = time_budget.DialogData.load(dialog.mw.col)
+    second = time_budget.TimeBudgetDialog(dialog.mw, data)
+    try:
+        assert not resized
+        # a shown row still grows for the buttons below its limit
+        row = _row_of(second, "Other")
+        second.limit_cells[row].value.click()
+        assert row in resized
+    finally:
+        second.close()
+
+
+def test_a_subdeck_row_fits_its_note_when_expanded(dialog) -> None:
+    child = _row_of(dialog, "Languages::Spanish")
+    dialog.limits[child].today = 5
+    dialog._show_limits()
+    dialog.arrows["Languages"].click()
+    cell = dialog.limit_cells[child]
+    assert dialog.table.rowHeight(child) >= cell.sizeHint().height()

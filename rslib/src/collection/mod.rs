@@ -143,6 +143,8 @@ pub struct CollectionState {
     /// RWKV-Instant model with the review log replayed, for time-budget
     /// study sessions.
     pub(crate) instant_history: Option<crate::scheduler::time_budget::history::InstantHistory>,
+    /// Set while the review log is replayed without holding the collection.
+    pub(crate) instant_replay: Option<crate::scheduler::time_budget::history::ReplaySlot>,
     /// The next cards of a time-budget session, scored together.
     pub(crate) time_budget_batch: Option<crate::scheduler::time_budget::TimeBudgetBatch>,
     /// Time-budget cards whose answers were undone, most recently undone

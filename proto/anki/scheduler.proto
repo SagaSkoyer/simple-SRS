@@ -68,6 +68,9 @@ service SchedulerService {
 // Implicitly includes any of the above methods that are not listed in the
 // backend service.
 service BackendSchedulerService {
+  // Replays the review log into the RWKV model first if needed, without
+  // holding the collection meanwhile.
+  rpc TimeBudgetStatus(TimeBudgetStatusRequest) returns (TimeBudgetStatusResponse);
   rpc ComputeFsrsParamsFromItems(ComputeFsrsParamsFromItemsRequest) returns (ComputeFsrsParamsResponse);
   // Generates parameters used for FSRS's scheduler benchmarks.
   rpc FsrsBenchmark(FsrsBenchmarkRequest) returns (FsrsBenchmarkResponse);

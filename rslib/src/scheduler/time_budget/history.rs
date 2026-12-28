@@ -17,7 +17,11 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::fmt;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 
+use crate::backend::Backend;
 use crate::card::CardQueue;
 use crate::card::CardType;
 use crate::prelude::*;
@@ -306,7 +310,127 @@ impl InstantHistory {
     }
 }
 
+/// Where a replay running without the collection leaves its result. It is kept
+/// locked while the replay runs, so locking it waits for the replay.
+pub(crate) type ReplaySlot = Arc<Mutex<Option<InstantHistory>>>;
+
+/// Everything a full replay needs from the collection, so that it can run
+/// while the collection is used for something else.
+struct InstantReplay {
+    timing: SchedTimingToday,
+    extent: RevlogExtent,
+    rows: Vec<HistoryRow>,
+}
+
+impl InstantReplay {
+    fn run(self) -> Result<InstantHistory> {
+        let started = std::time::Instant::now();
+        let mut history = InstantHistory::new(&self.timing)?;
+        let starts = replay_starts(&self.rows);
+        let mut inputs = Vec::with_capacity(REPLAY_CHUNK);
+        let mut replayed = 0;
+        for row in &self.rows {
+            let (start_id, learning_start_id) = starts[&row.card_id];
+            if row.review_id < start_id {
+                continue;
+            }
+            let input =
+                history.answer_input(row, Some(row.review_id) == learning_start_id, &self.timing);
+            inputs.push(input);
+            replayed += 1;
+            if inputs.len() == REPLAY_CHUNK {
+                history.replay(std::mem::take(&mut inputs))?;
+            }
+        }
+        history.replay(inputs)?;
+        history.last_revlog_id = self.extent.last_id;
+        history.revlog_count = self.extent.count;
+        tracing::debug!(
+            reviews = replayed,
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "built RWKV-Instant history"
+        );
+        Ok(history)
+    }
+}
+
+impl Backend {
+    /// Replays the review log if the model is missing or stale. A replay can
+    /// take many seconds, so the collection is only locked to read the log
+    /// and to store the result: the interface keeps working meanwhile.
+    pub(crate) fn refresh_instant_history(&self) -> Result<()> {
+        let slot = ReplaySlot::default();
+        // locked before the collection can hand it to anyone else
+        let mut result = slot.lock().unwrap();
+        let Some(replay) = self.with_col(|col| col.begin_instant_replay(&slot))? else {
+            return Ok(());
+        };
+        let outcome = replay.run().map(|history| *result = Some(history));
+        // released before the collection is locked again, as its holder may
+        // be waiting for the slot
+        drop(result);
+        self.with_col(|col| {
+            col.finish_instant_replay(&slot);
+            Ok(())
+        })?;
+        outcome
+    }
+}
+
 impl Collection {
+    /// What to replay if the time budgets or due cards need the model and it
+    /// is missing or stale, with `slot` registered for the result. None if
+    /// there is nothing to do, or a replay is already running.
+    fn begin_instant_replay(&mut self, slot: &ReplaySlot) -> Result<Option<InstantReplay>> {
+        if self.state.instant_replay.is_some() || !self.instant_history_wanted()? {
+            return Ok(None);
+        }
+        let timing = self.timing_today()?;
+        if let Some(history) = self.usable_instant_history(&timing) {
+            self.state.instant_history = Some(history);
+            if !self.instant_history()?.stale {
+                return Ok(None);
+            }
+        }
+        let replay = self.instant_replay(&timing)?;
+        self.state.instant_replay = Some(slot.clone());
+        Ok(Some(replay))
+    }
+
+    /// Stores the result of a replay, unless it was already picked up, or
+    /// belongs to a collection that was closed meanwhile. Answers given
+    /// during the replay are added when the model is next used.
+    fn finish_instant_replay(&mut self, slot: &ReplaySlot) {
+        if self
+            .state
+            .instant_replay
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, slot))
+        {
+            if let Some(history) = self.wait_for_instant_replay() {
+                self.state.instant_history = Some(history);
+            }
+        }
+    }
+
+    /// The result of the replay running without the collection, if there is
+    /// one, once it is done.
+    fn wait_for_instant_replay(&mut self) -> Option<InstantHistory> {
+        let slot = self.state.instant_replay.take()?;
+        let history = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+        history
+    }
+
+    /// The model in memory or saved on disk, unless its days no longer match.
+    fn usable_instant_history(&mut self, timing: &SchedTimingToday) -> Option<InstantHistory> {
+        let zero = day_zero(timing);
+        self.state
+            .instant_history
+            .take()
+            .or_else(|| self.load_instant_history())
+            .filter(|history| same_day_zero(history.day_zero, zero))
+    }
+
     /// The RWKV-Instant model, with every answer in the review log replayed.
     /// The model is restored from disk or replayed in full the first time;
     /// after that, new answers are added, and the latest ones taken back
@@ -316,14 +440,13 @@ impl Collection {
     /// replay replaces it: see [Collection::rebuild_stale_instant_history].
     pub(crate) fn instant_history(&mut self) -> Result<&mut InstantHistory> {
         let timing = self.timing_today()?;
-        let zero = day_zero(&timing);
-        let mut history = self.state.instant_history.take();
-        if history.is_none() {
-            history = self.load_instant_history();
-        }
-        let mut history = match history {
-            Some(history) if same_day_zero(history.day_zero, zero) => history,
-            _ => self.build_instant_history(&timing)?,
+        let mut history = match self.usable_instant_history(&timing) {
+            Some(history) => history,
+            // rather than replaying the same log twice
+            None => match self.wait_for_instant_replay() {
+                Some(history) => history,
+                None => self.build_instant_history(&timing)?,
+            },
         };
         let mut extent = self.revlog_extent(history.last_revlog_id)?;
         if !history.extended_by(&extent) && self.rewind_instant_history(&mut history)? {
@@ -504,34 +627,15 @@ impl Collection {
     }
 
     fn build_instant_history(&mut self, timing: &SchedTimingToday) -> Result<InstantHistory> {
-        let started = std::time::Instant::now();
-        let mut history = InstantHistory::new(timing)?;
-        let extent = self.revlog_extent(0)?;
-        let rows = self.instant_history_rows(None)?;
-        let starts = replay_starts(&rows);
-        let mut inputs = Vec::with_capacity(REPLAY_CHUNK);
-        let mut replayed = 0;
-        for row in &rows {
-            let (start_id, learning_start_id) = starts[&row.card_id];
-            if row.review_id < start_id {
-                continue;
-            }
-            let input = history.answer_input(row, Some(row.review_id) == learning_start_id, timing);
-            inputs.push(input);
-            replayed += 1;
-            if inputs.len() == REPLAY_CHUNK {
-                history.replay(std::mem::take(&mut inputs))?;
-            }
-        }
-        history.replay(inputs)?;
-        history.last_revlog_id = extent.last_id;
-        history.revlog_count = extent.count;
-        tracing::debug!(
-            reviews = replayed,
-            elapsed_ms = started.elapsed().as_millis() as u64,
-            "built RWKV-Instant history"
-        );
-        Ok(history)
+        self.instant_replay(timing)?.run()
+    }
+
+    fn instant_replay(&mut self, timing: &SchedTimingToday) -> Result<InstantReplay> {
+        Ok(InstantReplay {
+            timing: *timing,
+            extent: self.revlog_extent(0)?,
+            rows: self.instant_history_rows(None)?,
+        })
     }
 
     /// Answers in review order, after each card's latest Forget. With
@@ -616,6 +720,9 @@ impl Collection {
         let Some(path) = self.instant_history_cache_path() else {
             return Ok(());
         };
+        if let Some(history) = self.wait_for_instant_replay() {
+            self.state.instant_history = Some(history);
+        }
         if self.state.instant_history.is_none() {
             return Ok(());
         }
@@ -1058,6 +1165,58 @@ mod test {
         let history = col.instant_history()?;
         assert!(!history.stale && !history.restored);
         drop(dir);
+        Ok(())
+    }
+
+    /// A collection studied with RWKV, whose model has not been built.
+    fn col_wanting_model() -> Result<(Collection, Card)> {
+        let mut col = Collection::new();
+        col.set_config("studySetup", &serde_json::json!({ "defaultMinutes": 30 }))?;
+        let card = review_card(&mut col, 1)?;
+        Ok((col, card))
+    }
+
+    #[test]
+    fn a_replay_without_the_collection_picks_up_answers_given_meanwhile() -> Result<()> {
+        let (mut col, card) = col_wanting_model()?;
+        let slot = ReplaySlot::default();
+        let replay = col.begin_instant_replay(&slot)?.unwrap();
+        // only one runs at a time
+        assert!(col.begin_instant_replay(&ReplaySlot::default())?.is_none());
+        add_answer(&mut col, card.id, 0, 1000)?;
+        *slot.lock().unwrap() = Some(replay.run()?);
+        col.finish_instant_replay(&slot);
+        assert!(col.state.instant_replay.is_none());
+        let cards = [card];
+        let picked_up = predict_all(&mut col, &cards)?;
+        assert!(!col.instant_history()?.stale);
+        assert_eq!(picked_up, predict_replayed(&mut col, &cards)?);
+        // nothing left to do
+        assert!(col.begin_instant_replay(&slot)?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_running_replay_is_waited_for_when_the_model_is_needed() -> Result<()> {
+        let (mut col, _card) = col_wanting_model()?;
+        let slot = ReplaySlot::default();
+        let mut result = slot.lock().unwrap();
+        let replay = col.begin_instant_replay(&slot)?.unwrap();
+        std::thread::scope(|scope| {
+            let user = scope.spawn(|| {
+                // marks the model, to tell it from one built here
+                assert!(col.instant_history().unwrap().restored);
+                col
+            });
+            let mut history = replay.run().unwrap();
+            history.restored = true;
+            *result = Some(history);
+            drop(result);
+            let mut col = user.join().unwrap();
+            // it was picked up already, and is left in place
+            col.finish_instant_replay(&slot);
+            assert!(col.state.instant_history.is_some());
+        });
         Ok(())
     }
 
