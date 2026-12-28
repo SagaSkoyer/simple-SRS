@@ -704,9 +704,27 @@ impl Collection {
         Ok(recall.into_iter().min_by(f32::total_cmp))
     }
 
+    /// Whether RWKV predicts the cards of any deck studied today. The model is
+    /// then loaded in the background, to keep the first card of a session from
+    /// waiting on it; with RWKV on all decks there may be no budget deck.
+    pub(crate) fn instant_history_wanted(&mut self) -> Result<bool> {
+        if self.rwkv_options().all_decks {
+            return Ok(true);
+        }
+        let config = self.time_budget_config();
+        let weekday = self.time_budget_weekday()?;
+        Ok(self
+            .active_time_budgets(&config, weekday)?
+            .iter()
+            .any(|active| !active.budget.use_fsrs))
+    }
+
     /// Time left for each deck with a budget. With `check_done`, also
-    /// whether anything is left to study, which needs the RWKV model: a stale
-    /// model is rebuilt first, so only call that in the background.
+    /// whether anything is left to study, which needs the RWKV model, so only
+    /// call that in the background. [Backend::refresh_instant_history] is
+    /// called first, to not hold the collection during a replay.
+    ///
+    /// [Backend::refresh_instant_history]: crate::backend::Backend::refresh_instant_history
     pub(crate) fn time_budget_status(
         &mut self,
         check_done: bool,
@@ -714,22 +732,15 @@ impl Collection {
         let config = self.time_budget_config();
         let weekday = self.time_budget_weekday()?;
         let budgets = self.active_time_budgets(&config, weekday)?;
-        // Loading or replaying the model here, in the background, keeps the
-        // first card of a session from waiting on it; with RWKV on all
-        // decks there may be no budget deck to warm it up for.
-        if check_done
-            && (budgets.iter().any(|active| !active.budget.use_fsrs)
-                || self.rwkv_options().all_decks)
-        {
-            self.rebuild_stale_instant_history()?;
+        if check_done && self.instant_history_wanted()? {
+            // loaded even if no card needs it yet, as while only new cards
+            // are left
+            self.instant_history()?;
         }
         let mut decks = vec![];
         for active in budgets {
             let deck_id = active.root.id;
             let session = self.time_budget_session(&active)?;
-            // The deck list requests this in the background after showing
-            // the times, so loading or replaying the model here also keeps
-            // the first card of a session from waiting on it.
             let threshold = session.threshold(&active.budget);
             let new_allowed = session.new_allowed(&active.budget);
             let done = check_done

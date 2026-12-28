@@ -399,6 +399,16 @@ impl crate::services::SchedulerService for Collection {
 }
 
 impl crate::services::BackendSchedulerService for Backend {
+    fn time_budget_status(
+        &self,
+        input: scheduler::TimeBudgetStatusRequest,
+    ) -> Result<scheduler::TimeBudgetStatusResponse> {
+        if input.check_done {
+            self.refresh_instant_history()?;
+        }
+        self.with_col(|col| col.time_budget_status(input.check_done))
+    }
+
     fn compute_fsrs_params_from_items(
         &self,
         req: scheduler::ComputeFsrsParamsFromItemsRequest,
