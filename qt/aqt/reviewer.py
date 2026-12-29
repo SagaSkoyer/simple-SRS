@@ -17,6 +17,7 @@ import aqt.browser
 import aqt.operations
 from anki.cards import Card, CardId
 from anki.collection import Config, OpChanges, OpChangesWithCount
+from anki.consts import CARD_TYPE_NEW
 from anki.lang import with_collapsed_whitespace
 from anki.scheduler.base import ScheduleCardsAsNew
 from anki.scheduler.v3 import (
@@ -47,6 +48,7 @@ from aqt.operations.scheduling import (
 from aqt.operations.tag import add_tags_to_notes, remove_tags_from_notes
 from aqt.profiles import VideoDriver
 from aqt.qt import *
+from aqt.rwkv_options import show_retrievability
 from aqt.sound import av_player, play_clicked_audio, record_audio
 from aqt.theme import theme_manager
 from aqt.toolbar import BottomBar
@@ -160,6 +162,8 @@ class Reviewer:
         self.state: Literal["question", "answer", "transition"] | None = None
         self._refresh_needed: RefreshNeeded | None = None
         self._v3: V3CardInfo | None = None
+        # shown on both sides of the card
+        self._retrievability = ""
         self._state_mutation_key = str(random.randint(0, 2**64 - 1))
         self.bottom = BottomBar(mw, mw.bottomWeb)
         self._card_info = ReviewerCardInfo(self.mw)
@@ -253,6 +257,7 @@ class Reviewer:
 
         self._previous_card_info.set_card(self.previous_card)
         self._card_info.set_card(self.card)
+        self._retrievability = self._retrievability_html()
 
         if not self.card:
             self.mw.moveToState("overview")
@@ -897,7 +902,7 @@ timerStopped = false;
         middle = (
             "<table cellpadding=0><tr><td class=stat2 align=center>%s</td></tr></table>"
             % middle
-        )
+        ) + self._retrievability
         if self.card.should_show_timer():
             maxTime = self.card.time_limit() / 1000
         else:
@@ -908,11 +913,24 @@ timerStopped = false;
         if not self._states_mutated:
             self.mw.progress.single_shot(50, self._showEaseButtons)
             return
-        middle = self._answerButtons()
+        middle = self._answerButtons() + self._retrievability
         conf = self.mw.col.decks.config_dict_for_deck_id(self.card.current_deck_id())
         self.bottom.web.eval(
             f"showAnswer({json.dumps(middle)}, {json.dumps(conf['stopTimerOnAnswer'])});"
         )
+
+    def _retrievability_html(self) -> str:
+        "The current card's predicted recall, if it is to be shown."
+        if not self.card or not show_retrievability(self.mw.col):
+            return ""
+        if self.card.type == CARD_TYPE_NEW:
+            text = tr.qt_misc_rwkv_retrievability_new()
+        else:
+            recall = self.mw.col.card_retrievability(self.card.id)
+            if recall is None:
+                return ""
+            text = f"{recall * 100:.0f}%"
+        return f"<span id=retrievability>{text}</span>"
 
     def _remaining(self) -> str:
         if not self.mw.col.conf["dueCounts"]:

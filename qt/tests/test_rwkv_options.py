@@ -16,6 +16,8 @@ from aqt.rwkv_options import (
     RwkvOptionsDialog,
     load_options,
     save_options,
+    set_show_retrievability,
+    show_retrievability,
 )
 
 
@@ -79,6 +81,22 @@ def test_dropdown_choice_is_saved_only_with_ok(
     dialog.accept()
     assert load_options(dialog_mw.col).all_decks != all_decks
     dialog_mw.reset.assert_called_once()
+
+
+@pytest.mark.parametrize("shown", [True, False])
+def test_show_retrievability_is_saved_only_with_ok(dialog_mw, shown: bool) -> None:
+    assert not show_retrievability(dialog_mw.col)
+    set_show_retrievability(dialog_mw.col, shown)
+    dialog = RwkvOptionsDialog(dialog_mw)
+    assert dialog.show_retrievability.isChecked() == shown
+    dialog.show_retrievability.click()
+    dialog.reject()
+    assert show_retrievability(dialog_mw.col) == shown
+
+    dialog = RwkvOptionsDialog(dialog_mw)
+    dialog.show_retrievability.click()
+    dialog.accept()
+    assert show_retrievability(dialog_mw.col) != shown
 
 
 def test_redo_link_opens_the_onboarding(dialog_mw) -> None:

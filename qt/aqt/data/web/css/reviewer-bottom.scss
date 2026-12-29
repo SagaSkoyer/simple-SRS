@@ -23,6 +23,15 @@ body {
     position: relative;
 }
 
+/* placed by placeRetrievability() */
+#retrievability {
+    position: fixed;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    opacity: 0.5;
+    pointer-events: none;
+}
+
 button {
     min-width: 60px;
     white-space: nowrap;

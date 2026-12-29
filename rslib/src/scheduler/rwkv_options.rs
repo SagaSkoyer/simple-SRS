@@ -32,6 +32,7 @@ use serde::Serialize;
 
 use super::queue::DueCardKind;
 use crate::card::CardQueue;
+use crate::card::CardType;
 use crate::decks::DueCounts;
 use crate::prelude::*;
 use crate::storage::ids_to_string;
@@ -131,6 +132,33 @@ impl Collection {
             once_per_day: options.once_per_day,
             learning_steps: self.time_budget_config().setup.learning_steps,
         })
+    }
+
+    /// The probability of recall of the card if shown now, by the algorithm
+    /// that picks the cards of its home deck. None for new cards, and if no
+    /// prediction can be made.
+    pub(crate) fn card_retrievability(&mut self, card_id: CardId) -> Result<Option<f32>> {
+        let card = self.storage.get_card(card_id)?.or_not_found(card_id)?;
+        if card.ctype == CardType::New {
+            return Ok(None);
+        }
+        let use_fsrs = match self.active_time_budget(card.original_or_current_deck_id())? {
+            Some(active) => active.budget.use_fsrs,
+            None => !self.rwkv_options().all_decks,
+        };
+        let cards = std::slice::from_ref(&card);
+        let recall = if !use_fsrs {
+            // a missing or broken model should not get in the way of studying
+            self.predict_recall(cards).unwrap_or_else(|err| {
+                tracing::warn!(?err, "could not predict the recall of a card");
+                vec![]
+            })
+        } else if card.memory_state.is_some() {
+            self.fsrs_recall(cards)?
+        } else {
+            vec![]
+        };
+        Ok(recall.first().copied())
     }
 
     /// How the queue of `deck_id` is filled by predicted recall, if it is.
@@ -521,6 +549,36 @@ mod test {
         } else {
             col.answer_again();
         }
+    }
+
+    #[test]
+    fn card_retrievability_follows_the_algorithm_that_picks_the_cards() -> Result<()> {
+        let mut col = Collection::new();
+        let deck = deck(&mut col, "Plain");
+        let new = CardAdder::new().deck(deck.id).add(&mut col)[0].id;
+        let id = review_card(&mut col, deck.id, 0, WEAK);
+        let mut card = col.storage.get_card(id)?.unwrap();
+        card.memory_state = None;
+        col.storage.update_card(&card)?;
+
+        // by FSRS, which needs a memory state
+        assert_eq!(col.card_retrievability(id)?, None);
+        card.memory_state = Some(crate::card::FsrsMemoryState {
+            stability: 10.0,
+            difficulty: 5.0,
+        });
+        card.last_review_time = Some(TimestampSecs::now().adding_secs(-10 * 86_400));
+        col.storage.update_card(&card)?;
+        // stability is the time after which recall is 90%
+        assert!((col.card_retrievability(id)?.unwrap() - 0.9).abs() < 0.001);
+
+        // by RWKV
+        set_options(&mut col, LIVE);
+        let rwkv = recall(&mut col, id);
+        assert!((rwkv - 0.9).abs() > 0.01);
+        assert!((col.card_retrievability(id)?.unwrap() - rwkv).abs() < 0.001);
+        assert_eq!(col.card_retrievability(new)?, None);
+        Ok(())
     }
 
     #[test]

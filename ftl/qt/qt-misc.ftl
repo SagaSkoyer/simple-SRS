@@ -138,6 +138,12 @@ qt-misc-rwkv-options-menu = Simple SRS Options
 qt-misc-rwkv-due-cards = Due cards:
 qt-misc-rwkv-due-cards-rwkv = RWKV
 qt-misc-rwkv-due-cards-fsrs = FSRS
+# Checkbox: show the predicted chance of recalling the card (its
+# retrievability, R) while studying.
+qt-misc-rwkv-show-retrievability = Show R%?
+# Shown while studying a new card, in place of the predicted chance of recalling
+# it, as there is none yet. The asterisks are shown as they are.
+qt-misc-rwkv-retrievability-new = *new*
 
 ## Questions asked the first time Simple SRS is used
 
