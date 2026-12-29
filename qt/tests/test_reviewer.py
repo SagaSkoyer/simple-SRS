@@ -122,7 +122,7 @@ def test_ankiconnect_offers_all_ratings_with_two_buttons() -> None:
     [
         (True, CARD_TYPE_REV, 0.434, "<span id=retrievability>43%</span>"),
         (True, CARD_TYPE_REV, 0.0, "<span id=retrievability>0%</span>"),
-        (True, CARD_TYPE_NEW, None, "<span id=retrievability>*new*</span>"),
+        (True, CARD_TYPE_NEW, None, "<span id=retrievability><i>new</i></span>"),
         # no prediction could be made
         (True, CARD_TYPE_REV, None, ""),
         (False, CARD_TYPE_REV, 0.434, ""),

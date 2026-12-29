@@ -924,7 +924,7 @@ timerStopped = false;
         if not self.card or not show_retrievability(self.mw.col):
             return ""
         if self.card.type == CARD_TYPE_NEW:
-            text = tr.qt_misc_rwkv_retrievability_new()
+            text = f"<i>{tr.qt_misc_rwkv_retrievability_new()}</i>"
         else:
             recall = self.mw.col.card_retrievability(self.card.id)
             if recall is None:
