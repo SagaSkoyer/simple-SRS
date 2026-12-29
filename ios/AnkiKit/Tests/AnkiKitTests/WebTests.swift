@@ -45,7 +45,8 @@ final class WebTests: XCTestCase {
     }
 
     func testAppPagesHaveNoPolicyThatBlocksTheConnection() {
-        XCTAssertEqual(files.resolve(path: "/deck-options/1"), .page("<p>"))
+        XCTAssertEqual(
+            files.resolve(path: "/deck-options/1"), .page(StandardPage.fontStyle + "<p>"))
     }
 
     func testFilesOutsideOfTheFoldersAreNotServed() throws {

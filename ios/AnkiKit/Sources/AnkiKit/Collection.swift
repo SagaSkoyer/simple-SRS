@@ -161,6 +161,7 @@ extension Backend {
     /// What can be undone, or nil.
     public func undoLabel() throws -> String? {
         let label = try getUndoStatus().undo
-        return label.isEmpty ? nil : label
+        // opening a deck counts as a change, but is not one to take back
+        return label.isEmpty || label == tr.browsingSelectDeck() ? nil : label
     }
 }

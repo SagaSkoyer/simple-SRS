@@ -49,8 +49,13 @@ final class WebPage: NSObject {
         view.navigationDelegate = self
         view.uiDelegate = self
         view.isOpaque = false
-        view.backgroundColor = .systemBackground
-        view.scrollView.backgroundColor = .systemBackground
+        // shows below the end of the page; the core's own have this one (--canvas)
+        let background =
+            access == .trusted
+            ? UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 0x2c / 255 : 0xf5 / 255, alpha: 1) }
+            : .systemBackground
+        view.backgroundColor = background
+        view.scrollView.backgroundColor = background
         view.allowsLinkPreview = false
         #if DEBUG
             view.isInspectable = true

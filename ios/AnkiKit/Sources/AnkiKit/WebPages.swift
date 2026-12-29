@@ -18,6 +18,9 @@ public struct PageTheme: Equatable, Sendable {
 /// A page made of the core's older scripts and styles, which has no file of
 /// its own.
 public enum StandardPage {
+    /// The desktop adds the font of the system as well.
+    static let fontStyle = "<style>html { font-family: -apple-system, sans-serif; }</style>"
+
     static func html(
         body: String, css: [String], js: [String], bodyClasses: String = "", theme: PageTheme
     ) -> String {
@@ -27,11 +30,12 @@ public enum StandardPage {
         let scripts = js.map { "<script src=\"/_anki/\($0)\"></script>" }
         return """
             <!doctype html>
-            <html \(theme.htmlAttributes)>
+            <html dir=ltr \(theme.htmlAttributes)>
             <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
             \(styles.joined(separator: "\n"))
+            \(fontStyle)
             </head>
             <body class="ios \(theme.bodyClasses) \(bodyClasses)">
             \(scripts.joined(separator: "\n"))
@@ -97,7 +101,9 @@ public struct WebFiles: Sendable {
         let url = assets.appendingPathComponent("sveltekit/index.html")
         guard let html = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         // the policy doesn't allow for the script that connects it to the app
-        return .page(html.replacing(/<meta http-equiv="content-security-policy"[^>]*>/, with: ""))
+        return .page(
+            html.replacing(
+                /<meta http-equiv="content-security-policy"[^>]*>/, with: StandardPage.fontStyle))
     }
 
     private func file(_ path: String, in folder: URL) -> Source? {

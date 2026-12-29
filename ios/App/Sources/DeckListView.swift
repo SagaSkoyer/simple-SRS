@@ -40,7 +40,8 @@ struct DeckListView: View {
                 }
             }
             .overlay {
-                if model.deckList.rows.isEmpty {
+                // there is always a text once it was loaded
+                if model.deckList.rows.isEmpty, !model.deckList.studiedToday.isEmpty {
                     ContentUnavailableView(tr.actionsDecks(), systemImage: "rectangle.stack")
                 }
             }

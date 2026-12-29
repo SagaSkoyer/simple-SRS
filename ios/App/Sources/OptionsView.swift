@@ -46,6 +46,7 @@ struct OptionsView: View {
                         Toggle(
                             tr.preferencesShowNextReviewTimeAboveAnswer(), isOn: value(\.showsIntervals))
                         Toggle(tr.preferencesShowRemainingCardCount(), isOn: value(\.showsCounts))
+                            .accessibilityIdentifier("show-counts")
                     }
                     Section(tr.qtMiscRwkvAdvancedOptions()) {
                         Toggle(tr.qtMiscRwkvEndlessMode(), isOn: value(\.endless))

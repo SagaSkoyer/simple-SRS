@@ -15,6 +15,8 @@ final class SimpleSRSUITests: XCTestCase {
     }
 
     private func screenshot(_ name: String) {
+        // elements can be found before they are drawn
+        sleep(2)
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -45,6 +47,11 @@ final class SimpleSRSUITests: XCTestCase {
 
     func testStudyingWithTimeBudget() {
         app.launch()
+        // what is left is hidden while studying by default, as on the desktop
+        _ = find(app.buttons["deck-Languages"])
+        openMenu("Options")
+        find(app.switches["show-counts"].switches.firstMatch).tap()
+        find(app.buttons["Close"]).tap()
         let deck = find(app.buttons["deck-Languages"])
         XCTAssertTrue(deck.label.contains("20 min"), deck.label)
         screenshot("deck-list")
@@ -83,7 +90,6 @@ final class SimpleSRSUITests: XCTestCase {
         _ = find(webText("Area of a circle"))
         find(app.buttons["show-answer"]).tap()
         _ = find(app.buttons["rating-3"])
-        sleep(2)
         screenshot("math")
     }
 
@@ -132,7 +138,6 @@ final class SimpleSRSUITests: XCTestCase {
         _ = find(app.buttons["deck-Languages"])
         openMenu("Statistics")
         _ = find(webText("Today"))
-        sleep(2)
         screenshot("stats")
     }
 
@@ -152,7 +157,8 @@ final class SimpleSRSUITests: XCTestCase {
         app.launch()
         _ = find(app.buttons["deck-Languages"])
         openMenu("Time Based SRS")
-        find(app.staticTexts["Geography"]).tap()
+        // the one in the list below has the number of cards as well
+        find(app.buttons["Geography"]).tap()
         find(app.switches["budget-enabled"].switches.firstMatch).tap()
         screenshot("deck-budget")
         find(app.navigationBars.buttons["Time Based SRS"]).tap()
@@ -182,7 +188,8 @@ final class SimpleSRSUITests: XCTestCase {
         screenshot("welcome")
         find(app.buttons["Start without an account"]).tap()
         // a newcomer is asked for the kind of goal, then the minutes
-        find(webText("No")).tap()
+        // the input covers the text, so it can't be tapped as an element
+        find(webText("No")).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         screenshot("onboarding")
         find(app.webViews.buttons["Continue"]).tap()
         find(app.webViews.buttons["Continue"]).tap()
