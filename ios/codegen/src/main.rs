@@ -203,7 +203,10 @@ mod test {
             swift_type("anki.card_rendering.AVTag"),
             "Anki_CardRendering_AVTag"
         );
-        assert_eq!(swift_type("anki.decks.Deck.Normal"), "Anki_Decks_Deck.Normal");
+        assert_eq!(
+            swift_type("anki.decks.Deck.Normal"),
+            "Anki_Decks_Deck.Normal"
+        );
     }
 
     #[test]

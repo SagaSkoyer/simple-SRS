@@ -240,7 +240,8 @@ public enum WebAPI {
                     aborted,
                 ]);
                 const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-                return new Response(bytes, { status });
+                // one without content must not be given any, even if empty
+                return new Response(status === 204 ? null : bytes, { status });
             };
         })();
         """
