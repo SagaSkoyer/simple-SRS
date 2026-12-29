@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1254" height="1254" viewBox="0 0 1254 1254">
+  <title>Forgetting curve</title>
+  <defs>
+    <linearGradient id="surround" x2=".6" y2="1">
+      <stop stop-color="#8a8c8e"/><stop offset="1" stop-color="#848589"/>
+    </linearGradient>
+    <radialGradient id="graphite" cx=".02" cy="0" r="1.36">
+      <stop stop-color="#788087"/><stop offset=".25" stop-color="#525b64"/><stop offset=".52" stop-color="#3f4852"/><stop offset=".78" stop-color="#353d46"/><stop offset="1" stop-color="#282e35"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-40%" width="160%" height="190%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="20"/>
+      <feOffset dy="19"/>
+    </filter>
+    <path id="retention" d="M171 408
+      C182 591 301 925 418 925
+      C521 925 515 766 518 432
+      C518 398 520 401 526 422
+      C562 556 646 693 734 693
+      C815 693 810 618 811 429
+      C811 399 813 403 822 424
+      C851 491 915 537 1008 548"/>
+  </defs>
+  <path fill="url(#graphite)" d="M369 17 H872 C987 17 1046 27 1103 58 C1152 84 1189 126 1210 179 C1231 232 1234 281 1234 370 V880 C1234 991 1217 1054 1151 1122 C1088 1196 1016 1232 878 1232 H368 C288 1232 241 1228 191 1211 C125 1189 72 1141 46 1075 C24 1020 20 967 20 879 V369 C20 272 35 207 89 137 C153 49 220 17 369 17Z"/>
+  <path fill="#fff" d="M89 137 C33 198 14 262 14 369 V879 C14 969 18 1022 40 1077 C67 1144 121 1194 189 1217 C240 1235 290 1238 368 1238 H878 C1017 1238 1090 1207 1151 1122 C1087 1193 1016 1226 878 1226 H368 C288 1226 241 1222 193 1206 C128 1184 77 1136 51 1072 C30 1020 26 967 26 879 V369 C26 272 39 208 89 137Z"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <use xlink:href="#retention" stroke="#080c11" stroke-width="96" opacity=".53" filter="url(#shadow)"/>
+    <use xlink:href="#retention" stroke="#fff" stroke-width="94"/>
+    <use xlink:href="#retention" stroke="#00b3f6" stroke-width="58"/>
+  </g>
+</svg>
