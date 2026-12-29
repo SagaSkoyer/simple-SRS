@@ -1651,10 +1651,12 @@ mod test {
         assert_eq!(queued_ids(&mut col), vec![id]);
         let rwkv = rwkv_recall(&mut col, id);
         assert!((col.card_retrievability(id)?.unwrap() - rwkv).abs() < 0.001);
-        assert!(col.congrats_info()?.time_budget.is_none());
+        let congrats = col.congrats_info()?;
+        assert!(congrats.endless && congrats.time_budget.is_none());
 
         set_endless(&mut col, false);
         assert!(queued_ids(&mut col).is_empty());
+        assert!(!col.congrats_info()?.endless);
         assert!(!col.time_budget_status(false)?.decks[0].endless);
         Ok(())
     }

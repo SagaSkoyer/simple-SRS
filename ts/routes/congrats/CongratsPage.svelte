@@ -118,6 +118,18 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
                             </p>
                         {/if}
                     {/if}
+                {:else if info.endless}
+                    <h1>{tr.schedulingEndlessNoReviews()}</h1>
+
+                    {#if info.newRemaining}
+                        <p>{tr.schedulingEndlessSkipsNew()}</p>
+                    {/if}
+
+                    {#if info.bridgeCommandsSupported && (info.haveSchedBuried || info.haveUserBuried)}
+                        <p>
+                            {@html buriedMsg}
+                        </p>
+                    {/if}
                 {:else}
                     <h1>{congrats}</h1>
 

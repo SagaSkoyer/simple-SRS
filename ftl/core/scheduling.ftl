@@ -104,6 +104,9 @@ scheduling-time-budget-reviewed-below-under-target = You reviewed all cards belo
 scheduling-time-budget-reviewed-below-in-target = You reviewed all cards below { $percent }% predicted Retrievability, inside your { $min }–{ $max }% target.
 scheduling-time-budget-reviewed-below-over-target = You reviewed all cards below { $percent }% predicted Retrievability: above your { $max }% maximum.
 scheduling-time-budget-new-limit-reached = There are more new cards available, but the daily limit of new cards has been reached. You can increase the limit in the deck options.
+# Shown when a deck without any card to review is opened in the endless (∞) mode.
+scheduling-endless-no-reviews = There are no reviews in this deck yet.
+scheduling-endless-skips-new = ∞ mode skips new cards. To study them, turn it off in Tools > Simple SRS Options.
 
 ## Scheduler upgrade
 
