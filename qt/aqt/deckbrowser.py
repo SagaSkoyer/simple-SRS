@@ -29,6 +29,7 @@ from aqt.rwkv_options import load_options as load_rwkv_options
 from aqt.sound import av_player
 from aqt.time_budget import (
     format_status,
+    has_status,
     open_time_budget_dialog,
     status_by_deck,
 )
@@ -183,6 +184,7 @@ class DeckBrowser:
                 )
 
             def success(output: RenderData) -> None:
+                self._keep_lowest_recalls(output.time_budgets)
                 self._render_data = output
                 self.__renderPage(None)
                 if output.time_budgets or output.rwkv_all_decks:
@@ -195,6 +197,17 @@ class DeckBrowser:
             ).run_in_background()
         else:
             self.web.evalWithCallback("window.pageYOffset", self.__renderPage)
+
+    def _keep_lowest_recalls(self, budgets: dict[DeckId, TimeBudgetDeck]) -> None:
+        """Until the endless mode's recalls are worked out again, the last ones
+        are shown."""
+        previous = getattr(self, "_render_data", None)
+        if previous is None:
+            return
+        for deck_id, budget in budgets.items():
+            old = previous.time_budgets.get(deck_id)
+            if budget.endless and old and old.HasField("lowest_recall"):
+                budget.lowest_recall = old.lowest_recall
 
     def _check_time_budgets_done(self, data: RenderData) -> None:
         """Shows 0 min for time-budget decks with nothing left today, and
@@ -221,7 +234,7 @@ class DeckBrowser:
                 # the deck list was refreshed meanwhile
                 return
             data.time_budgets = budgets
-            changed = any(b.done for b in budgets.values())
+            changed = any(b.done or b.endless for b in budgets.values())
             if tree is not None and tree != data.tree:
                 data.tree = tree
                 changed = True
@@ -348,8 +361,9 @@ class DeckBrowser:
         budget = None if node.filtered else ctx.time_budgets.get(DeckId(node.deck_id))
         if budget is not None:
             # RWKV-Instant time budget: show the time left (0 once done)
-            # instead of counts
-            if not budget.done and budget.remaining_secs > 0:
+            # instead of counts. In the endless mode, every deck has its
+            # lowest predicted recall here.
+            if has_status(budget):
                 budget_class = "time-budget"
             else:
                 budget_class = "zero-count"

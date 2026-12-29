@@ -14,6 +14,7 @@ from aqt.qt import QLabel, QWidget
 from aqt.rwkv_options import (
     RwkvOptions,
     RwkvOptionsDialog,
+    endless_mode,
     load_options,
     save_options,
     set_show_retrievability,
@@ -97,6 +98,29 @@ def test_show_retrievability_is_saved_only_with_ok(dialog_mw, shown: bool) -> No
     dialog.show_retrievability.click()
     dialog.accept()
     assert show_retrievability(dialog_mw.col) != shown
+
+
+def test_advanced_options_are_collapsed_until_opened(dialog_mw) -> None:
+    dialog = RwkvOptionsDialog(dialog_mw)
+    boxes = (dialog.show_retrievability, dialog.endless_mode)
+    assert not any(box.isVisible() for box in boxes)
+    dialog.advanced_toggle.click()
+    assert all(box.isVisible() for box in boxes)
+    dialog.advanced_toggle.click()
+    assert not any(box.isVisible() for box in boxes)
+
+
+def test_endless_mode_can_be_switched_on_and_off(dialog_mw) -> None:
+    options = RwkvOptions(all_decks=False, once_per_day=True)
+    save_options(dialog_mw.col, options)
+    for on in (True, False):
+        dialog = RwkvOptionsDialog(dialog_mw)
+        assert dialog.endless_mode.isChecked() != on
+        dialog.endless_mode.click()
+        dialog.accept()
+        assert endless_mode(dialog_mw.col) == on
+        # the settings it overrides are kept
+        assert load_options(dialog_mw.col) == options
 
 
 def test_redo_link_opens_the_onboarding(dialog_mw) -> None:

@@ -140,7 +140,15 @@ qt-misc-rwkv-due-cards-rwkv = RWKV
 qt-misc-rwkv-due-cards-fsrs = FSRS
 # Checkbox: show the predicted chance of recalling the card (its
 # retrievability, R) while studying.
-qt-misc-rwkv-show-retrievability = Display R% while reviewing
+qt-misc-rwkv-show-retrievability = Display R% on card while reviewing
+# Collapsible section of Simple SRS Options.
+qt-misc-rwkv-advanced-options = Advanced Options
+# Checkbox: a temporary mode for studying without an end. "R%" is the predicted
+# chance of recalling a card.
+qt-misc-rwkv-endless-mode = ∞ mode: lowest R% on home page, never-ending reviews that increase R%
+# Label in front of the lowest R% of the cards in a deck.
+qt-misc-rwkv-endless-lowest = Lowest R%
+qt-misc-rwkv-endless-cards = Cards to review
 # Shown while studying a new card, in place of the predicted chance of recalling
 # it, as there is none yet.
 qt-misc-rwkv-retrievability-new = new
