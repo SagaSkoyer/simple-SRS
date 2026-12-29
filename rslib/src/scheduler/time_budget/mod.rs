@@ -1230,7 +1230,7 @@ impl Collection {
 
     /// The FSRS probability of recall of each card if shown now. A card FSRS
     /// has no memory state for is taken to be at 90% when its interval ends.
-    fn fsrs_recall(&mut self, cards: &[Card]) -> Result<Vec<f32>> {
+    pub(crate) fn fsrs_recall(&mut self, cards: &[Card]) -> Result<Vec<f32>> {
         let timing = self.timing_today()?;
         Ok(cards
             .iter()

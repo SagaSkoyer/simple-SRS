@@ -37,3 +37,16 @@ def test_graphs():
     with open(os.path.join(dir, "test.html"), "w", encoding="UTF-8") as note:
         note.write(rep)
     return
+
+
+def test_card_retrievability_is_none_without_a_prediction():
+    col = getEmptyCol()
+    note = col.newNote()
+    note["Front"] = "foo"
+    col.addNote(note)
+    card = note.cards()[0]
+    # new
+    assert col.card_retrievability(card.id) is None
+    # a review card FSRS has no memory state for
+    col.sched.set_due_date([card.id], "0")
+    assert col.card_retrievability(card.id) is None

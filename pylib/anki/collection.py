@@ -9,6 +9,7 @@ from typing import Any, Literal, Union, cast
 from anki import (
     ankiweb_pb2,
     card_rendering_pb2,
+    cards_pb2,
     collection_pb2,
     config_pb2,
     generic_pb2,
@@ -1036,6 +1037,19 @@ class Collection(DeprecatedNamesMixin):
         https://ankiweb.net/shared/info/2179254157
         """
         return self._backend.card_stats(card_id)
+
+    def card_retrievability(self, card_id: CardId) -> float | None:
+        """The probability (0-1) of recalling the card if shown now, by the
+        algorithm that picks the cards of its deck. None for new cards, and if
+        no prediction can be made."""
+        # the regular method can't tell a missing prediction from 0
+        request = cards_pb2.CardId(cid=card_id)
+        response = stats_pb2.CardRetrievabilityResponse.FromString(
+            self._backend.card_retrievability_raw(request.SerializeToString())
+        )
+        if response.HasField("retrievability"):
+            return response.retrievability
+        return None
 
     def get_review_logs(
         self, card_id: CardId

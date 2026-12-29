@@ -36,6 +36,15 @@ impl crate::services::StatsService for Collection {
     ) -> error::Result<()> {
         self.set_graph_preferences(input)
     }
+
+    fn card_retrievability(
+        &mut self,
+        input: anki_proto::cards::CardId,
+    ) -> error::Result<anki_proto::stats::CardRetrievabilityResponse> {
+        Ok(anki_proto::stats::CardRetrievabilityResponse {
+            retrievability: self.card_retrievability(input.cid.into())?,
+        })
+    }
 }
 
 impl From<RevlogReviewKind> for i32 {

@@ -27,6 +27,9 @@ if TYPE_CHECKING:
 CONFIG_KEY = "rwkvOptions"
 # the cards picked today, if they are only picked once per day
 PULLED_TODAY_KEY = "rwkvPulledToday"
+# whether the reviewer shows each card's predicted recall; kept apart from
+# RwkvOptions, as it doesn't affect scheduling and the onboarding replaces those
+SHOW_RETRIEVABILITY_KEY = "showRetrievability"
 
 
 @dataclass
@@ -59,6 +62,14 @@ def save_options(col: Collection, options: RwkvOptions) -> None:
     col.set_config(CONFIG_KEY, options.to_json())
 
 
+def show_retrievability(col: Collection) -> bool:
+    return bool(col.get_config(SHOW_RETRIEVABILITY_KEY, False))
+
+
+def set_show_retrievability(col: Collection, show: bool) -> None:
+    col.set_config(SHOW_RETRIEVABILITY_KEY, show)
+
+
 class RwkvOptionsDialog(QDialog):
     def __init__(self, mw: aqt.main.AnkiQt) -> None:
         super().__init__(mw)
@@ -84,6 +95,12 @@ class RwkvOptionsDialog(QDialog):
         row.addWidget(self.due_cards)
         row.addStretch()
         layout.addLayout(row)
+
+        self.show_retrievability = QCheckBox(
+            tr.qt_misc_rwkv_show_retrievability(), self
+        )
+        self.show_retrievability.setChecked(show_retrievability(col))
+        layout.addWidget(self.show_retrievability)
 
         redo_onboarding = QLabel(
             f'<a href="onboarding">{tr.qt_misc_onboarding_redo()}</a>', self
@@ -117,6 +134,7 @@ class RwkvOptionsDialog(QDialog):
     def accept(self) -> None:
         assert self.mw.col is not None
         save_options(self.mw.col, self.options_from_dialog())
+        set_show_retrievability(self.mw.col, self.show_retrievability.isChecked())
         super().accept()
         self.mw.reset()
 

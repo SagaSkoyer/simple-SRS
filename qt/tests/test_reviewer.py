@@ -9,7 +9,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+import anki.lang
 import aqt
+from anki.consts import CARD_TYPE_NEW, CARD_TYPE_REV
 from aqt.ankiconnect.vendor.gui import Gui
 from aqt.profiles import ProfileManager
 from aqt.reviewer import Reviewer
@@ -113,3 +115,28 @@ def test_ankiconnect_offers_all_ratings_with_two_buttons() -> None:
         3: "good",
         4: "easy",
     }
+
+
+@pytest.mark.parametrize(
+    "show,card_type,recall,expected",
+    [
+        (True, CARD_TYPE_REV, 0.434, "<span id=retrievability>43%</span>"),
+        (True, CARD_TYPE_REV, 0.0, "<span id=retrievability>0%</span>"),
+        (True, CARD_TYPE_NEW, None, "<span id=retrievability><i>new</i></span>"),
+        # no prediction could be made
+        (True, CARD_TYPE_REV, None, ""),
+        (False, CARD_TYPE_REV, 0.434, ""),
+        (False, CARD_TYPE_NEW, None, ""),
+    ],
+)
+def test_retrievability_is_shown_if_enabled_and_known(
+    show: bool, card_type: int, recall: float | None, expected: str
+) -> None:
+    anki.lang.set_lang("en_US")
+    reviewer, _graded, _flipped = _reviewer("question")
+    reviewer.card.type = card_type
+    reviewer.mw.col = SimpleNamespace(
+        get_config=lambda _key, _default: show,
+        card_retrievability=lambda _card_id: recall,
+    )
+    assert reviewer._retrievability_html() == expected

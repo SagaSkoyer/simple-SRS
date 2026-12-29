@@ -16,11 +16,19 @@ service StatsService {
   rpc Graphs(GraphsRequest) returns (GraphsResponse);
   rpc GetGraphPreferences(generic.Empty) returns (GraphPreferences);
   rpc SetGraphPreferences(GraphPreferences) returns (generic.Empty);
+  // The probability of recall of a card if shown now, by the algorithm that
+  // picks the cards of its deck.
+  rpc CardRetrievability(cards.CardId) returns (CardRetrievabilityResponse);
 }
 
 // Implicitly includes any of the above methods that are not listed in the
 // backend service.
 service BackendStatsService {}
+
+message CardRetrievabilityResponse {
+  // not set for new cards, or if no prediction could be made
+  optional float retrievability = 1;
+}
 
 message ReviewLogs {
   repeated CardStatsResponse.StatsRevlogEntry entries = 1;
