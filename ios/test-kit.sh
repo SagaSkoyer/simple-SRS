@@ -12,4 +12,5 @@ if [ "$(uname)" = Darwin ]; then
     done
 fi
 export ANKI_SYNC_SERVER=$PWD/out/ios/rust/release/anki-sync-server
-exec swift test --package-path ios/AnkiKit "${flags[@]}" "$@"
+# built outside of the source tree, which the linters go through
+exec swift test --package-path ios/AnkiKit --scratch-path out/ios/swift "${flags[@]}" "$@"

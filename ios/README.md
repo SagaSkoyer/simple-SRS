@@ -5,12 +5,12 @@ written for this repository, and shares no code with AnkiDroid.
 
 ## How it fits together
 
-| Folder     | What it is                                                                                                               |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `bridge/`  | A C interface to the core (`rslib`), built as a static library.                                                          |
-| `codegen/` | Writes a Swift method for each of the core's services and translations.                                                  |
+| Folder     | What it is                                                                                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bridge/`  | A C interface to the core (`rslib`), built as a static library.                                                                                                |
+| `codegen/` | Writes a Swift method for each of the core's services and translations.                                                                                        |
 | `AnkiKit/` | A Swift package with everything that doesn't depend on iOS: studying, sync, time budgets, onboarding and notes. Tested on any computer, against the real core. |
-| `App/`     | The SwiftUI app, and its UI tests.                                                                                       |
+| `App/`     | The SwiftUI app, and its UI tests.                                                                                                                             |
 
 Cards, stats, deck options, the onboarding and the screen for a finished deck are
 the desktop's own web pages. `WebPage.swift` serves their files, and passes their
@@ -35,8 +35,7 @@ results.
 
 ## TestFlight
 
-This needs a paid membership of the [Apple Developer
-Program](https://developer.apple.com/programs/). Once:
+This needs a paid membership of the [Apple Developer Program](https://developer.apple.com/programs/). Once:
 
 1. In the [developer portal](https://developer.apple.com/account/resources/identifiers/list),
    register an App ID. Bundle IDs are unique among all apps, so pick your own,
@@ -49,11 +48,11 @@ Program](https://developer.apple.com/programs/). Once:
 4. In this repository's settings on GitHub, add an environment named `testflight`
    with these secrets:
 
-   | Secret                        | Value                                              |
-   | ----------------------------- | -------------------------------------------------- |
-   | `APP_STORE_CONNECT_KEY`       | The contents of the downloaded `.p8` file          |
-   | `APP_STORE_CONNECT_KEY_ID`    | The key's ID                                       |
-   | `APP_STORE_CONNECT_ISSUER_ID` | The issuer ID shown above the list of keys         |
+   | Secret                        | Value                                                      |
+   | ----------------------------- | ---------------------------------------------------------- |
+   | `APP_STORE_CONNECT_KEY`       | The contents of the downloaded `.p8` file                  |
+   | `APP_STORE_CONNECT_KEY_ID`    | The key's ID                                               |
+   | `APP_STORE_CONNECT_ISSUER_ID` | The issuer ID shown above the list of keys                 |
    | `APPLE_TEAM_ID`               | The team ID on the membership page of the developer portal |
 
    and, under Actions variables of the repository, `IOS_BUNDLE_ID` with the bundle ID.
