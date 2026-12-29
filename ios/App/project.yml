@@ -1,0 +1,92 @@
+# The Xcode project, made with XcodeGen by ios/build-app.sh.
+name: SimpleSRS
+options:
+  bundleIdPrefix: com.simplesrs
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+packages:
+  AnkiKit:
+    path: ../AnkiKit
+targets:
+  SimpleSRS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+      # made by ios/build-core.sh
+      - path: ../../out/ios/web
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: AnkiKit
+      - sdk: Accelerate.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Simple SRS
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SourceCommit: $(SOURCE_COMMIT)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # only the encryption that is part of HTTPS
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          # images of old cards may be on servers without HTTPS
+          NSAllowsArbitraryLoadsInWebContent: true
+        NSLocalNetworkUsageDescription: Used to sync with a server on your own network, if you set one up.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        APP_BUNDLE_ID: com.simplesrs.app
+        SOURCE_COMMIT: ""
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # the core; there is one library per SDK
+        LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/../../out/ios/lib/$(PLATFORM_NAME)
+        OTHER_LDFLAGS: $(inherited) -lanki_ios_bridge
+        # the simulator library is only built for Apple silicon
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+  SimpleSRSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: SimpleSRS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.simplesrs.app.uitests
+        GENERATE_INFOPLIST_FILE: true
+schemes:
+  SimpleSRS:
+    build:
+      targets:
+        SimpleSRS: all
+        SimpleSRSUITests: [test]
+    test:
+      config: Debug
+      targets: [SimpleSRSUITests]
+    archive:
+      config: Release

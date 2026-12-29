@@ -72,21 +72,29 @@ web() {
     cp "$data"/js/{webview,reviewer,onboarding,mathjax}.js "$web/js/"
     cp "$data"/js/vendor/jquery.min.js "$web/js/vendor/"
     cp -R "$data"/js/vendor/mathjax "$web/js/vendor/mathjax"
+    # the app's own
+    cp -R ios/App/web "$web/ios"
 }
 
 lib() {
-    local sdk target
+    local sdk target built
     for sdk in "${sdks[@]}"; do
         case $sdk in
             iphoneos) target=aarch64-apple-ios ;;
             iphonesimulator) target=aarch64-apple-ios-sim ;;
-            host) target=$(rustc -vV | sed -n 's/^host: //p') ;;
+            host) target= ;;
             *) echo "unknown SDK: $sdk" >&2; exit 1 ;;
         esac
-        [ "$sdk" = host ] || rustup target add "$target"
-        cargo build --release -p anki_ios_bridge --features rustls --target "$target"
+        if [ -n "$target" ]; then
+            rustup target add "$target"
+            cargo build --release -p anki_ios_bridge --features rustls --target "$target"
+        else
+            # the sync server is for the tests; built along, as both need the same core
+            cargo build --release -p anki_ios_bridge -p anki-sync-server --features anki_ios_bridge/rustls
+        fi
+        built=$CARGO_TARGET_DIR/$target/release/libanki_ios_bridge.a
         mkdir -p "$OUT/lib/$sdk"
-        cp "$CARGO_TARGET_DIR/$target/release/libanki_ios_bridge.a" "$OUT/lib/$sdk/"
+        cp "$built" "$OUT/lib/$sdk/"
     done
 }
 
