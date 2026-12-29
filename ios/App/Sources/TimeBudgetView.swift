@@ -147,9 +147,9 @@ struct TimeBudgetView: View {
         if let problem {
             return model.show(problem.message(model.tr))
         }
-        let settings = settings
+        let saved = settings
         Task {
-            if await model.change({ try $0.save(settings) }) != nil { dismiss() }
+            if await model.change({ try $0.save(saved) }) != nil { dismiss() }
         }
     }
 }
