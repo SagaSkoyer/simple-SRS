@@ -30,6 +30,9 @@ PULLED_TODAY_KEY = "rwkvPulledToday"
 # whether the reviewer shows each card's predicted recall; kept apart from
 # RwkvOptions, as it doesn't affect scheduling and the onboarding replaces those
 SHOW_RETRIEVABILITY_KEY = "showRetrievability"
+# a switch that overrides how every deck is studied while it is on; see
+# rslib/src/scheduler/time_budget
+ENDLESS_MODE_KEY = "endlessMode"
 
 
 @dataclass
@@ -70,6 +73,18 @@ def set_show_retrievability(col: Collection, show: bool) -> None:
     col.set_config(SHOW_RETRIEVABILITY_KEY, show)
 
 
+def endless_mode(col: Collection) -> bool:
+    return bool(col.get_config(ENDLESS_MODE_KEY, False))
+
+
+def set_endless_mode(col: Collection, on: bool) -> None:
+    col.set_config(ENDLESS_MODE_KEY, on)
+
+
+def format_recall(recall: float) -> str:
+    return f"{recall * 100:.0f}%"
+
+
 class RwkvOptionsDialog(QDialog):
     def __init__(self, mw: aqt.main.AnkiQt) -> None:
         super().__init__(mw)
@@ -96,12 +111,6 @@ class RwkvOptionsDialog(QDialog):
         row.addStretch()
         layout.addLayout(row)
 
-        self.show_retrievability = QCheckBox(
-            tr.qt_misc_rwkv_show_retrievability(), self
-        )
-        self.show_retrievability.setChecked(show_retrievability(col))
-        layout.addWidget(self.show_retrievability)
-
         redo_onboarding = QLabel(
             f'<a href="onboarding">{tr.qt_misc_onboarding_redo()}</a>', self
         )
@@ -113,6 +122,30 @@ class RwkvOptionsDialog(QDialog):
         qconnect(redo_onboarding.linkActivated, self.on_redo_onboarding)
         layout.addWidget(redo_onboarding, alignment=Qt.AlignmentFlag.AlignLeft)
 
+        self.advanced_toggle = QToolButton(self)
+        self.advanced_toggle.setText(tr.qt_misc_rwkv_advanced_options())
+        self.advanced_toggle.setCheckable(True)
+        self.advanced_toggle.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        self.advanced_toggle.setAutoRaise(True)
+        qconnect(self.advanced_toggle.toggled, self._set_advanced_visible)
+        layout.addWidget(self.advanced_toggle)
+
+        self.advanced = QWidget(self)
+        advanced_layout = QVBoxLayout(self.advanced)
+        advanced_layout.setContentsMargins(20, 0, 0, 0)
+        self.show_retrievability = QCheckBox(
+            tr.qt_misc_rwkv_show_retrievability(), self.advanced
+        )
+        self.show_retrievability.setChecked(show_retrievability(col))
+        advanced_layout.addWidget(self.show_retrievability)
+        self.endless_mode = QCheckBox(tr.qt_misc_rwkv_endless_mode(), self.advanced)
+        self.endless_mode.setChecked(endless_mode(col))
+        advanced_layout.addWidget(self.endless_mode)
+        layout.addWidget(self.advanced)
+        self._set_advanced_visible(False)
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -122,6 +155,13 @@ class RwkvOptionsDialog(QDialog):
 
         self.setMinimumWidth(420)
         self.show()
+
+    def _set_advanced_visible(self, visible: bool) -> None:
+        self.advanced.setVisible(visible)
+        self.advanced_toggle.setArrowType(
+            Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow
+        )
+        self.adjustSize()
 
     def options_from_dialog(self) -> RwkvOptions:
         return replace(self.options, all_decks=self.due_cards.currentData())
@@ -135,6 +175,7 @@ class RwkvOptionsDialog(QDialog):
         assert self.mw.col is not None
         save_options(self.mw.col, self.options_from_dialog())
         set_show_retrievability(self.mw.col, self.show_retrievability.isChecked())
+        set_endless_mode(self.mw.col, self.endless_mode.isChecked())
         super().accept()
         self.mw.reset()
 

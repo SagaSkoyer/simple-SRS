@@ -9,8 +9,10 @@ from typing import Any
 
 import aqt
 import aqt.operations
+from anki.cards import CardId
 from anki.collection import OpChanges
 from anki.scheduler import UnburyDeck
+from anki.scheduler.v3 import Scheduler as V3Scheduler
 from aqt import gui_hooks
 from aqt.deckdescription import DeckDescriptionDialog
 from aqt.deckoptions import display_options_for_deck
@@ -20,6 +22,7 @@ from aqt.operations.scheduling import (
     rebuild_filtered_deck,
     unbury_deck,
 )
+from aqt.rwkv_options import endless_mode, format_recall
 from aqt.sound import av_player
 from aqt.time_budget import format_remaining, remaining_for_deck
 from aqt.toolbar import BottomBar
@@ -247,6 +250,8 @@ class Overview:
     def _table(self) -> str:
         counts = list(self.mw.col.sched.counts())
         current_did = self.mw.col.decks.get_current_id()
+        if endless_mode(self.mw.col) and not self._current_deck_is_filtered():
+            return self._endless_table(sum(counts))
         remaining = remaining_for_deck(self.mw.col, current_did)
         if remaining is not None:
             return self._time_budget_table(remaining, sum(counts))
@@ -289,18 +294,46 @@ class Overview:
 
     def _time_budget_table(self, remaining_secs: int, cards: int) -> str:
         """The study table of a deck covered by an RWKV-Instant time budget."""
-        but = self.mw.button
         klass = "time-budget" if remaining_secs > 0 else "zero-count"
+        return self._status_table(
+            tr.qt_misc_time_budget_time_left(),
+            f"<span class={klass}>{format_remaining(remaining_secs)}</span>",
+            tr.qt_misc_time_budget_cards_below_target(),
+            cards,
+        )
+
+    def _endless_table(self, cards: int) -> str:
+        """The study table of any deck in the endless mode."""
+        assert isinstance(self.mw.col.sched, V3Scheduler)
+        # the lowest is second if it was the last card answered
+        recalls = [
+            recall
+            for queued in self.mw.col.sched.get_queued_cards(fetch_limit=2).cards
+            if (recall := self.mw.col.card_retrievability(CardId(queued.card.id)))
+            is not None
+        ]
+        lowest = format_recall(min(recalls)) if recalls else "–"
+        return self._status_table(
+            tr.qt_misc_rwkv_endless_lowest(),
+            f"<span class=time-budget>{lowest}</span>",
+            tr.qt_misc_rwkv_endless_cards(),
+            cards,
+        )
+
+    def _status_table(
+        self, status_label: str, status: str, cards_label: str, cards: int
+    ) -> str:
+        but = self.mw.button
         return f"""
 <table width=400 cellpadding=5>
 <tr><td align=center valign=top>
 <table cellspacing=5>
 <tr>
-    <td>{tr.qt_misc_time_budget_time_left()}:</td>
-    <td><b><span class={klass}>{format_remaining(remaining_secs)}</span></b></td>
+    <td>{status_label}:</td>
+    <td><b>{status}</b></td>
 </tr>
 <tr>
-    <td>{tr.qt_misc_time_budget_cards_below_target()}:</td>
+    <td>{cards_label}:</td>
     <td><b><span class=review-count>{cards}</span></b></td>
 </tr>
 </table>

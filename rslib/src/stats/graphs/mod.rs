@@ -87,7 +87,7 @@ impl Collection {
     /// time budget covering the current deck, if any.
     fn add_time_budget_target_band(&mut self, retention: &mut RetentionOverTime) -> Result<()> {
         let deck_id = self.get_current_deck_id();
-        if let Some(active) = self.active_time_budget(deck_id)? {
+        if let Some(active) = self.configured_time_budget(deck_id)? {
             let percent = |value: u32| Some(value.min(100) as f32 / 100.0);
             let (ideal_min, ideal_max) = active.budget.ideal_band();
             retention.target_min = percent(active.budget.min_dr);

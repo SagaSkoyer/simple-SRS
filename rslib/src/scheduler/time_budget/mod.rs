@@ -37,6 +37,12 @@
 //! their recall, lowest first, so each card studied has a higher recall than
 //! the last. New cards stay within their limits: with `limit_new_cards`, the
 //! rest of the day's limit; without it, none (time was their only limit).
+//!
+//! The endless mode ([ENDLESS_MODE_KEY]) is a switch that overrides all of
+//! the above, and the settings of decks without a budget, while it is on:
+//! every normal deck shows the review with the lowest RWKV-Instant recall
+//! next, whatever its recall and however often it was answered, and never
+//! runs out. There are no new cards, as they have no recall to raise.
 
 pub(crate) mod history;
 
@@ -54,6 +60,7 @@ use super::queue::QueuedCard;
 use super::queue::QueuedCards;
 use crate::card::CardQueue;
 use crate::card::FsrsMemoryState;
+use crate::decks::immediate_parent_name;
 use crate::decks::limits::RemainingLimits;
 use crate::decks::Deck;
 use crate::prelude::*;
@@ -70,6 +77,10 @@ pub(crate) const TIME_BUDGET_CONTINUED_KEY: &str = "rwkvTimeBudgetContinued";
 /// [TIME_BUDGET_CONFIG_KEY] so that a version that does not know it leaves it
 /// alone when it saves the settings.
 pub(crate) const STUDY_SETUP_KEY: &str = "studySetup";
+
+/// Collection config key of the switch for the endless mode. Kept apart from
+/// the settings it overrides, so they are back as they were once it is off.
+pub(crate) const ENDLESS_MODE_KEY: &str = "endlessMode";
 
 /// What was chosen in the onboarding; see qt/aqt/onboarding.py.
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -256,6 +267,7 @@ impl TimeBudgetConfig {
             limit_new_cards: overrides.limit_new_cards.unwrap_or(self.limit_new_cards),
             use_fsrs: self.setup.use_fsrs,
             learning_steps: self.setup.learning_steps && !self.setup.use_fsrs,
+            endless: false,
         })
         .filter(|budget| budget.enabled)
     }
@@ -293,6 +305,8 @@ pub(crate) struct DeckTimeBudget {
     /// Cards in their learning steps are shown when the step is due, whatever
     /// their predicted recall.
     pub learning_steps: bool,
+    /// Not a budget: reviews never end, lowest predicted recall first.
+    pub endless: bool,
 }
 
 impl Default for DeckTimeBudget {
@@ -309,11 +323,22 @@ impl Default for DeckTimeBudget {
             limit_new_cards: true,
             use_fsrs: false,
             learning_steps: false,
+            endless: false,
         }
     }
 }
 
 impl DeckTimeBudget {
+    /// What every deck is studied with in the endless mode.
+    fn endless() -> Self {
+        Self {
+            minutes: 0,
+            max_reviews_per_card: 0,
+            endless: true,
+            ..Default::default()
+        }
+    }
+
     fn budget_secs(&self) -> i64 {
         self.minutes as i64 * 60
     }
@@ -548,7 +573,35 @@ impl Collection {
             .collect())
     }
 
+    /// Whether the endless mode is on. The Android app has no way to show it or
+    /// turn it off, so it ignores a switch that was synced to it.
+    pub(crate) fn endless_mode(&self) -> bool {
+        !cfg!(target_os = "android")
+            && self
+                .get_config_optional::<bool, _>(ENDLESS_MODE_KEY)
+                .unwrap_or_default()
+    }
+
+    /// What the deck is studied with, if not Anki's own queues: its time
+    /// budget, or the endless mode in place of any budget.
     pub(crate) fn active_time_budget(
+        &mut self,
+        deck_id: DeckId,
+    ) -> Result<Option<ActiveTimeBudget>> {
+        if self.endless_mode() {
+            let deck = self.storage.get_deck(deck_id)?;
+            return Ok(deck
+                .filter(|deck| !deck.is_filtered())
+                .map(|root| ActiveTimeBudget {
+                    root,
+                    budget: DeckTimeBudget::endless(),
+                }));
+        }
+        self.configured_time_budget(deck_id)
+    }
+
+    /// The budget set for a deck, even if the endless mode overrides it.
+    pub(crate) fn configured_time_budget(
         &mut self,
         deck_id: DeckId,
     ) -> Result<Option<ActiveTimeBudget>> {
@@ -622,6 +675,13 @@ impl Collection {
     }
 
     fn time_budget_session(&mut self, active: &ActiveTimeBudget) -> Result<SessionState> {
+        if active.budget.endless {
+            // as if always continued: any recall will do
+            return Ok(SessionState {
+                remaining_secs: 0,
+                continued: true,
+            });
+        }
         Ok(SessionState {
             remaining_secs: self.remaining_budget_secs(active)?,
             continued: self.time_budget_continued(active.root.id)?,
@@ -633,7 +693,7 @@ impl Collection {
     /// within their limits.
     pub(crate) fn continue_time_budget(&mut self) -> Result<()> {
         let deck_id = self.get_current_deck_id();
-        let Some(active) = self.active_time_budget(deck_id)? else {
+        let Some(active) = self.configured_time_budget(deck_id)? else {
             return Ok(());
         };
         let today = self.timing_today()?.days_elapsed;
@@ -654,6 +714,10 @@ impl Collection {
         let Some(active) = self.active_time_budget(deck_id)? else {
             return Ok(None);
         };
+        if active.budget.endless {
+            // there is no goal to reach, only a deck without reviews
+            return Ok(None);
+        }
         let session = self.time_budget_session(&active)?;
         let skipped = session.skipped(&active.budget);
         // only shown before continuing, and it scores every card
@@ -708,7 +772,7 @@ impl Collection {
     /// then loaded in the background, to keep the first card of a session from
     /// waiting on it; with RWKV on all decks there may be no budget deck.
     pub(crate) fn instant_history_wanted(&mut self) -> Result<bool> {
-        if self.rwkv_options().all_decks {
+        if self.endless_mode() || self.rwkv_options().all_decks {
             return Ok(true);
         }
         let config = self.time_budget_config();
@@ -729,6 +793,9 @@ impl Collection {
         &mut self,
         check_done: bool,
     ) -> Result<TimeBudgetStatusResponse> {
+        if self.endless_mode() {
+            return self.endless_status(check_done);
+        }
         let config = self.time_budget_config();
         let weekday = self.time_budget_weekday()?;
         let budgets = self.active_time_budgets(&config, weekday)?;
@@ -758,8 +825,64 @@ impl Collection {
                     .clamp(i32::MIN as i64, i32::MAX as i64) as i32,
                 done,
                 continued: session.continued,
+                ..Default::default()
             });
         }
+        decks.sort_by_key(|deck| deck.deck_id);
+        Ok(TimeBudgetStatusResponse { decks })
+    }
+
+    /// Every normal deck, and with `check_recall`, the lowest predicted recall
+    /// of the reviews in it and its subdecks.
+    fn endless_status(&mut self, check_recall: bool) -> Result<TimeBudgetStatusResponse> {
+        let mut normal_decks = self.storage.get_all_decks()?;
+        normal_decks.retain(|deck| !deck.is_filtered());
+        let mut lowest: HashMap<DeckId, f32> = HashMap::new();
+        if check_recall {
+            let ids_by_name: HashMap<String, DeckId> = normal_decks
+                .iter()
+                .map(|deck| (deck.name.as_native_str().to_string(), deck.id))
+                .collect();
+            let names_by_id: HashMap<DeckId, &str> = normal_decks
+                .iter()
+                .map(|deck| (deck.id, deck.name.as_native_str()))
+                .collect();
+            let deck_ids: Vec<DeckId> = normal_decks.iter().map(|deck| deck.id).collect();
+            let cards = self.cards_in_queues(
+                &deck_ids,
+                &[CardQueue::Learn, CardQueue::Review, CardQueue::DayLearn],
+            )?;
+            let recalls = if cards.is_empty() {
+                vec![]
+            } else {
+                self.predict_recall(&cards)?
+            };
+            let mut lowest_own: HashMap<DeckId, f32> = HashMap::new();
+            for (card, recall) in cards.iter().zip(recalls) {
+                let entry = lowest_own.entry(card.deck_id).or_insert(recall);
+                *entry = entry.min(recall);
+            }
+            // each deck counts towards its parents as well
+            for (deck_id, recall) in lowest_own {
+                let mut name = names_by_id.get(&deck_id).copied();
+                while let Some(current) = name {
+                    if let Some(id) = ids_by_name.get(current) {
+                        let entry = lowest.entry(*id).or_insert(recall);
+                        *entry = entry.min(recall);
+                    }
+                    name = immediate_parent_name(current);
+                }
+            }
+        }
+        let mut decks: Vec<_> = normal_decks
+            .iter()
+            .map(|deck| time_budget_status_response::Deck {
+                deck_id: deck.id.0,
+                endless: true,
+                lowest_recall: lowest.get(&deck.id).copied(),
+                ..Default::default()
+            })
+            .collect();
         decks.sort_by_key(|deck| deck.deck_id);
         Ok(TimeBudgetStatusResponse { decks })
     }
@@ -1081,8 +1204,11 @@ impl Collection {
         let deck_ids = self.storage.deck_id_with_children(&study_deck)?;
         let mut ids = String::new();
         ids_to_string(&mut ids, &deck_ids);
-        let new_cards =
-            self.time_budget_new_cards(&study_deck, &ids, active.budget.limit_new_cards)?;
+        let new_cards = if active.budget.endless {
+            vec![]
+        } else {
+            self.time_budget_new_cards(&study_deck, &ids, active.budget.limit_new_cards)?
+        };
         if cards.is_empty() {
             return Ok(new_cards);
         }
@@ -1094,7 +1220,8 @@ impl Collection {
                 card_id: card.id,
                 retrievability,
                 learning: matches!(card.queue, CardQueue::Learn | CardQueue::DayLearn),
-                group: if answers_today.contains_key(&card.id) {
+                // the endless mode goes by recall alone
+                group: if answers_today.contains_key(&card.id) && !active.budget.endless {
                     CardGroup::ReReview
                 } else {
                     CardGroup::FirstReview
@@ -1171,18 +1298,28 @@ impl Collection {
         study_deck: DeckId,
         queues: &[CardQueue],
     ) -> Result<(Vec<Card>, HashMap<CardId, u32>)> {
-        let queues = queues
-            .iter()
-            .map(|queue| (*queue as i8).to_string())
-            .collect::<Vec<_>>()
-            .join(", ");
         let study_deck = self
             .storage
             .get_deck(study_deck)?
             .or_not_found(study_deck)?;
         let deck_ids = self.storage.deck_id_with_children(&study_deck)?;
+        let answers_today = self.answers_today_by_card()?;
+        let max_reviews = active.budget.max_reviews_per_card;
+        let mut cards = self.cards_in_queues(&deck_ids, queues)?;
+        cards.retain(|card| {
+            max_reviews == 0 || answers_today.get(&card.id).copied().unwrap_or(0) < max_reviews
+        });
+        Ok((cards, answers_today))
+    }
+
+    fn cards_in_queues(&mut self, deck_ids: &[DeckId], queues: &[CardQueue]) -> Result<Vec<Card>> {
+        let queues = queues
+            .iter()
+            .map(|queue| (*queue as i8).to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
         let mut ids = String::new();
-        ids_to_string(&mut ids, &deck_ids);
+        ids_to_string(&mut ids, deck_ids);
         let card_ids: Vec<CardId> = self
             .storage
             .db
@@ -1191,20 +1328,10 @@ impl Collection {
             ))?
             .query_map([], |row| row.get(0))?
             .collect::<std::result::Result<_, _>>()?;
-        let answers_today = self.answers_today_by_card()?;
-        let max_reviews = active.budget.max_reviews_per_card;
-        let card_ids: Vec<CardId> = card_ids
-            .into_iter()
-            .filter(|card_id| {
-                max_reviews == 0 || answers_today.get(card_id).copied().unwrap_or(0) < max_reviews
-            })
-            .collect();
-        let cards = if card_ids.is_empty() {
-            vec![]
-        } else {
-            self.all_cards_for_ids(&card_ids, false)?
-        };
-        Ok((cards, answers_today))
+        if card_ids.is_empty() {
+            return Ok(vec![]);
+        }
+        self.all_cards_for_ids(&card_ids, false)
     }
 
     /// The recall a session orders and picks cards by, in the order the cards
@@ -1446,6 +1573,126 @@ mod test {
             .collect()
     }
 
+    fn set_endless(col: &mut Collection, on: bool) {
+        col.set_config(ENDLESS_MODE_KEY, &on).unwrap();
+    }
+
+    fn rwkv_recall(col: &mut Collection, id: CardId) -> f32 {
+        let card = col.storage.get_card(id).unwrap().unwrap();
+        col.predict_recall(&[card]).unwrap()[0]
+    }
+
+    #[test]
+    fn endless_mode_never_runs_out_and_shows_the_lowest_recall_first() -> Result<()> {
+        use RevlogReviewKind::*;
+        let mut col = Collection::new();
+        let deck = DeckAdder::new("Deck").add(&mut col);
+        // more than fit in a batch, none of them due
+        let ids: Vec<_> = (0..12)
+            .map(|i| {
+                review_card(
+                    &mut col,
+                    deck.id,
+                    &[(60, 3, Learning), (2 * i + 1, 3, Review)],
+                )
+            })
+            .collect();
+        let new_card = CardAdder::new().deck(deck.id).add(&mut col)[0].id;
+        col.set_current_deck(deck.id)?;
+        assert_eq!(queued_ids(&mut col), vec![new_card]);
+
+        set_endless(&mut col, true);
+        let recalls: Vec<_> = queued_ids(&mut col)
+            .into_iter()
+            .map(|id| rwkv_recall(&mut col, id))
+            .collect();
+        assert_eq!(recalls.len(), BATCH_SIZE);
+        assert!(recalls.windows(2).all(|pair| pair[0] <= pair[1]));
+        let lowest = ids
+            .iter()
+            .map(|id| rwkv_recall(&mut col, *id))
+            .fold(1.0, f32::min);
+        assert!((recalls[0] - lowest).abs() < 0.001);
+
+        // well past the usual limit of answers per card
+        let mut last = None;
+        for _ in 0..ids.len() * 5 {
+            let next = queued_ids(&mut col)[0];
+            assert_ne!(next, new_card);
+            assert_ne!(Some(next), last);
+            last = Some(next);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            col.answer_good();
+            col.prefetch_time_budget_cards()?;
+        }
+
+        // the usual queue is back once it is off
+        set_endless(&mut col, false);
+        assert_eq!(queued_ids(&mut col), vec![new_card]);
+        Ok(())
+    }
+
+    #[test]
+    fn endless_mode_overrides_a_used_up_fsrs_budget() -> Result<()> {
+        use RevlogReviewKind::*;
+        let mut col = Collection::new();
+        let deck = DeckAdder::new("Budget").add(&mut col);
+        let id = review_card(&mut col, deck.id, &[(20, 3, Learning), (10, 3, Review)]);
+        let budget = DeckTimeBudget {
+            minutes: 0,
+            ..Default::default()
+        };
+        set_budget(&mut col, deck.id, budget);
+        set_setup(&mut col, true, None);
+        col.set_current_deck(deck.id)?;
+        assert!(queued_ids(&mut col).is_empty());
+
+        set_endless(&mut col, true);
+        assert_eq!(queued_ids(&mut col), vec![id]);
+        let rwkv = rwkv_recall(&mut col, id);
+        assert!((col.card_retrievability(id)?.unwrap() - rwkv).abs() < 0.001);
+        let congrats = col.congrats_info()?;
+        assert!(congrats.endless && congrats.time_budget.is_none());
+
+        set_endless(&mut col, false);
+        assert!(queued_ids(&mut col).is_empty());
+        assert!(!col.congrats_info()?.endless);
+        assert!(!col.time_budget_status(false)?.decks[0].endless);
+        Ok(())
+    }
+
+    #[test]
+    fn endless_status_has_the_lowest_recall_of_each_deck_and_its_subdecks() -> Result<()> {
+        use RevlogReviewKind::*;
+        let mut col = Collection::new();
+        let parent = DeckAdder::new("Parent").add(&mut col);
+        let child = DeckAdder::new("Parent::Child").add(&mut col);
+        let empty = DeckAdder::new("Empty").add(&mut col);
+        let filtered = DeckAdder::new("Filtered").filtered(true).add(&mut col);
+        let strong = review_card(&mut col, parent.id, &[(60, 3, Learning), (1, 4, Review)]);
+        let weak = review_card(&mut col, child.id, &[(60, 1, Learning), (30, 1, Review)]);
+        CardAdder::new().deck(empty.id).add(&mut col);
+        set_endless(&mut col, true);
+        let weak = rwkv_recall(&mut col, weak);
+        assert!(weak < rwkv_recall(&mut col, strong));
+
+        let decks = col.time_budget_status(true)?.decks;
+        let lowest = |id: DeckId| {
+            let deck = decks.iter().find(|deck| deck.deck_id == id.0).unwrap();
+            assert!(deck.endless);
+            deck.lowest_recall
+        };
+        assert!((lowest(child.id).unwrap() - weak).abs() < 0.001);
+        assert_eq!(lowest(parent.id), lowest(child.id));
+        assert_eq!(lowest(empty.id), None);
+        assert!(decks.iter().all(|deck| deck.deck_id != filtered.id.0));
+
+        // not scored unless asked to
+        let decks = col.time_budget_status(false)?.decks;
+        assert!(decks.iter().all(|deck| deck.lowest_recall.is_none()));
+        Ok(())
+    }
+
     #[test]
     fn budget_queue_orders_by_rwkv_recall() -> Result<()> {
         use RevlogReviewKind::*;
@@ -1541,6 +1788,7 @@ mod test {
                 limit_new_cards: true,
                 use_fsrs: false,
                 learning_steps: false,
+                endless: false,
             }
         );
         assert_eq!(config.budget_for(DeckId(2), 0), None);
@@ -1582,6 +1830,7 @@ mod test {
                 limit_new_cards: false,
                 use_fsrs: false,
                 learning_steps: false,
+                endless: false,
             }
         );
         // Saturday has its own time

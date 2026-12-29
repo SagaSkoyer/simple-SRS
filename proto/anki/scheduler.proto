@@ -196,6 +196,8 @@ message CongratsInfoResponse {
   string deck_description = 9;
   // Set when the current deck is studied with an RWKV-Instant time budget.
   optional TimeBudgetCongrats time_budget = 10;
+  // The current deck is studied in the endless mode, and has no reviews.
+  bool endless = 11;
 }
 
 message TimeBudgetCongrats {
@@ -520,6 +522,12 @@ message TimeBudgetStatusResponse {
     bool done = 4;
     // ContinueTimeBudget was used today.
     bool continued = 5;
+    // The endless mode is on, so there is no budget. Every normal deck is then
+    // listed, and only the fields below apply.
+    bool endless = 6;
+    // In the endless mode, the lowest predicted recall in the deck and its
+    // subdecks. Only set with check_done, and if there is a card to review.
+    optional float lowest_recall = 7;
   }
   repeated Deck decks = 1;
 }

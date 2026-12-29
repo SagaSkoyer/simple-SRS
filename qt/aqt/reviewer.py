@@ -48,7 +48,7 @@ from aqt.operations.scheduling import (
 from aqt.operations.tag import add_tags_to_notes, remove_tags_from_notes
 from aqt.profiles import VideoDriver
 from aqt.qt import *
-from aqt.rwkv_options import show_retrievability
+from aqt.rwkv_options import format_recall, show_retrievability
 from aqt.sound import av_player, play_clicked_audio, record_audio
 from aqt.theme import theme_manager
 from aqt.toolbar import BottomBar
@@ -929,7 +929,7 @@ timerStopped = false;
             recall = self.mw.col.card_retrievability(self.card.id)
             if recall is None:
                 return ""
-            text = f"{recall * 100:.0f}%"
+            text = format_recall(recall)
         return f"<span id=retrievability>{text}</span>"
 
     def _remaining(self) -> str:

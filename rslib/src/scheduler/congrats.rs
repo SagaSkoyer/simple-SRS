@@ -43,6 +43,7 @@ impl Collection {
             bridge_commands_supported: true,
             deck_description,
             time_budget: self.time_budget_congrats(deck.id)?,
+            endless: self.endless_mode() && !is_filtered_deck,
         })
     }
 }
@@ -68,6 +69,7 @@ mod test {
                 bridge_commands_supported: true,
                 deck_description: "".to_string(),
                 time_budget: None,
+                endless: false,
             }
         )
     }

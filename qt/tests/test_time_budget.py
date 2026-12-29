@@ -247,6 +247,16 @@ def test_done_decks_show_no_time_left() -> None:
     )
 
 
+def test_endless_mode_shows_the_lowest_recall() -> None:
+    from anki.scheduler.base import TimeBudgetDeck
+    from aqt.time_budget import format_status, has_status
+
+    known = TimeBudgetDeck(endless=True, lowest_recall=0.434)
+    assert (format_status(known), has_status(known)) == ("43%", True)
+    unknown = TimeBudgetDeck(endless=True)
+    assert (format_status(unknown), has_status(unknown)) == ("–", False)
+
+
 def test_card_order_is_completed_and_kept() -> None:
     from aqt.time_budget import complete_order
 

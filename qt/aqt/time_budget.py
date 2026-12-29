@@ -23,6 +23,7 @@ from anki.scheduler.base import TimeBudgetDeck
 from aqt import gui_hooks
 from aqt.operations import CollectionOp, QueryOp
 from aqt.qt import *
+from aqt.rwkv_options import format_recall
 from aqt.utils import disable_help_button, restoreGeom, saveGeom, showWarning, tr
 
 if TYPE_CHECKING:
@@ -395,8 +396,19 @@ def status_by_deck(status: Sequence[TimeBudgetDeck]) -> dict[DeckId, TimeBudgetD
     return {DeckId(deck.deck_id): deck for deck in status}
 
 
+def has_status(deck: TimeBudgetDeck) -> bool:
+    """Whether anything is left to study, as far as is known."""
+    if deck.endless:
+        return deck.HasField("lowest_recall")
+    return not deck.done and deck.remaining_secs > 0
+
+
 def format_status(deck: TimeBudgetDeck) -> str:
-    """The time left, or 0 min once nothing is left to study today."""
+    """The time left, or 0 min once nothing is left to study today. In the
+    endless mode, the lowest predicted recall, or a dash if it is not known (yet)
+    or no card can be reviewed."""
+    if deck.endless:
+        return format_recall(deck.lowest_recall) if has_status(deck) else "–"
     return format_remaining(0 if deck.done else deck.remaining_secs)
 
 
