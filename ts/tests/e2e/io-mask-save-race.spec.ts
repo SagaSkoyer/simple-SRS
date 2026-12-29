@@ -22,7 +22,7 @@ import { callRpc, chooserButton, decodeRequestBody, editableField, isRpc, openCh
 const OCCLUSIONS_FIELD = 0;
 const HEADER_FIELD = 2;
 
-const TEST_IMAGE = path.resolve("qt/aqt/data/web/imgs/anki-logo-thin.png");
+const TEST_IMAGE = path.resolve("qt/aqt/data/web/imgs/app-icon.png");
 
 function clozeCount(field: string): number {
     return (field.match(/image-occlusion:/g) ?? []).length;
