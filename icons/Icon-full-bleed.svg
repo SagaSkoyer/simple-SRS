@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1254" height="1254" viewBox="0 0 1254 1254">
+  <title>Forgetting curve</title>
+  <defs>
+    <linearGradient id="surround" x2=".6" y2="1">
+      <stop stop-color="#8a8c8e"/><stop offset="1" stop-color="#848589"/>
+    </linearGradient>
+    <radialGradient id="graphite" cx=".02" cy="0" r="1.36">
+      <stop stop-color="#788087"/><stop offset=".25" stop-color="#525b64"/><stop offset=".52" stop-color="#3f4852"/><stop offset=".78" stop-color="#353d46"/><stop offset="1" stop-color="#282e35"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-40%" width="160%" height="190%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="20"/>
+      <feOffset dy="19"/>
+    </filter>
+    <path id="retention" d="M171 408
+      C182 591 301 925 418 925
+      C521 925 515 766 518 432
+      C518 398 520 401 526 422
+      C562 556 646 693 734 693
+      C815 693 810 618 811 429
+      C811 399 813 403 822 424
+      C851 491 915 537 1008 548"/>
+  </defs>
+<rect width="1254" height="1254" fill="url(#graphite)"/>  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <use xlink:href="#retention" stroke="#080c11" stroke-width="96" opacity=".53" filter="url(#shadow)"/>
+    <use xlink:href="#retention" stroke="#fff" stroke-width="94"/>
+    <use xlink:href="#retention" stroke="#00b3f6" stroke-width="58"/>
+  </g>
+</svg>
