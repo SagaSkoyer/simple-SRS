@@ -38,3 +38,8 @@ The **Retention Over Time** graph in the stats screen, and at the completion of 
 | Above the target (yellow) | Add more new cards per day, or lower your daily study time                |
 | Within the target (green) | You're in an efficient state, which is fine. Keep an eye on up/down trend |
 | Below the target (red)    | Add fewer new cards per day, and/or increase your daily study time        |
+
+## License
+
+- **Desktop app and shared core:** [GNU AGPL v3 or later](LICENSE), the same as Anki, with some portions under other licenses as listed in that file.
+- **Android app** (in [`Android Fork`](Android%20Fork)): based on [AnkiDroid](https://github.com/ankidroid/Anki-Android), which is licensed under the [GNU GPL v3](Android%20Fork/COPYING), with its API library under the [GNU LGPL v3](Android%20Fork/api/COPYING.LESSER). It is built with the shared core above, which is under the AGPL.
