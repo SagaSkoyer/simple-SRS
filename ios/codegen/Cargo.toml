@@ -1,0 +1,18 @@
+[package]
+name = "anki_ios_codegen"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+description = "Writes the Swift interface to Anki's Rust library"
+
+[dependencies]
+anki_io.workspace = true
+anki_proto_gen.workspace = true
+anyhow.workspace = true
+inflections.workspace = true
+prost-reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true

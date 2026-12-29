@@ -1,0 +1,62 @@
+# Builds and tests the Simple SRS iOS app (ios/).
+#
+# The app is built for the simulator and tested there, and for devices without signing, so that no
+# Apple account is needed.
+name: iOS app
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "ios/**"
+      - "rslib/**"
+      - "proto/**"
+      - "ts/**"
+      - "ftl/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphoneos, iphonesimulator]
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v4
+        with:
+          persist-credentials: false
+      - name: Translations
+        run: git submodule update --init --depth 1 ftl/core-repo ftl/qt-repo
+      - name: Cargo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            out/ios/rust
+          key: ios-${{ matrix.sdk }}-${{ hashFiles('Cargo.lock', 'rslib/**', 'proto/**', 'ios/bridge/**') }}
+          restore-keys: ios-${{ matrix.sdk }}-
+      - name: Setup build environment
+        uses: ./.github/actions/setup-anki
+      - name: Protobuf descriptors
+        run: ./ninja extract:protoc rslib:proto
+      - name: Rust core
+        run: ios/build-core.sh lib --sdk ${{ matrix.sdk }}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a #v7.0.1
+        with:
+          name: core-${{ matrix.sdk }}
+          path: out/ios/lib/
+          retention-days: 3
