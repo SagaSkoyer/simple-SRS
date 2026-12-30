@@ -1,6 +1,7 @@
 // Copyright: Anki Software, LLC and contributors
 // License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
+import UIKit
 import XCTest
 
 /// Goes through the app the way someone would, with a sample collection.
@@ -200,11 +201,39 @@ final class SimpleSRSUITests: XCTestCase {
     }
 
     func testDarkMode() {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
+        app.launchArguments.append("-dark")
         app.launch()
+        _ = find(app.buttons["deck-Languages"])
+        openMenu("Statistics")
+        _ = find(webText("Today"))
+        screenshot("stats-dark")
+        assertDark()
+        find(app.buttons["Close"]).tap()
+
+        find(app.buttons["deck-Typing"]).press(forDuration: 1.2)
+        find(app.buttons["Options"].firstMatch).tap()
+        _ = find(webText("Daily Limits"), timeout: 60)
+        screenshot("deck-options-dark")
+        assertDark()
+        find(app.buttons["Close"]).tap()
+
+        screenshot("deck-list-dark")
+        assertDark()
         open(deck: "Languages")
         _ = find(webText("de fiets"))
         screenshot("question-dark")
+        assertDark()
+    }
+
+    /// Checks the average brightness of the screen.
+    private func assertDark(file: StaticString = #filePath, line: UInt = #line) {
+        let image = XCUIScreen.main.screenshot().image.cgImage!
+        let context = CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let pixel = context.data!.load(as: UInt8.self)
+        XCTAssertLessThan(pixel, 100, "the screen is light", file: file, line: line)
     }
 }

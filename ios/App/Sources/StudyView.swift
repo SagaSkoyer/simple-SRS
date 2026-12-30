@@ -316,8 +316,9 @@ private struct CongratsView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemBackground).ignoresSafeArea()
-            if let page { WebPageView(page: page) }
+            Color(WebPage.canvas).ignoresSafeArea()
+            // the page has next to no margin of its own
+            if let page { WebPageView(page: page).padding(.horizontal, 14) }
         }
         .onAppear {
             guard page == nil else { return }

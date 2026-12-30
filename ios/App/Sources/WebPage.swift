@@ -11,6 +11,10 @@ import WebKit
 final class WebPage: NSObject {
     static let scheme = "anki"
     static let origin = "anki://app"
+    /// The background of the core's own pages (--canvas).
+    static let canvas = UIColor {
+        UIColor(white: $0.userInterfaceStyle == .dark ? 0x2c / 255 : 0xf5 / 255, alpha: 1)
+    }
 
     let view: WKWebView
     private let backend: Backend
@@ -49,11 +53,8 @@ final class WebPage: NSObject {
         view.navigationDelegate = self
         view.uiDelegate = self
         view.isOpaque = false
-        // shows below the end of the page; the core's own have this one (--canvas)
-        let background =
-            access == .trusted
-            ? UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 0x2c / 255 : 0xf5 / 255, alpha: 1) }
-            : .systemBackground
+        // shows below the end of the page
+        let background = access == .trusted ? Self.canvas : .systemBackground
         view.backgroundColor = background
         view.scrollView.backgroundColor = background
         view.allowsLinkPreview = false

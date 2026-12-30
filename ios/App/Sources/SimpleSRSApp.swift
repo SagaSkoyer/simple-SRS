@@ -11,6 +11,9 @@ struct SimpleSRSApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                #if DEBUG
+                    .preferredColorScheme(SampleData.isDark ? .dark : nil)
+                #endif
                 .environment(model)
                 .task { await model.start() }
                 .onChange(of: scenePhase) { _, phase in

@@ -11,6 +11,8 @@
     enum SampleData {
         private static var arguments: [String] { ProcessInfo.processInfo.arguments }
         static var isWanted: Bool { arguments.contains("-sample-data") }
+        /// Setting the appearance of the simulator doesn't always work.
+        static var isDark: Bool { arguments.contains("-dark") }
         /// As if the app was just installed.
         private static var isEmpty: Bool { arguments.contains("-sample-empty") }
 
