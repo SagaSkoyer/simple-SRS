@@ -16,7 +16,7 @@ import path from "path";
 import { expect, test } from "./fixtures";
 import { openChooserAndSelect } from "./helpers";
 
-const TEST_IMAGE = path.resolve("qt/aqt/data/web/imgs/anki-logo-thin.png");
+const TEST_IMAGE = path.resolve("qt/aqt/data/web/imgs/app-icon.png");
 
 test("mask editor toolbar scrolls in a narrow window", async ({ editor: page }) => {
     await openChooserAndSelect(page, "notetype", "Image Occlusion");

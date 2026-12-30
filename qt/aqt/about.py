@@ -65,7 +65,7 @@ def show(mw: aqt.AnkiQt) -> QDialog:
 
     # WebView contents
     ######################################################################
-    abouttext = "<center><img src='/_anki/imgs/anki-logo-thin.png'></center>"
+    abouttext = "<center><img src='/_anki/imgs/app-icon.png' width=96></center>"
     lede = tr.about_anki_is_a_friendly_intelligent_spaced()
     abouttext += f"<p>{lede}"
     abouttext += f"<p>{tr.about_anki_is_licensed_under_the_agpl3()}"

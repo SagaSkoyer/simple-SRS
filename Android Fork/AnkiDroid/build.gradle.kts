@@ -231,8 +231,7 @@ android {
             isTestCoverageEnabled = project.isCoverageEnabled()
 
             // make the icon red if in debug mode
-            resValue("color", "anki_foreground_icon_color_0", "#FFFF0000")
-            resValue("color", "anki_foreground_icon_color_1", "#FFFF0000")
+            resValue("color", "anki_foreground_icon_color", "#FFFF0000")
         }
         named("release") {
             isTestCoverageEnabled = testReleaseBuild
@@ -251,8 +250,7 @@ android {
                 resValue("string", "app_name", project.property("customName").toString())
             }
 
-            resValue("color", "anki_foreground_icon_color_0", "#FF9D9D9D")
-            resValue("color", "anki_foreground_icon_color_1", "#FF717171")
+            resValue("color", "anki_foreground_icon_color", "#FF00B3F6")
         }
 
         create("benchmark") {

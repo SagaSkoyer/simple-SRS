@@ -25,7 +25,7 @@ const OCCLUSIONS_FIELD = 0;
 const IMAGE_FIELD = 1;
 
 const DEFAULT_DECK = 1n;
-const TEST_IMAGE = path.resolve("qt/aqt/data/web/imgs/anki-logo-thin.png");
+const TEST_IMAGE = path.resolve("qt/aqt/data/web/imgs/app-icon.png");
 
 /** Numeric properties of the first occlusion of the given shape type. */
 function occlusionProps(field: string, shape: string): Record<string, number> {
