@@ -179,6 +179,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "anki_ios_bridge"
+version = "0.0.0"
+dependencies = [
+ "anki",
+ "anki_proto",
+ "prost",
+]
+
+[[package]]
+name = "anki_ios_codegen"
+version = "0.0.0"
+dependencies = [
+ "anki_io",
+ "anki_proto_gen",
+ "anyhow",
+ "inflections",
+ "prost-reflect",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "anki_process"
 version = "0.0.0"
 dependencies = [

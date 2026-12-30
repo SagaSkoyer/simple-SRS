@@ -87,8 +87,8 @@ fn prepare_translations(build: &mut Build) -> Result<()> {
     build.add_action(
         "ftl-deprecate",
         FtlCommand {
-            args: "deprecate --ftl-roots ftl/core ftl/qt --source-roots pylib qt rslib ts --json-roots ftl/usage",
-            deps: inputs!["ftl/core", "ftl/qt", "pylib", "qt", "rslib", "ts"],
+            args: "deprecate --ftl-roots ftl/core ftl/qt --source-roots pylib qt rslib ts ios --json-roots ftl/usage",
+            deps: inputs!["ftl/core", "ftl/qt", "pylib", "qt", "rslib", "ts", "ios"],
         },
     )?;
 

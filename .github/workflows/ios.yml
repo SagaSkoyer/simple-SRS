@@ -1,0 +1,165 @@
+# Builds and tests the Simple SRS iOS app (ios/), and sends it to TestFlight.
+#
+# Every push builds the app for the simulator and tests it there, and for devices without signing
+# it, so no Apple account is needed for that. To send a build to TestFlight, run the workflow by
+# hand with "testflight" ticked, or push a tag that starts with "ios-v". ios/README.md has the
+# setup this needs.
+name: iOS app
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    tags: ["ios-v*"]
+    paths:
+      - "ios/**"
+      - "rslib/**"
+      - "proto/**"
+      - "ts/**"
+      - "ftl/**"
+      - "qt/aqt/data/web/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Send the build to TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # the shared code, on a runner that is quick to get
+  kit:
+    name: AnkiKit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v4
+        with:
+          persist-credentials: false
+      - &translations
+        name: Translations
+        run: git submodule update --init --depth 1 ftl/core-repo ftl/qt-repo
+      - name: Cargo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            out/ios/rust
+          key: ios-kit-${{ hashFiles('Cargo.lock', 'rslib/**', 'proto/**', 'ios/bridge/**') }}
+          restore-keys: ios-kit-
+      - &setup
+        name: Setup build environment
+        uses: ./.github/actions/setup-anki
+      - run: ios/test-kit.sh --parallel
+
+  app:
+    name: App (${{ matrix.sdk }})
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphonesimulator, iphoneos]
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - *translations
+      - name: Cargo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            out/ios/rust
+          key: ios-${{ matrix.sdk }}-${{ hashFiles('Cargo.lock', 'rslib/**', 'proto/**', 'ios/bridge/**') }}
+          restore-keys: ios-${{ matrix.sdk }}-
+      - *setup
+      - name: XcodeGen
+        run: brew install --quiet xcodegen
+      - name: Core and web pages
+        run: ios/build-core.sh --sdk ${{ matrix.sdk }}
+      - name: Test
+        if: matrix.sdk == 'iphonesimulator'
+        run: |
+          set -o pipefail
+          ios/build-app.sh test | tee out/ios/xcodebuild.log | grep -E --line-buffered 'error:|Test Case|warning: unre|\*\*'
+      - name: Screenshots
+        if: matrix.sdk == 'iphonesimulator' && !cancelled()
+        run: |
+          mkdir -p out/ios/screenshots
+          xcrun xcresulttool export attachments --path out/ios/tests.xcresult --output-path out/ios/screenshots || true
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a #v7.0.1
+        if: matrix.sdk == 'iphonesimulator' && !cancelled()
+        with:
+          name: test-results
+          path: |
+            out/ios/screenshots
+            out/ios/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Archive
+        if: matrix.sdk == 'iphoneos'
+        env:
+          IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.simplesrs.app' }}
+          IOS_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          set -o pipefail
+          ios/build-app.sh archive | tee out/ios/xcodebuild.log | grep -E --line-buffered 'error:|\*\*'
+          tar -czf out/ios/SimpleSRS.xcarchive.tar.gz -C out/ios SimpleSRS.xcarchive
+          du -sh out/ios/SimpleSRS.xcarchive/Products/Applications/*.app
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a #v7.0.1
+        if: matrix.sdk == 'iphoneos' && !cancelled()
+        with:
+          name: archive
+          path: |
+            out/ios/SimpleSRS.xcarchive.tar.gz
+            out/ios/xcodebuild.log
+          retention-days: 7
+
+  # Apart from the build, so that nothing the build runs can get at the key.
+  testflight:
+    name: TestFlight
+    needs: [kit, app]
+    if: startsWith(github.ref, 'refs/tags/ios-v') || (github.event_name == 'workflow_dispatch' && inputs.testflight)
+    runs-on: macos-15
+    timeout-minutes: 45
+    environment: testflight
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 #v7.0.0
+        with:
+          name: archive
+      - name: Sign and upload
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in KEY KEY_ID ISSUER_ID TEAM_ID; do
+            [ -n "${!name}" ] || { echo "::error::A secret is missing; see ios/README.md"; exit 1; }
+          done
+          key=$RUNNER_TEMP/AuthKey.p8
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$KEY" > "$key")
+          tar -xzf SimpleSRS.xcarchive.tar.gz
+          plutil -create xml1 export.plist
+          plutil -insert method -string app-store-connect export.plist
+          plutil -insert destination -string upload export.plist
+          plutil -insert signingStyle -string automatic export.plist
+          plutil -insert teamID -string "$TEAM_ID" export.plist
+          plutil -insert manageAppVersionAndBuildNumber -bool false export.plist
+          xcodebuild -exportArchive -archivePath SimpleSRS.xcarchive -exportPath export \
+            -exportOptionsPlist export.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"

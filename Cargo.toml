@@ -11,6 +11,8 @@ members = [
   "build/ninja_gen",
   "build/runner",
   "ftl",
+  "ios/bridge",
+  "ios/codegen",
   "pylib/rsbridge",
   "rslib",
   "rslib/i18n",

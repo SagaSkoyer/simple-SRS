@@ -179,6 +179,20 @@ ci branch:
 complexipy-diff:
     {{ ninja }} complexipy-diff
 
+# Run the tests of the iOS app's shared code (needs Swift; works on Linux too)
+test-ios-kit *args:
+    ./ios/test-kit.sh {{ args }}
+
+# Make ios/App/SimpleSRS.xcodeproj, to run the iOS app from Xcode (needs a Mac)
+ios-project:
+    ./ios/build-core.sh
+    ./ios/build-app.sh project
+
+# Build the iOS app and run its UI tests in the simulator (needs a Mac)
+test-ios:
+    ./ios/build-core.sh --sdk iphonesimulator
+    ./ios/build-app.sh test
+
 # Remove build outputs from out/ (pass keep-env to keep node_modules/pyenv); macOS/Linux
 clean *args:
     ./tools/clean {{ args }}

@@ -32,7 +32,8 @@ interface OnboardingState {
     // only asked if the neural net was chosen as well
     learningSteps: boolean;
     timeBased: boolean;
-    ankiconnect: boolean;
+    // unset where the add-on isn't available, and then not asked about
+    ankiconnect?: boolean;
     defaultMinutes: number;
     maxMinutes: number;
     decks: OnboardingDeck[];
@@ -85,7 +86,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
             usedAnki,
             ...(state.usedAnki ? [prediction] : []),
             ...(state.usedAnki && !state.useFsrs ? [ordering] : []),
-            ankiconnect,
+            ...(state.ankiconnect === undefined ? [] : [ankiconnect]),
             target,
             ...(state.timeBased ? [minutes] : []),
             ...(!state.timeBased && !answers().useFsrs ? [pull, retention] : []),

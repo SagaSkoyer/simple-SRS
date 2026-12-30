@@ -111,6 +111,12 @@ impl Backend {
         })
     }
 
+    /// Saves the RWKV state next to the open collection, as closing it does.
+    /// For the iOS app, which may be ended without a chance to close it.
+    pub fn save_rwkv_state(&self) -> Result<()> {
+        self.with_col(|col| col.save_instant_history())
+    }
+
     /// If collection is open, run the provided closure while holding
     /// the mutex.
     /// If collection is not open, return an error.

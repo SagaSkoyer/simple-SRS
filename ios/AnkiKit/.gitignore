@@ -1,0 +1,4 @@
+Sources/*/Generated/
+.build/
+.swiftpm/
+Package.resolved
