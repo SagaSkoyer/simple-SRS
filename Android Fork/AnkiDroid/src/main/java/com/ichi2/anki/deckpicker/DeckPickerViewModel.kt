@@ -48,10 +48,8 @@ import com.ichi2.anki.settings.Prefs
 import com.ichi2.anki.sync.MeteredSyncPolicy
 import com.ichi2.anki.sync.syncStatus
 import com.ichi2.anki.syncAuth
-import com.ichi2.anki.timebudget.RwkvOptions
 import com.ichi2.anki.timebudget.TimeBudgetBadge
 import com.ichi2.anki.timebudget.keepingLowestRecalls
-import com.ichi2.anki.timebudget.loadRwkvOptions
 import com.ichi2.anki.timebudget.timeBudgetBadges
 import com.ichi2.anki.timebudget.timeBudgetStatus
 import com.ichi2.anki.utils.Destination
@@ -486,8 +484,7 @@ class DeckPickerViewModel :
      * Shows 0 min for time-budget decks with nothing left today, and in the endless mode, the
      * lowest predicted recall of each deck. This needs the RWKV
      * model, which may first be loaded or rebuilt from the review log, so the deck list is shown
-     * before it is known. If RWKV picks the due cards ([RwkvOptions.allDecks]), they are counted
-     * again once it is loaded.
+     * before it is known. The due cards are counted again once it is loaded, as RWKV picks them.
      */
     private fun checkTimeBudgetsDone() {
         checkTimeBudgetsDoneJob?.cancel()
@@ -499,7 +496,7 @@ class DeckPickerViewModel :
                     try {
                         withCol {
                             timeBudgetStatus(checkDone = true).also {
-                                if (loadRwkvOptions().allDecks && recountedCol.get() !== this) {
+                                if (recountedCol.get() !== this) {
                                     recounted = sched.deckDueTree()
                                     recountedCol = WeakReference(this)
                                 }
@@ -544,23 +541,21 @@ class DeckPickerViewModel :
         val loadDeckCounts =
             viewModelScope.launch(Dispatchers.IO) {
                 Timber.d("Refreshing deck list")
-                val needsModel =
-                    withCol {
-                        val tree = sched.deckDueTree()
-                        // only the time left: fast, unlike working out which decks are done
-                        val budgets =
-                            try {
-                                tree.timeBudgetBadges(timeBudgetStatus()).keepingLowestRecalls(flowOfTimeBudgets.value)
-                            } catch (e: BackendException) {
-                                Timber.w(e, "timeBudgetStatus")
-                                emptyMap()
-                            }
-                        flowOfTimeBudgets.value = budgets
-                        dueTree = tree
-                        flowOfCollectionHasNoCards.value = isEmpty
-                        budgets.isNotEmpty() || loadRwkvOptions().allDecks
-                    }
-                if (needsModel) checkTimeBudgetsDone()
+                withCol {
+                    val tree = sched.deckDueTree()
+                    // only the time left: fast, unlike working out which decks are done
+                    val budgets =
+                        try {
+                            tree.timeBudgetBadges(timeBudgetStatus()).keepingLowestRecalls(flowOfTimeBudgets.value)
+                        } catch (e: BackendException) {
+                            Timber.w(e, "timeBudgetStatus")
+                            emptyMap()
+                        }
+                    flowOfTimeBudgets.value = budgets
+                    dueTree = tree
+                    flowOfCollectionHasNoCards.value = isEmpty
+                }
+                checkTimeBudgetsDone()
 
                 // TODO: This is in the wrong place
                 // Backend returns studiedToday() with newlines for HTML formatting,so we replace them with spaces.

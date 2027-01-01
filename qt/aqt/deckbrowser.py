@@ -25,7 +25,6 @@ from aqt.operations.deck import (
     set_deck_collapsed,
 )
 from aqt.qt import *
-from aqt.rwkv_options import load_options as load_rwkv_options
 from aqt.sound import av_player
 from aqt.time_budget import (
     format_status,
@@ -52,8 +51,6 @@ class RenderData:
     sched_upgrade_required: bool
     # remaining seconds, keyed by decks with an RWKV-Instant time budget
     time_budgets: dict[DeckId, TimeBudgetDeck] = field(default_factory=dict)
-    # every deck is studied with RWKV, not only those with a time budget
-    rwkv_all_decks: bool = False
 
 
 @dataclass
@@ -180,15 +177,13 @@ class DeckBrowser:
                     studied_today=col.studied_today(),
                     sched_upgrade_required=not col.v3_scheduler(),
                     time_budgets=status_by_deck(col.sched.time_budget_status()),
-                    rwkv_all_decks=load_rwkv_options(col).all_decks,
                 )
 
             def success(output: RenderData) -> None:
                 self._keep_lowest_recalls(output.time_budgets)
                 self._render_data = output
                 self.__renderPage(None)
-                if output.time_budgets or output.rwkv_all_decks:
-                    self._check_time_budgets_done(output)
+                self._check_time_budgets_done(output)
 
             QueryOp(
                 parent=self.mw,
@@ -213,10 +208,9 @@ class DeckBrowser:
         """Shows 0 min for time-budget decks with nothing left today, and
         loads the RWKV model so the first card of a session does not wait on
         it. The model may first be replayed from the review log, so the deck
-        list is shown before any of this is known. With due cards picked by
-        RWKV, their counts are only right once it is loaded, so the first time
-        they are fetched again."""
-        recount = data.rwkv_all_decks and self._recounted_col is not self.mw.col
+        list is shown before any of this is known. The due counts are only right
+        once it is loaded, so the first time they are fetched again."""
+        recount = self._recounted_col is not self.mw.col
 
         def op(
             col: Collection,

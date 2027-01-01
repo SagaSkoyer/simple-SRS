@@ -28,9 +28,7 @@ interface OnboardingRetention {
 interface OnboardingState {
     usedAnki: boolean | null;
     // only asked of someone who has used Anki
-    useFsrs: boolean;
     // only asked if the neural net was chosen as well
-    learningSteps: boolean;
     timeBased: boolean;
     // unset where the add-on isn't available, and then not asked about
     ankiconnect?: boolean;
@@ -72,32 +70,18 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     // decks whose subdecks are shown, by ID
     const expanded = new Set<string>();
 
-    // The state with RWKV in place of the answers to questions that are not
-    // asked. Kept apart, so going back brings back the earlier answers.
-    function answers(): OnboardingState {
-        // a newcomer has no reason to prefer anything else
-        const useFsrs = !!state.usedAnki && state.useFsrs;
-        const learningSteps = !!state.usedAnki && !useFsrs && state.learningSteps;
-        return { ...state, useFsrs, learningSteps };
-    }
-
     function questions(): (() => [string, HTMLElement[]])[] {
         return [
             usedAnki,
-            ...(state.usedAnki ? [prediction] : []),
-            ...(state.usedAnki && !state.useFsrs ? [ordering] : []),
             ...(state.ankiconnect === undefined ? [] : [ankiconnect]),
             target,
-            ...(state.timeBased ? [minutes] : []),
-            ...(!state.timeBased && !answers().useFsrs ? [pull, retention] : []),
+            ...(state.timeBased ? [minutes] : [pull, retention]),
         ];
     }
 
     function choice(
         key:
             | "usedAnki"
-            | "useFsrs"
-            | "learningSteps"
             | "timeBased"
             | "ankiconnect"
             | "oncePerDay",
@@ -238,29 +222,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         ]];
     }
 
-    function prediction(): [string, HTMLElement[]] {
-        return [tr.prediction, [
-            choice("useFsrs", [
-                {
-                    value: false,
-                    title: tr.neuralNet,
-                    help: tr.neuralNetHelp,
-                    recommended: true,
-                },
-                { value: true, title: tr.fsrs, help: tr.fsrsHelp },
-            ]),
-        ]];
-    }
-
-    function ordering(): [string, HTMLElement[]] {
-        return [tr.ordering, [
-            choice("learningSteps", [
-                { value: false, title: tr.neuralNet, recommended: true },
-                { value: true, title: tr.orderingSteps },
-            ]),
-        ]];
-    }
-
     function target(): [string, HTMLElement[]] {
         return [tr.target, [
             choice("timeBased", [
@@ -274,8 +235,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                     value: false,
                     title: tr.dueCounts,
                     help: tr.dueCountsHelp,
-                    // only the neural net depends on a set study time
-                    recommended: answers().useFsrs ? undefined : false,
+                    recommended: false,
                 },
             ]),
         ]];
@@ -450,7 +410,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
             draw();
         } else {
             next.disabled = true;
-            pycmd(`finish:${JSON.stringify(answers())}`);
+            pycmd(`finish:${JSON.stringify(state)}`);
         }
     };
     draw();

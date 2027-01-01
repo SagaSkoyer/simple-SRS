@@ -20,7 +20,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
     import { newInsertOrderChoices } from "./choices";
     import type { DeckOptionsState } from "./lib";
     import SpinBoxRow from "./SpinBoxRow.svelte";
-    import StepsInputRow from "./StepsInputRow.svelte";
     import Warning from "./Warning.svelte";
 
     export let state: DeckOptionsState;
@@ -29,22 +28,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
     const config = state.currentConfig;
     const defaults = state.defaults;
     const fsrs = state.fsrs;
-
-    let stepsExceedGraduatingInterval: string;
-    let stepsTooLargeForFsrs: string;
-    $: {
-        const lastLearnStepInDays = $config.learnSteps.length
-            ? $config.learnSteps[$config.learnSteps.length - 1] / 60 / 24
-            : 0;
-        stepsExceedGraduatingInterval =
-            lastLearnStepInDays > $config.graduatingIntervalGood
-                ? tr.deckConfigLearningStepAboveGraduatingInterval()
-                : "";
-        stepsTooLargeForFsrs =
-            $fsrs && lastLearnStepInDays >= 1
-                ? tr.deckConfigStepsTooLargeForFsrs()
-                : "";
-    }
 
     $: goodExceedsEasy =
         $config.graduatingIntervalGood > $config.graduatingIntervalEasy
@@ -57,11 +40,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
             : "";
 
     const settings = {
-        learningSteps: {
-            title: tr.deckConfigLearningSteps(),
-            help: tr.deckConfigLearningStepsTooltip(),
-            url: HelpPage.DeckOptions.learningSteps,
-        },
         graduatingInterval: {
             title: tr.schedulingGraduatingInterval(),
             help: tr.deckConfigGraduatingIntervalTooltip(),
@@ -104,24 +82,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
         }}
     />
     <DynamicallySlottable slotHost={Item} {api}>
-        <Item>
-            <StepsInputRow
-                bind:value={$config.learnSteps}
-                defaultValue={defaults.learnSteps}
-            >
-                <SettingTitle
-                    on:click={() =>
-                        openHelpModal(Object.keys(settings).indexOf("learningSteps"))}
-                >
-                    {settings.learningSteps.title}
-                </SettingTitle>
-            </StepsInputRow>
-        </Item>
-
-        <Item>
-            <Warning warning={stepsTooLargeForFsrs} />
-        </Item>
-
         {#if !$fsrs}
             <Item>
                 <SpinBoxRow
@@ -137,10 +97,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
                         {settings.graduatingInterval.title}
                     </SettingTitle>
                 </SpinBoxRow>
-            </Item>
-
-            <Item>
-                <Warning warning={stepsExceedGraduatingInterval} />
             </Item>
 
             <Item>

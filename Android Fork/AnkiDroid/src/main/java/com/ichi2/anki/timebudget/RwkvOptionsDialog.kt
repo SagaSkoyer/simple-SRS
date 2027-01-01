@@ -10,12 +10,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.text.buildSpannedString
@@ -35,33 +33,8 @@ import com.ichi2.anki.launchCatchingTask
  */
 fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
     launchCatchingTask {
-        val (options, endless, caps) = withCol { Triple(loadRwkvOptions(), endlessMode(), endlessCaps()) }
+        val (endless, caps) = withCol { endlessMode() to endlessCaps() }
         val padding = 16.dp.toPx(this@showRwkvOptionsDialog)
-        // the value of allDecks for each entry of the dropdown
-        val choices = listOf(true to R.string.rwkv_due_cards_rwkv, false to R.string.onboarding_fsrs)
-        val dueCards =
-            Spinner(this@showRwkvOptionsDialog).apply {
-                id = View.generateViewId()
-                adapter =
-                    ArrayAdapter(
-                        this@showRwkvOptionsDialog,
-                        android.R.layout.simple_spinner_item,
-                        choices.map { (_, label) -> getString(label) },
-                    ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-                setSelection(choices.indexOfFirst { (allDecks, _) -> allDecks == options.allDecks })
-            }
-        val label =
-            TextView(this@showRwkvOptionsDialog).apply {
-                setText(R.string.rwkv_due_cards)
-                labelFor = dueCards.id
-            }
-        val row =
-            LinearLayout(this@showRwkvOptionsDialog).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                addView(dueCards, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            }
         lateinit var dialog: AlertDialog
         val redoOnboarding =
             object : ClickableSpan() {
@@ -103,7 +76,6 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
             LinearLayout(this@showRwkvOptionsDialog).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(padding, padding / 2, padding, 0)
-                addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(link, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(endlessMode, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(capLines, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -114,12 +86,10 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
                 .setTitle(R.string.rwkv_options_title)
                 .setView(ScrollView(this@showRwkvOptionsDialog).apply { addView(content) })
                 .setPositiveButton(android.R.string.ok) { _, _ ->
-                    val allDecks = choices[dueCards.selectedItemPosition].first
                     val newEndless = endlessMode.isChecked
                     val newCaps = EndlessCaps(firstDay = firstDayCap.cap(), laterDays = laterDaysCap.cap())
                     launchCatchingTask {
                         withCol {
-                            saveRwkvOptions(loadRwkvOptions().copy(allDecks = allDecks))
                             setEndlessMode(newEndless)
                             setEndlessCaps(newCaps)
                         }

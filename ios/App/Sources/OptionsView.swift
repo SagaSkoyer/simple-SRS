@@ -10,7 +10,6 @@ struct OptionsView: View {
     @Environment(\.dismiss) private var dismiss
 
     private struct Values: Equatable, Sendable {
-        var usesFSRS: Bool
         var endless: Bool
         var endlessCaps: EndlessCaps
         var showsRecall: Bool
@@ -37,10 +36,6 @@ struct OptionsView: View {
                 }
                 if values != nil {
                     Section(tr.iosStudying()) {
-                        Picker(tr.qtMiscRwkvDueCards(), selection: value(\.usesFSRS)) {
-                            Text(tr.qtMiscRwkvDueCardsRwkv()).tag(false)
-                            Text(tr.qtMiscRwkvDueCardsFsrs()).tag(true)
-                        }
                         Toggle(tr.qtMiscRwkvShowRetrievability(), isOn: value(\.showsRecall))
                         Toggle(tr.iosTwoButtons(), isOn: $settings.twoButtons)
                             .accessibilityIdentifier("two-buttons")
@@ -106,7 +101,7 @@ struct OptionsView: View {
             values = try await model.core.background { core in
                 let reviewer = try core.reviewerOptions()
                 return Values(
-                    usesFSRS: try !core.rwkvOptions().allDecks, endless: try core.endlessMode(),
+                    endless: try core.endlessMode(),
                     endlessCaps: try core.endlessCaps(),
                     showsRecall: try core.showsRetrievability(),
                     showsCounts: reviewer.showsCounts, showsIntervals: reviewer.showsIntervals)
@@ -120,11 +115,6 @@ struct OptionsView: View {
         guard let values else { return }
         Task {
             await model.change { core in
-                var options = try core.rwkvOptions()
-                if options.allDecks == values.usesFSRS {
-                    options.allDecks = !values.usesFSRS
-                    try core.save(options)
-                }
                 try core.setEndlessMode(values.endless)
                 try core.save(values.endlessCaps)
                 try core.setShowsRetrievability(values.showsRecall)

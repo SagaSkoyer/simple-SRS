@@ -1,8 +1,9 @@
 // Copyright: Anki Software, LLC and contributors
 // License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
-//! Replays the review log into the RWKV-Instant model and keeps the warmed
-//! model in memory, so recall predictions can be made while studying.
+//! Replays the review log into the RWKV models and keeps the warmed models in
+//! memory, so recall (RWKV-Instant) and intervals (RWKV-Curve) can be predicted
+//! while studying.
 //!
 //! Replay follows the JSchoreels/anki fork's canonical history rules:
 //! - only real answers (ease 1-4) of learning, review, relearning, filtered,
@@ -25,8 +26,10 @@ use crate::backend::Backend;
 use crate::card::CardQueue;
 use crate::card::CardType;
 use crate::prelude::*;
-use crate::rwkv::instant::AnswerCheckpoint;
-use crate::rwkv::instant::InstantModel;
+use crate::revlog::RevlogReviewKind;
+use crate::rwkv::models::AnswerCheckpoint;
+use crate::rwkv::models::CurveIntervals;
+use crate::rwkv::models::RwkvModels;
 use crate::rwkv::ReviewInput;
 use crate::scheduler::timing::SchedTimingToday;
 
@@ -68,6 +71,45 @@ struct HistoryRow {
     ease: u8,
     duration_millis: i64,
     review_kind: i64,
+}
+
+impl HistoryRow {
+    /// What the models are fed for this answer. `previous` is the card's
+    /// history before it.
+    fn input(
+        &self,
+        previous: Option<CardHistory>,
+        learning_start: bool,
+        timing: &SchedTimingToday,
+    ) -> ReviewInput {
+        let day_offset = historical_day_offset(self.review_id, timing);
+        let (elapsed_days, elapsed_seconds) = match previous {
+            Some(previous) => (
+                (day_offset - historical_day_offset(previous.last_review_id, timing)).max(0),
+                ((self.review_id - previous.last_review_id) / 1000).max(0),
+            ),
+            None => (-1, -1),
+        };
+        ReviewInput {
+            card_id: self.card_id,
+            note_id: Some(self.note_id),
+            deck_id: Some(self.deck_id),
+            preset_id: self.preset_id,
+            is_query: false,
+            ease: Some(self.ease),
+            duration_millis: Some(self.duration_millis),
+            card_type: Some(if learning_start {
+                LEARN_START_STATE
+            } else {
+                self.review_kind + 1
+            }),
+            day_offset: Some(day_offset),
+            current_elapsed_days: Some(elapsed_days),
+            current_elapsed_seconds: Some(elapsed_seconds),
+            target_retentions: [None; 4],
+            enforce_grade_order: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -120,7 +162,7 @@ fn same_day_zero(saved: i64, current: i64) -> bool {
 }
 
 pub(crate) struct InstantHistory {
-    model: InstantModel,
+    model: RwkvModels,
     day_zero: i64,
     last_revlog_id: i64,
     revlog_count: i64,
@@ -161,7 +203,7 @@ pub(crate) struct QueryCard<'a> {
 impl InstantHistory {
     fn new(timing: &SchedTimingToday) -> Result<Self> {
         Ok(Self {
-            model: InstantModel::load().or_invalid("RWKV model")?,
+            model: RwkvModels::load().or_invalid("RWKV model")?,
             day_zero: day_zero(timing),
             last_revlog_id: 0,
             revlog_count: 0,
@@ -183,6 +225,52 @@ impl InstantHistory {
             .map(|query| self.query_input(query, timing))
             .collect();
         self.model.predict(queries).or_invalid("RWKV prediction")
+    }
+
+    /// RWKV-Curve's intervals for each button, if the card were answered now.
+    /// The answer is described to the model as it will be once it is replayed,
+    /// apart from the time it takes, which is not known yet.
+    pub(crate) fn answer_intervals(
+        &mut self,
+        query: &QueryCard<'_>,
+        review_kind: RevlogReviewKind,
+        desired_retention: f32,
+        timing: &SchedTimingToday,
+    ) -> CurveIntervals {
+        let card = query.card;
+        // a card that was reset starts over, even if it was replayed before
+        let previous = (card.ctype != CardType::New)
+            .then(|| self.cards.get(&card.id.0).copied())
+            .flatten();
+        let answer = HistoryRow {
+            review_id: timing.now.0 * 1000,
+            card_id: card.id.0,
+            note_id: card.note_id.0,
+            deck_id: card.original_or_current_deck_id().0,
+            preset_id: query.preset_id,
+            ease: 0,
+            duration_millis: 0,
+            review_kind: review_kind as i64,
+        };
+        let learning_start = review_kind == RevlogReviewKind::Learning && previous.is_none();
+        let input = ReviewInput {
+            is_query: true,
+            ease: None,
+            duration_millis: None,
+            target_retentions: [Some(desired_retention); 4],
+            ..answer.input(previous, learning_start, timing)
+        };
+        self.model.answer_intervals(&input)
+    }
+
+    /// RWKV-Curve's days from the card's last answer until its recall falls to
+    /// `retention`. None if the card has no answers.
+    pub(crate) fn interval_since_last_answer(
+        &self,
+        card_id: CardId,
+        retention: f32,
+    ) -> Option<f32> {
+        self.model.interval_since_last_answer(card_id.0, retention)
     }
 
     fn query_input(&self, query: &QueryCard<'_>, timing: &SchedTimingToday) -> ReviewInput {
@@ -230,7 +318,6 @@ impl InstantHistory {
         learning_start: bool,
         timing: &SchedTimingToday,
     ) -> ReviewInput {
-        let day_offset = historical_day_offset(row.review_id, timing);
         let previous = self.cards.insert(
             row.card_id,
             CardHistory {
@@ -238,32 +325,7 @@ impl InstantHistory {
                 last_kind: row.review_kind,
             },
         );
-        let (elapsed_days, elapsed_seconds) = match previous {
-            Some(previous) => (
-                (day_offset - historical_day_offset(previous.last_review_id, timing)).max(0),
-                ((row.review_id - previous.last_review_id) / 1000).max(0),
-            ),
-            None => (-1, -1),
-        };
-        ReviewInput {
-            card_id: row.card_id,
-            note_id: Some(row.note_id),
-            deck_id: Some(row.deck_id),
-            preset_id: row.preset_id,
-            is_query: false,
-            ease: Some(row.ease),
-            duration_millis: Some(row.duration_millis),
-            card_type: Some(if learning_start {
-                LEARN_START_STATE
-            } else {
-                row.review_kind + 1
-            }),
-            day_offset: Some(day_offset),
-            current_elapsed_days: Some(elapsed_days),
-            current_elapsed_seconds: Some(elapsed_seconds),
-            target_retentions: [None; 4],
-            enforce_grade_order: true,
-        }
+        row.input(previous, learning_start, timing)
     }
 
     /// The input for the next answer picked up from the log, which starts a
@@ -705,7 +767,7 @@ order by r.id"
 /// if missing or out of date, so it is never synced or backed up.
 const CACHE_EXTENSION: &str = "rwkv";
 const CACHE_MAGIC: &[u8; 16] = b"ANKIRWKVINSTANT\0";
-const CACHE_VERSION: u64 = 1;
+const CACHE_VERSION: u64 = 2;
 
 impl Collection {
     fn instant_history_cache_path(&self) -> Option<std::path::PathBuf> {
@@ -773,10 +835,10 @@ impl Collection {
 
 impl InstantHistory {
     fn write_to(&self, out: &mut impl std::io::Write) -> std::io::Result<()> {
-        use crate::rwkv::instant::write_u64;
+        use crate::rwkv::models::write_u64;
         out.write_all(CACHE_MAGIC)?;
         write_u64(out, CACHE_VERSION)?;
-        out.write_all(&InstantModel::fingerprint())?;
+        out.write_all(&RwkvModels::fingerprint())?;
         for value in [self.day_zero, self.last_revlog_id, self.revlog_count] {
             write_u64(out, value as u64)?;
         }
@@ -790,8 +852,8 @@ impl InstantHistory {
     }
 
     fn read_from(input: &mut impl std::io::Read) -> std::io::Result<Self> {
-        use crate::rwkv::instant::read_i64;
-        use crate::rwkv::instant::read_u64;
+        use crate::rwkv::models::read_i64;
+        use crate::rwkv::models::read_u64;
         let invalid = |message| std::io::Error::new(std::io::ErrorKind::InvalidData, message);
         let mut magic = [0; 16];
         input.read_exact(&mut magic)?;
@@ -800,7 +862,7 @@ impl InstantHistory {
         }
         let mut fingerprint = [0; 32];
         input.read_exact(&mut fingerprint)?;
-        if fingerprint != InstantModel::fingerprint() {
+        if fingerprint != RwkvModels::fingerprint() {
             return Err(invalid("saved for a different model"));
         }
         let day_zero = read_i64(input)?;
@@ -820,7 +882,7 @@ impl InstantHistory {
                 },
             );
         }
-        let mut model = InstantModel::load()?;
+        let mut model = RwkvModels::load()?;
         model.read_state(input)?;
         Ok(Self {
             model,

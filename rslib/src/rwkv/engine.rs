@@ -757,6 +757,35 @@ impl RwkvInference {
         self.model.review_retrievability_many_borrowed(&work_items)
     }
 
+    /// For each answer button, the days until recall falls to the input's
+    /// target retention, and to 90% (S90), if the card were given that answer
+    /// now. The resident state is not changed.
+    pub fn predict_answer_intervals_from_warm_up(
+        &mut self,
+        input: &ReviewInput,
+    ) -> ([Option<f32>; 4], [Option<f32>; 4]) {
+        let answers = ANSWER_EASES.map(|ease| simulated_answer_input(input, ease));
+        let work_items = answers
+            .iter()
+            .map(|answer| ReviewPredictionBorrowedWorkItem {
+                features: self.features.features_for(answer),
+                state: self.warm_up_states.state_ref(answer),
+            })
+            .collect::<Vec<_>>();
+        let heads = self.model.review_many_borrowed(&work_items, |_, heads| heads);
+        self.answer_intervals(input, &heads)
+    }
+
+    /// Days from the card's last answer until recall falls to
+    /// `target_retention`. None if the card has no replayed answers.
+    pub fn interval_since_last_answer(&self, card_id: i64, target_retention: f32) -> Option<f32> {
+        unrounded_interval_for_curve(
+            self.curves.get(&card_id)?,
+            target_retention,
+            self.max_interval_days,
+        )
+    }
+
     pub fn predict_retrievability_many_after_review(
         &self,
         answer: ReviewInput,
@@ -8779,10 +8808,6 @@ fn lerp(start: f32, end: f32, weight: f32) -> f32 {
     start + weight * (end - start)
 }
 
-
-
-
-
-
-
-
+#[cfg(test)]
+#[path = "vector_tests.rs"]
+mod vector_tests;

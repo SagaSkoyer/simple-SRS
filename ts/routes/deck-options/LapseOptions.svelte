@@ -19,8 +19,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
     import { leechChoices } from "./choices";
     import type { DeckOptionsState } from "./lib";
     import SpinBoxRow from "./SpinBoxRow.svelte";
-    import StepsInputRow from "./StepsInputRow.svelte";
-    import Warning from "./Warning.svelte";
 
     export let state: DeckOptionsState;
     export let api = {};
@@ -29,28 +27,7 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
     const defaults = state.defaults;
     const fsrs = state.fsrs;
 
-    let stepsExceedMinimumInterval: string;
-    let stepsTooLargeForFsrs: string;
-    $: {
-        const lastRelearnStepInDays = $config.relearnSteps.length
-            ? $config.relearnSteps[$config.relearnSteps.length - 1] / 60 / 24
-            : 0;
-        stepsExceedMinimumInterval =
-            !$fsrs && lastRelearnStepInDays > $config.minimumLapseInterval
-                ? tr.deckConfigRelearningStepsAboveMinimumInterval()
-                : "";
-        stepsTooLargeForFsrs =
-            $fsrs && lastRelearnStepInDays >= 1
-                ? tr.deckConfigStepsTooLargeForFsrs()
-                : "";
-    }
-
     const settings = {
-        relearningSteps: {
-            title: tr.deckConfigRelearningSteps(),
-            help: tr.deckConfigRelearningStepsTooltip(),
-            url: HelpPage.DeckOptions.relearningSteps,
-        },
         minimumInterval: {
             title: tr.schedulingMinimumInterval(),
             help: tr.deckConfigMinimumIntervalTooltip(),
@@ -92,24 +69,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
         }}
     />
     <DynamicallySlottable slotHost={Item} {api}>
-        <Item>
-            <StepsInputRow
-                bind:value={$config.relearnSteps}
-                defaultValue={defaults.relearnSteps}
-            >
-                <SettingTitle
-                    on:click={() =>
-                        openHelpModal(Object.keys(settings).indexOf("relearningSteps"))}
-                >
-                    {settings.relearningSteps.title}
-                </SettingTitle>
-            </StepsInputRow>
-        </Item>
-
-        <Item>
-            <Warning warning={stepsTooLargeForFsrs} />
-        </Item>
-
         {#if !$fsrs}
             <Item>
                 <SpinBoxRow
@@ -128,10 +87,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
                 </SpinBoxRow>
             </Item>
         {/if}
-
-        <Item>
-            <Warning warning={stepsExceedMinimumInterval} />
-        </Item>
 
         <Item>
             <SpinBoxRow

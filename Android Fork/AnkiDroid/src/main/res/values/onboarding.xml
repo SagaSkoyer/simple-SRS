@@ -13,13 +13,6 @@
     <string name="onboarding_used_anki">Have you used Anki before?</string>
     <string name="onboarding_yes">Yes</string>
     <string name="onboarding_no">No</string>
-    <string name="onboarding_prediction">How should Simple SRS pull the due cards for today?</string>
-    <string name="onboarding_neural_net">Neural net (RWKV)</string>
-    <string name="onboarding_neural_net_help">More accurate algorithm</string>
-    <string name="onboarding_fsrs">FSRS</string>
-    <string name="onboarding_fsrs_help">Anki\'s standard algorithm</string>
-    <string name="onboarding_ordering">How should cards, due today, be ordered?</string>
-    <string name="onboarding_ordering_steps">Classic Anki learning steps</string>
     <string name="onboarding_target">How do you want to study each day?</string>
     <string name="onboarding_time_based">Time based</string>
     <string name="onboarding_time_based_help">Study for a specified amount of minutes per deck each day</string>
