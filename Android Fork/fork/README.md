@@ -66,7 +66,7 @@ as on the desktop. It is not synced: each device replays its review log once.
 
 ## Installing
 
-Download `SimpleSRS-…-arm64-v8a.apk` from the newest `android-…` release and open it on the phone
+Download `simpleSRS-Android-v….apk` from the `simpleSRS - Android - v…` release and open it on the phone
 (allow installing from your browser or file manager when asked). The app is called **Simple SRS**
 (`com.ichi2.anki.timefork`) and installs next to the official AnkiDroid; it has its own
 collection, so log in to AnkiWeb and sync to bring your decks over.

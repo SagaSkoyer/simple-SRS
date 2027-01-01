@@ -2,8 +2,9 @@
 # budgets) and publishes the APK in the repository's releases.
 #
 # - a push to main that changes the core or the app (or "Run workflow"): a new release
-#   "android-<version>", marked Latest, so the APK in the releases always matches main.
-#   Every older android-* release (and its tag) is then removed, so only this one remains.
+#   "simpleSRS - Android - v<N>", marked Latest, so the APK in the releases always matches main.
+#   N goes up by one with each release of any platform (see .github/publish-release.sh).
+#   Every older Android release (and its tag) is then removed, so only this one remains.
 # - publishing any other release: the APK is attached to it as well.
 #
 # Every build gets a higher versionCode, so an APK installs as an update of the previous one
@@ -44,11 +45,9 @@ concurrency:
 jobs:
   build:
     # releases this workflow creates itself are skipped (they already have the APK)
-    if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'android-')
+    if: github.event_name != 'release' || !startsWith(github.event.release.name, 'simpleSRS - ')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    outputs:
-      version_name: ${{ steps.version.outputs.version_name }}
     env:
       NDK_VERSION: 29.0.14206865
       WORK: ${{ github.workspace }}/work
@@ -59,7 +58,6 @@ jobs:
           persist-credentials: false
 
       - name: Version
-        id: version
         run: |
           upstream=$(grep -oP '^\s*versionName = "\K[^"]+' "src/Android Fork/AnkiDroid/build.gradle.kts")
           # above any AnkiDroid 2.x versionCode (2xxxxxxx), and rising with every run
@@ -67,7 +65,6 @@ jobs:
           name="${upstream}-time.${GITHUB_RUN_NUMBER}"
           echo "FORK_VERSION_CODE=$code" >> "$GITHUB_ENV"
           echo "FORK_VERSION_NAME=$name" >> "$GITHUB_ENV"
-          echo "version_name=$name" >> "$GITHUB_OUTPUT"
           echo "$name ($code)"
 
       - name: Java 21
@@ -135,7 +132,7 @@ jobs:
       - name: Check and name the APK
         run: |
           mkdir out
-          apk="out/SimpleSRS-${FORK_VERSION_NAME}-arm64-v8a.apk"
+          apk="out/simpleSRS-Android-vNEXT.apk"
           cp "$WORK/apk/SimpleSRS-arm64-v8a.apk" "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -E 'DN|SHA-256'
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | head -1
@@ -146,7 +143,7 @@ jobs:
           {
             echo "Simple SRS for Android (AnkiDroid with this repository's RWKV time budgets), built from ${GITHUB_SHA}."
             echo
-            echo "Install **SimpleSRS-…-arm64-v8a.apk** on your phone. It installs next to the official"
+            echo "Install **simpleSRS-Android-vNEXT.apk** on your phone. It installs next to the official"
             echo "AnkiDroid (package \`com.ichi2.anki.timefork\`) and updates in place when you install a newer one."
             echo
             echo "SHA-256:"
@@ -163,7 +160,7 @@ jobs:
             notes.md
           retention-days: 7
 
-  # the only job that can write: it runs gh and nothing else
+  # the only job that can write: it runs publish-release.sh (gh and shell) and nothing else
   publish:
     needs: build
     # a build of any other branch (workflow_dispatch) is a test run: its APK stays in the
@@ -176,8 +173,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      VERSION_NAME: ${{ needs.build.outputs.version_name }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v4
+        with:
+          path: src
+          sparse-checkout: .github
+          persist-credentials: false
+
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: apk
@@ -185,17 +187,4 @@ jobs:
       - name: Publish
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = release ]; then
-            gh release upload "$RELEASE_TAG" out/*.apk out/SHA256SUMS.txt --clobber
-            exit 0
-          fi
-          tag="android-$VERSION_NAME"
-          gh release create "$tag" out/*.apk out/SHA256SUMS.txt --target "$GITHUB_SHA" \
-            --title "Simple SRS for Android $VERSION_NAME" --notes-file notes.md --latest
-          # remove every other android-* release, so only the one just published remains
-          gh release list --limit 1000 --json tagName \
-            --jq '.[].tagName | select(startswith("android-"))' |
-            while read -r old; do
-              if [ "$old" != "$tag" ]; then gh release delete "$old" --yes --cleanup-tag; fi
-            done
+        run: src/.github/publish-release.sh Android out --latest
