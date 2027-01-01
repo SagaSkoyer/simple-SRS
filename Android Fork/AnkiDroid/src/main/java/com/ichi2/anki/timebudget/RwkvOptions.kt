@@ -44,6 +44,9 @@ data class RwkvOptions(
     }
 }
 
+/** Whether the study screen shows each card's predicted recall. */
+const val SHOW_RETRIEVABILITY_KEY = "showRetrievability"
+
 /** A switch that overrides how every deck is studied while it is on; see rslib/src/scheduler/time_budget. */
 const val ENDLESS_MODE_KEY = "endlessMode"
 
@@ -59,6 +62,12 @@ data class EndlessCaps(
     /** On every day after that. */
     val laterDays: Int = 0,
 )
+
+fun Collection.showRetrievability(): Boolean = config.get<Boolean>(SHOW_RETRIEVABILITY_KEY) ?: false
+
+fun Collection.setShowRetrievability(show: Boolean) {
+    config.set(SHOW_RETRIEVABILITY_KEY, show)
+}
 
 fun Collection.endlessMode(): Boolean = config.get<Boolean>(ENDLESS_MODE_KEY) ?: false
 

@@ -4,8 +4,11 @@ package com.ichi2.anki.timebudget
 
 import android.content.Context
 import anki.scheduler.TimeBudgetStatusResponse
+import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.R
+import com.ichi2.anki.libanki.Card
+import com.ichi2.anki.libanki.CardType
 import com.ichi2.anki.libanki.Collection
 import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.libanki.sched.DeckNode
@@ -13,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import net.ankiweb.rsdroid.BackendException
 import timber.log.Timber
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -116,6 +120,26 @@ fun Collection.lowestQueuedRecall(): Float? =
 
 /** "85%", or a dash if there is none. */
 fun formatRecall(recall: Float?): String = if (recall == null) "–" else "${(recall * 100).roundToInt()}%"
+
+/**
+ * What the study screen shows as the predicted recall of [card]: "85%", or "new" for a new card.
+ * Empty if there is no prediction, and null if the user has not chosen to see it. Like
+ * _retrievability_html in qt/aqt/reviewer.py.
+ */
+fun Collection.recallLabel(card: Card): String? {
+    if (!showRetrievability()) return null
+    if (card.type == CardType.New) return TR.qtMiscRwkvRetrievabilityNew()
+    val recall =
+        try {
+            backend.cardRetrievability(card.id)
+        } catch (e: BackendException) {
+            // should not get in the way of studying
+            Timber.w(e, "cardRetrievability")
+            0f
+        }
+    // 0 is returned if there is no prediction
+    return if (recall > 0f) formatRecall(recall) else ""
+}
 
 /** "12 min" for the time left (never negative). */
 fun formatRemaining(

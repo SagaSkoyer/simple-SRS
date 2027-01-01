@@ -36,6 +36,7 @@ import com.ichi2.anki.launchCatchingTask
 fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
     launchCatchingTask {
         val (options, endless, caps) = withCol { Triple(loadRwkvOptions(), endlessMode(), endlessCaps()) }
+        val showsRecall = withCol { showRetrievability() }
         val padding = 16.dp.toPx(this@showRwkvOptionsDialog)
         // the value of allDecks for each entry of the dropdown
         val choices = listOf(true to R.string.rwkv_due_cards_rwkv, false to R.string.onboarding_fsrs)
@@ -78,6 +79,11 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
                 gravity = Gravity.CENTER_VERTICAL
                 minHeight = 48.dp.toPx(this@showRwkvOptionsDialog)
             }
+        val showRecall =
+            CheckBox(this@showRwkvOptionsDialog).apply {
+                text = TR.qtMiscRwkvShowRetrievability()
+                isChecked = showsRecall
+            }
         val endlessMode =
             CheckBox(this@showRwkvOptionsDialog).apply {
                 text = TR.qtMiscRwkvEndlessMode()
@@ -105,6 +111,7 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
                 setPadding(padding, padding / 2, padding, 0)
                 addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(link, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(showRecall, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(endlessMode, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(capLines, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
@@ -115,11 +122,13 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
                 .setView(ScrollView(this@showRwkvOptionsDialog).apply { addView(content) })
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     val allDecks = choices[dueCards.selectedItemPosition].first
+                    val newShowRecall = showRecall.isChecked
                     val newEndless = endlessMode.isChecked
                     val newCaps = EndlessCaps(firstDay = firstDayCap.cap(), laterDays = laterDaysCap.cap())
                     launchCatchingTask {
                         withCol {
                             saveRwkvOptions(loadRwkvOptions().copy(allDecks = allDecks))
+                            setShowRetrievability(newShowRecall)
                             setEndlessMode(newEndless)
                             setEndlessCaps(newCaps)
                         }

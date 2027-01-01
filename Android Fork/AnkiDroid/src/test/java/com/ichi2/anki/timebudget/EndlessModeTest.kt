@@ -10,6 +10,7 @@ import androidx.core.view.allViews
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import anki.scheduler.CardAnswer.Rating
 import anki.scheduler.copy
+import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.DeckPicker
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.anki.withDeckPicker
@@ -29,7 +30,7 @@ class EndlessModeTest : RobolectricTest() {
         val dialog: AlertDialog,
     ) {
         private val views = dialog.window!!.decorView.allViews
-        val endless = views.filterIsInstance<CheckBox>().single()
+        val endless = views.filterIsInstance<CheckBox>().single { it.text == TR.qtMiscRwkvEndlessMode() }
         val caps = views.filterIsInstance<EditText>().toList()
 
         /** The opacity the caps are shown with. */
