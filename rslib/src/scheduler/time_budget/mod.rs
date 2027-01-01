@@ -24,10 +24,11 @@
 //! card is shown, whatever its recall, unless the user continues.
 //!
 //! New cards are shown while time is left, up to the daily new card limits
-//! of the deck and its subdecks. Once the goal is reached, the user may continue for the rest of the day
-//! ([Collection::continue_time_budget]): reviews are then shown whatever
-//! their recall, lowest first, so each card studied has a higher recall than
-//! the last. New cards stay within the rest of the day's limits.
+//! of the deck and its subdecks. Once the goal is reached, the user may
+//! continue for the rest of the day ([Collection::continue_time_budget]):
+//! reviews are then shown whatever their recall, lowest first, so each card
+//! studied has a higher recall than the last. New cards stay within the rest of
+//! the day's limits.
 //!
 //! The endless mode ([ENDLESS_MODE_KEY]) is a switch that overrides all of
 //! the above, and the settings of decks without a budget, while it is on:
@@ -1261,8 +1262,8 @@ impl Collection {
         Ok((cards, answers_today))
     }
 
-    /// Removes the cards that were answered or passed as often as the budget allows
-    /// today, and returns how often each card was answered today.
+    /// Removes the cards that were answered or passed as often as the budget
+    /// allows today, and returns how often each card was answered today.
     fn drop_cards_at_cap(
         &mut self,
         cards: &mut Vec<Card>,
