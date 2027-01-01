@@ -452,17 +452,17 @@ class StudyOptionsFragment :
             if (data.endless) {
                 showStatus(
                     studyOptionsView,
-                    R.string.rwkv_endless_lowest,
+                    TR.qtMiscRwkvEndlessLowest(),
                     formatRecall(data.lowestRecall),
-                    R.string.rwkv_endless_cards,
+                    TR.qtMiscRwkvEndlessCards(),
                     data,
                 )
             } else {
                 showStatus(
                     studyOptionsView,
-                    R.string.time_budget_time_left,
+                    getString(R.string.time_budget_time_left),
                     formatRemaining(requireContext(), timeBudgetRemainingSecs!!),
-                    R.string.time_budget_cards_below_target,
+                    getString(R.string.time_budget_cards_below_target),
                     data,
                 )
             }
@@ -507,14 +507,14 @@ class StudyOptionsFragment :
      */
     private fun showStatus(
         studyOptionsView: View,
-        @StringRes statusLabel: Int,
+        statusLabel: String,
         status: String,
-        @StringRes cardsLabel: Int,
+        cardsLabel: String,
         data: DeckStudyData,
     ) {
-        studyOptionsView.findViewById<TextView>(R.id.studyoptions_new_count_label).setText(statusLabel)
+        studyOptionsView.findViewById<TextView>(R.id.studyoptions_new_count_label).text = statusLabel
         newCountText.text = status
-        studyOptionsView.findViewById<TextView>(R.id.studyoptions_learning_count_label).setText(cardsLabel)
+        studyOptionsView.findViewById<TextView>(R.id.studyoptions_learning_count_label).text = cardsLabel
         learningCountText.text = (data.newCardsToday + data.lrnCardsToday + data.revCardsToday).toString()
         // the rows belong to a Group, which sets their visibility: blank the unused one instead
         studyOptionsView.findViewById<TextView>(R.id.studyoptions_review_count_label).text = ""

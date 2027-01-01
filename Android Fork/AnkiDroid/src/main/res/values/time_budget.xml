@@ -56,10 +56,4 @@
     <string name="rwkv_options_title">Simple SRS Options</string>
     <string name="rwkv_due_cards">Due cards:</string>
     <string name="rwkv_due_cards_rwkv">RWKV</string>
-    <string name="rwkv_endless_mode" formatted="false">∞ mode: lowest R% on home page, never-ending reviews that increase R%</string>
-    <string name="rwkv_endless_cap">In ∞ mode, cap cards at</string>
-    <string name="rwkv_endless_cap_first_day">reviews on first (introduced) new day</string>
-    <string name="rwkv_endless_cap_later_days">reviews on subsequent re-learn days</string>
-    <string name="rwkv_endless_lowest" formatted="false">Lowest R%</string>
-    <string name="rwkv_endless_cards">Cards to review</string>
 </resources>

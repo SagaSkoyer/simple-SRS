@@ -17,11 +17,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
-import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
 import androidx.fragment.app.FragmentActivity
+import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.dp
@@ -80,7 +80,7 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
             }
         val endlessMode =
             CheckBox(this@showRwkvOptionsDialog).apply {
-                setText(R.string.rwkv_endless_mode)
+                text = TR.qtMiscRwkvEndlessMode()
                 isChecked = endless
             }
         val firstDayCap = capField(caps.firstDay)
@@ -89,8 +89,8 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
             column().apply {
                 // indented below the checkbox
                 setPaddingRelative(2 * padding, 0, 0, 0)
-                addView(capLine(firstDayCap, R.string.rwkv_endless_cap_first_day))
-                addView(capLine(laterDaysCap, R.string.rwkv_endless_cap_later_days))
+                addView(capLine(firstDayCap, TR.qtMiscRwkvEndlessCapFirstDay()))
+                addView(capLine(laterDaysCap, TR.qtMiscRwkvEndlessCapLaterDays()))
             }
 
         // faded while they don't apply, but they can still be set
@@ -147,14 +147,14 @@ private fun EditText.cap(): Int = intOr(fallback = 0, min = 0, max = MAX_ENDLESS
 /** "In ∞ mode, cap cards at [  ] reviews on …", with the field inside the sentence. */
 private fun Context.capLine(
     field: EditText,
-    @StringRes suffix: Int,
+    suffix: String,
 ): View =
     column().apply {
-        val prefix = paragraph(getString(R.string.rwkv_endless_cap))
+        val prefix = paragraph(TR.qtMiscRwkvEndlessCap())
         prefix.labelFor = field.id
         val row = row()
         row.addView(prefix, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         row.addView(field, LinearLayout.LayoutParams(numberFieldWidth, WRAP_CONTENT))
         addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(paragraph(getString(suffix)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(paragraph(suffix), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
