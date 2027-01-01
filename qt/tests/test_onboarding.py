@@ -53,7 +53,7 @@ def _budgets(col: Collection) -> dict[int, int]:
 def test_shown_only_on_first_use(col: Collection) -> None:
     assert should_show(col, {})
     assert not should_show(col, {SEEN_KEY: True})
-    apply_answers(col, Answers(used_anki=False, use_fsrs=False, time_based=True))
+    apply_answers(col, Answers(used_anki=False, time_based=True))
     assert not should_show(col, {})
 
 
@@ -64,15 +64,12 @@ def test_not_shown_to_someone_who_already_set_a_time(col: Collection) -> None:
 
 
 def test_newcomer_gets_a_deck_with_the_default_time(col: Collection) -> None:
-    answers = Answers(
-        used_anki=False, use_fsrs=False, time_based=True, default_minutes=45
-    )
+    answers = Answers(used_anki=False, time_based=True, default_minutes=45)
     apply_answers(col, answers)
     [(did, name)] = top_level_decks(col)
     assert name == "Placeholder Deck"
     assert col.decks.get_current_id() == did
     assert _budgets(col)[did] == 45
-    assert load_options(col).all_decks
 
     # decks added later start with it too
     later = _deck(col, "Later")
@@ -88,7 +85,7 @@ def test_newcomer_gets_a_deck_with_the_default_time(col: Collection) -> None:
 def test_anki_user_without_decks_gets_no_placeholder(col: Collection) -> None:
     apply_answers(
         col,
-        Answers(used_anki=True, use_fsrs=False, time_based=True, default_minutes=20),
+        Answers(used_anki=True, time_based=True, default_minutes=20),
     )
     assert not top_level_decks(col)
     imported = _deck(col, "Imported")
@@ -99,7 +96,7 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
     one, two = _deck(col, "One"), _deck(col, "Two")
     state = page_state(col)
     assert state["usedAnki"] is None
-    assert state["timeBased"] and not state["useFsrs"]
+    assert state["timeBased"]
     # every deck is suggested the recommended time
     assert [(d["enabled"], d["minutes"]) for d in state["decks"]] == [(True, 30)] * 2
 
@@ -125,11 +122,10 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
     assert two not in _budgets(col)
 
 
-def test_learning_steps_are_kept_only_with_rwkv(col: Collection) -> None:
+def test_learning_steps_can_be_kept(col: Collection) -> None:
     did = _deck(col, "One")
     answers = Answers(
         used_anki=True,
-        use_fsrs=False,
         time_based=True,
         learning_steps=True,
         decks={did: DeckAnswer(enabled=True, minutes=30)},
@@ -137,15 +133,7 @@ def test_learning_steps_are_kept_only_with_rwkv(col: Collection) -> None:
     apply_answers(col, answers)
     assert load_setup(col).learning_steps
     assert page_state(col)["learningSteps"] is True
-    # RWKV still picks the cards, in decks with a time or without
-    assert load_options(col).all_decks
-    assert not load_setup(col).use_fsrs
     assert did in _budgets(col)
-
-    answers.use_fsrs = True
-    apply_answers(col, answers)
-    assert not load_setup(col).learning_steps
-    assert not load_options(col).all_decks
 
 
 def _retention(col: Collection, did: DeckId) -> int | None:
@@ -154,7 +142,7 @@ def _retention(col: Collection, did: DeckId) -> int | None:
     return deck.get("desiredRetention")
 
 
-def test_rwkv_with_due_counts_sets_each_decks_retention(col: Collection) -> None:
+def test_due_counts_set_each_decks_retention(col: Collection) -> None:
     one, two = _deck(col, "One"), _deck(col, "Two")
     same, other = _deck(col, "One::Same"), _deck(col, "One::Other")
     deck = col.decks.get(other)
@@ -186,8 +174,7 @@ def test_rwkv_with_due_counts_sets_each_decks_retention(col: Collection) -> None
     }
     col.set_config(PULLED_TODAY_KEY, {"day": 0})
     apply_answers(col, Answers.from_json(answers))
-    options = load_options(col)
-    assert options.all_decks and options.once_per_day
+    assert load_options(col).once_per_day
     assert col.get_config(PULLED_TODAY_KEY, None) is None
     assert _retention(col, one) == 85
     # back to the preset, which is left alone
@@ -197,9 +184,8 @@ def test_rwkv_with_due_counts_sets_each_decks_retention(col: Collection) -> None
 
     # not asked, so not changed
     by_id[one]["own"] = 75
-    for unasked in ({"timeBased": True}, {"useFsrs": True}):
-        apply_answers(col, Answers.from_json({**answers, **unasked}))
-        assert _retention(col, one) == 85
+    apply_answers(col, Answers.from_json({**answers, "timeBased": True}))
+    assert _retention(col, one) == 85
 
 
 @pytest.mark.parametrize("used_anki", [True, False])
@@ -210,7 +196,6 @@ def test_retention_without_decks_applies_to_new_ones(
         col,
         Answers(
             used_anki=used_anki,
-            use_fsrs=False,
             time_based=False,
             default_retention=80,
         ),
@@ -227,7 +212,6 @@ def test_due_counts_turn_every_time_off_but_keep_it(col: Collection) -> None:
     one = _deck(col, "One")
     answers = Answers(
         used_anki=True,
-        use_fsrs=False,
         time_based=True,
         decks={one: DeckAnswer(enabled=True, minutes=50)},
     )
@@ -243,15 +227,24 @@ def test_due_counts_turn_every_time_off_but_keep_it(col: Collection) -> None:
     assert state["decks"][0]["enabled"] and state["decks"][0]["minutes"] == 50
 
 
-def test_fsrs_sets_dates_when_rwkv_is_chosen(col: Collection) -> None:
+def _stored_fsrs(col: Collection) -> str | None:
+    "What a synced app sees, as the backend always reports that FSRS is on."
+    assert col.db is not None
+    return col.db.scalar("select cast(val as text) from config where key = 'fsrs'")
+
+
+def test_apps_that_only_know_fsrs_get_its_memory_states(col: Collection) -> None:
     # opening leaves the collection as it is, so it can't win over a newer one
-    assert col.db.scalar("select count() from config where key = 'fsrs'") == 0
+    assert _stored_fsrs(col) is None
     did = _deck(col, "One")
     note = col.new_note(col.models.by_name("Basic"))
     note["Front"] = "front"
     col.add_note(note, did)
     col.decks.set_current(did)
-    apply_answers(col, Answers(used_anki=True, use_fsrs=False, time_based=True))
+    limits = col.decks.get_deck_configs_for_update(did).current_deck
+    apply_answers(col, Answers(used_anki=True, time_based=True))
+    assert _stored_fsrs(col) == "true"
+    assert col.decks.get_deck_configs_for_update(did).current_deck == limits
 
     # even if another client turns it off
     col.set_config("fsrs", False)
@@ -260,24 +253,13 @@ def test_fsrs_sets_dates_when_rwkv_is_chosen(col: Collection) -> None:
     assert card is not None
     col.sched.answerCard(card, 3)
     assert col.get_card(card.id).memory_state is not None
+    assert _stored_fsrs(col) == "true"
 
 
-def test_fsrs_is_used_when_chosen(col: Collection) -> None:
+def test_an_earlier_choice_of_fsrs_is_ignored(col: Collection) -> None:
     did = _deck(col, "One")
-    note = col.new_note(col.models.by_name("Basic"))
-    note["Front"] = "front"
-    col.add_note(note, did)
-    col.decks.set_current(did)
-    limits = col.decks.get_deck_configs_for_update(did).current_deck
-
-    apply_answers(
-        col, Answers(used_anki=False, use_fsrs=True, time_based=True, default_minutes=5)
-    )
-    assert col.get_config("fsrs") is True
-    assert load_setup(col).use_fsrs
-    assert not load_options(col).all_decks
-    assert col.decks.get_deck_configs_for_update(did).current_deck == limits
-    # and it can pick the cards of a time-based session
-    card = col.sched.getCard()
-    assert card is not None and card.nid == note.id
-    assert load_settings(col).decks == {}
+    col.set_config("studySetup", {"usedAnki": True, "useFsrs": True})
+    assert "useFsrs" not in page_state(col)
+    apply_answers(col, Answers.from_json({**page_state(col), "ankiconnect": True}))
+    assert "useFsrs" not in col.get_config("studySetup")
+    assert did not in _budgets(col)

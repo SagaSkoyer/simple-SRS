@@ -204,8 +204,6 @@ public struct StudySetup: Equatable, Sendable {
 
     /// Nil until answered.
     public var usedAnki: Bool?
-    /// Predict recall with FSRS instead of RWKV.
-    public var useFSRS = false
     /// Show cards in their learning steps when the step is due, rather than by
     /// predicted recall.
     public var learningSteps = false
@@ -217,7 +215,6 @@ public struct StudySetup: Equatable, Sendable {
 
     init(json: JSONValue?) {
         usedAnki = json?["usedAnki"]?.bool
-        useFSRS = json?["useFsrs"]?.bool ?? false
         learningSteps = json?["learningSteps"]?.bool ?? false
         defaultMinutes = json?["defaultMinutes"]?.int
     }
@@ -225,7 +222,6 @@ public struct StudySetup: Equatable, Sendable {
     var json: JSONValue {
         .object([
             "usedAnki": JSONValue(usedAnki),
-            "useFsrs": .bool(useFSRS),
             "learningSteps": .bool(learningSteps),
             "defaultMinutes": JSONValue(defaultMinutes),
         ])
@@ -240,21 +236,17 @@ public struct RwkvOptions: Equatable, Sendable {
     static let endlessModeKey = "endlessMode"
     static let endlessCapsKey = "endlessReviewCaps"
 
-    /// Pick every deck's due cards by predicted recall, not only those of
-    /// decks with a budget.
-    public var allDecks = false
-    /// Pick them once a day, instead of as cards are answered.
+    /// Pick the due cards once a day, instead of as cards are answered.
     public var oncePerDay = false
 
     public init() {}
 
     init(json: JSONValue?) {
-        allDecks = json?["allDecks"]?.bool ?? false
         oncePerDay = json?["oncePerDay"]?.bool ?? false
     }
 
     var json: JSONValue {
-        .object(["allDecks": .bool(allDecks), "oncePerDay": .bool(oncePerDay)])
+        .object(["oncePerDay": .bool(oncePerDay)])
     }
 }
 

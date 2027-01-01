@@ -39,7 +39,7 @@ def test_graphs():
     return
 
 
-def test_card_retrievability_is_none_without_a_prediction():
+def test_card_retrievability_needs_no_memory_state():
     col = getEmptyCol()
     note = col.newNote()
     note["Front"] = "foo"
@@ -47,6 +47,9 @@ def test_card_retrievability_is_none_without_a_prediction():
     card = note.cards()[0]
     # new
     assert col.card_retrievability(card.id) is None
-    # a review card FSRS has no memory state for
+    # RWKV-Instant predicts it without a memory state from FSRS
     col.sched.set_due_date([card.id], "0")
-    assert col.card_retrievability(card.id) is None
+    card.load()
+    assert card.memory_state is None
+    recall = col.card_retrievability(card.id)
+    assert recall is not None and 0 < recall < 1

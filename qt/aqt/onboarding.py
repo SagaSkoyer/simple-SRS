@@ -58,33 +58,26 @@ class DeckAnswer:
 @dataclass
 class Answers:
     used_anki: bool
-    use_fsrs: bool
     time_based: bool
     ankiconnect: bool = True
-    # only asked if RWKV was chosen: it picks the day's cards, but they are
-    # ordered as Anki does, with its learning steps
+    # RWKV picks the day's cards, but they are ordered as Anki does, with its
+    # learning steps
     learning_steps: bool = False
     # time for each deck without a time of its own
     default_minutes: int = DEFAULT_MINUTES
     # only for someone who has used Anki before, and has decks
     decks: dict[DeckId, DeckAnswer] = field(default_factory=dict)
-    # these are only asked if RWKV was chosen without a study time
+    # these are only asked without a study time
     once_per_day: bool = False
     # desired retention of decks and subdecks in percent; None uses the preset's
     retentions: dict[DeckId, int | None] = field(default_factory=dict)
     # for someone who has no decks; None leaves it alone
     default_retention: int | None = None
 
-    @property
-    def pulls_due_cards(self) -> bool:
-        "Whether RWKV picks the due cards, with no study time."
-        return not self.use_fsrs and not self.time_based
-
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Answers:
         return cls(
             used_anki=bool(data["usedAnki"]),
-            use_fsrs=bool(data["useFsrs"]),
             time_based=bool(data["timeBased"]),
             ankiconnect=bool(data["ankiconnect"]),
             learning_steps=bool(data["learningSteps"]),
@@ -193,7 +186,6 @@ def page_state(col: Collection) -> dict[str, Any]:
         )
     return {
         "usedAnki": setup.used_anki,
-        "useFsrs": setup.use_fsrs,
         "learningSteps": setup.learning_steps,
         "timeBased": not (answered and suggest_all),
         "defaultMinutes": default_minutes,
@@ -215,9 +207,10 @@ def page_state(col: Collection) -> dict[str, Any]:
 
 
 def _update_fsrs_memory(col: Collection) -> None:
-    """FSRS is always on, but a card only gets its memory state when it is
-    answered. Saving the deck options works it out for every card, if that has
-    not been done yet. Due dates are left as they are."""
+    """Apps that only know FSRS, such as AnkiMobile, may review the cards too.
+    Saving the deck options turns it on for them, and works out the memory state
+    of every card, if that has not been done yet. Due dates are left as they
+    are."""
     did = col.decks.get_current_id()
     if col.decks.is_filtered(did):
         did = DeckId(1)
@@ -250,8 +243,7 @@ def apply_answers(col: Collection, answers: Answers) -> None:
 
     setup = load_setup(col)
     setup.used_anki = answers.used_anki
-    setup.use_fsrs = answers.use_fsrs
-    setup.learning_steps = answers.learning_steps and not answers.use_fsrs
+    setup.learning_steps = answers.learning_steps
     settings = load_settings(col)
     if not answers.time_based:
         # the times are kept, in case the answer changes
@@ -270,9 +262,8 @@ def apply_answers(col: Collection, answers: Answers) -> None:
                 deck.enabled = True
         setup.default_minutes = answers.default_minutes
 
-    if answers.use_fsrs:
-        _update_fsrs_memory(col)
-    if answers.pulls_due_cards:
+    _update_fsrs_memory(col)
+    if not answers.time_based:
         if has_decks:
             for did, retention in answers.retentions.items():
                 _set_retention(col, did, retention)
@@ -281,10 +272,7 @@ def apply_answers(col: Collection, answers: Answers) -> None:
             config = col.decks.config_dict_for_deck_id(DeckId(1))
             config["desiredRetention"] = answers.default_retention / 100
             col.decks.update_config(config)
-    save_options(
-        col,
-        RwkvOptions(all_decks=not answers.use_fsrs, once_per_day=answers.once_per_day),
-    )
+    save_options(col, RwkvOptions(once_per_day=answers.once_per_day))
     # the new answers apply from now on, not from tomorrow
     col.remove_config(PULLED_TODAY_KEY)
     save_settings(col, settings)
@@ -296,11 +284,7 @@ def _strings() -> dict[str, str]:
         "usedAnki": tr.qt_misc_onboarding_used_anki(),
         "yes": tr.qt_misc_onboarding_yes(),
         "no": tr.qt_misc_onboarding_no(),
-        "prediction": tr.qt_misc_onboarding_prediction(),
         "neuralNet": tr.qt_misc_onboarding_neural_net(),
-        "neuralNetHelp": tr.qt_misc_onboarding_neural_net_help(),
-        "fsrs": tr.qt_misc_onboarding_fsrs(),
-        "fsrsHelp": tr.qt_misc_onboarding_fsrs_help(),
         "ordering": tr.qt_misc_onboarding_ordering(),
         "orderingSteps": tr.qt_misc_onboarding_ordering_steps(),
         "target": tr.qt_misc_onboarding_target(),
@@ -397,7 +381,7 @@ class OnboardingDialog(QDialog):
                 # in it has had yet on first use
                 mw.web.setFocus()
 
-            # choosing FSRS may go through every card
+            # the first time, this may go through every card
             QueryOp(
                 parent=mw,
                 op=lambda col: apply_answers(col, answers),

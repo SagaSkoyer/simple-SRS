@@ -41,6 +41,7 @@ pub struct CollectionBuilder {
     tr: Option<I18n>,
     check_integrity: bool,
     fsrs_always_on: bool,
+    rwkv_always_on: bool,
     progress_handler: Option<Arc<Mutex<ProgressState>>>,
 }
 
@@ -73,6 +74,7 @@ impl CollectionBuilder {
             state: CollectionState {
                 progress: self.progress_handler.clone().unwrap_or_default(),
                 fsrs_always_on: self.fsrs_always_on,
+                rwkv_always_on: self.rwkv_always_on,
                 ..Default::default()
             },
         };
@@ -125,6 +127,14 @@ impl CollectionBuilder {
         self
     }
 
+    /// Pick the due cards of every deck with RWKV-Instant, and set due dates
+    /// with RWKV-Curve. The apps always use this. Without it, as in most unit
+    /// tests, cards are due by date, at FSRS or SM-2 intervals.
+    pub fn set_rwkv_always_on(&mut self, always_on: bool) -> &mut Self {
+        self.rwkv_always_on = always_on;
+        self
+    }
+
     /// If provided, progress info will be written to the provided mutex, and
     /// can be tracked on a separate thread.
     pub fn set_shared_progress_state(&mut self, state: Arc<Mutex<ProgressState>>) -> &mut Self {
@@ -140,8 +150,8 @@ pub struct CollectionState {
     pub(crate) deck_cache: HashMap<DeckId, Arc<Deck>>,
     pub(crate) scheduler_info: Option<SchedulerInfo>,
     pub(crate) card_queues: Option<CardQueues>,
-    /// RWKV-Instant model with the review log replayed, for time-budget
-    /// study sessions.
+    /// RWKV models with the review log replayed, which pick the cards to study
+    /// and set their due dates.
     pub(crate) instant_history: Option<crate::scheduler::time_budget::history::InstantHistory>,
     /// Set while the review log is replayed without holding the collection.
     pub(crate) instant_replay: Option<crate::scheduler::time_budget::history::ReplaySlot>,
@@ -160,6 +170,8 @@ pub struct CollectionState {
     pub(crate) progress: Arc<Mutex<ProgressState>>,
     /// See [CollectionBuilder::set_fsrs_always_on].
     pub(crate) fsrs_always_on: bool,
+    /// See [CollectionBuilder::set_rwkv_always_on].
+    pub(crate) rwkv_always_on: bool,
 }
 
 pub struct Collection {
@@ -188,6 +200,7 @@ impl Collection {
             .set_server(self.server)
             .set_tr(self.tr.clone())
             .set_fsrs_always_on(self.state.fsrs_always_on)
+            .set_rwkv_always_on(self.state.rwkv_always_on)
             .set_shared_progress_state(self.state.progress.clone());
         builder
     }

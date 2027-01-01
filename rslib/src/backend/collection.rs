@@ -23,6 +23,7 @@ impl BackendCollectionService for Backend {
             .set_server(self.server)
             .set_tr(self.tr.clone())
             .set_fsrs_always_on(true)
+            .set_rwkv_always_on(true)
             .set_shared_progress_state(self.progress_state.clone());
 
         *guard = Some(builder.build()?);

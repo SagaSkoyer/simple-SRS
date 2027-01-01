@@ -33,7 +33,7 @@ struct TimeBudgetView: View {
                 } header: {
                     Text(tr.qtMiscTimeBudgetMinutes())
                 } footer: {
-                    Text(setup.useFSRS ? tr.qtMiscTimeBudgetIntroFsrs() : tr.qtMiscTimeBudgetIntro())
+                    Text(tr.qtMiscTimeBudgetIntro())
                 }
                 Section {
                     DisclosureGroup(

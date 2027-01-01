@@ -28,7 +28,6 @@ interface OnboardingRetention {
 interface OnboardingState {
     usedAnki: boolean | null;
     // only asked of someone who has used Anki
-    useFsrs: boolean;
     // only asked if the neural net was chosen as well
     learningSteps: boolean;
     timeBased: boolean;
@@ -72,31 +71,26 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     // decks whose subdecks are shown, by ID
     const expanded = new Set<string>();
 
-    // The state with RWKV in place of the answers to questions that are not
-    // asked. Kept apart, so going back brings back the earlier answers.
+    // The state with RWKV in place of the answer to a question that is not
+    // asked. Kept apart, so going back brings back the earlier answer.
     function answers(): OnboardingState {
         // a newcomer has no reason to prefer anything else
-        const useFsrs = !!state.usedAnki && state.useFsrs;
-        const learningSteps = !!state.usedAnki && !useFsrs && state.learningSteps;
-        return { ...state, useFsrs, learningSteps };
+        return { ...state, learningSteps: !!state.usedAnki && state.learningSteps };
     }
 
     function questions(): (() => [string, HTMLElement[]])[] {
         return [
             usedAnki,
-            ...(state.usedAnki ? [prediction] : []),
-            ...(state.usedAnki && !state.useFsrs ? [ordering] : []),
+            ...(state.usedAnki ? [ordering] : []),
             ...(state.ankiconnect === undefined ? [] : [ankiconnect]),
             target,
-            ...(state.timeBased ? [minutes] : []),
-            ...(!state.timeBased && !answers().useFsrs ? [pull, retention] : []),
+            ...(state.timeBased ? [minutes] : [pull, retention]),
         ];
     }
 
     function choice(
         key:
             | "usedAnki"
-            | "useFsrs"
             | "learningSteps"
             | "timeBased"
             | "ankiconnect"
@@ -238,20 +232,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
         ]];
     }
 
-    function prediction(): [string, HTMLElement[]] {
-        return [tr.prediction, [
-            choice("useFsrs", [
-                {
-                    value: false,
-                    title: tr.neuralNet,
-                    help: tr.neuralNetHelp,
-                    recommended: true,
-                },
-                { value: true, title: tr.fsrs, help: tr.fsrsHelp },
-            ]),
-        ]];
-    }
-
     function ordering(): [string, HTMLElement[]] {
         return [tr.ordering, [
             choice("learningSteps", [
@@ -274,8 +254,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                     value: false,
                     title: tr.dueCounts,
                     help: tr.dueCountsHelp,
-                    // only the neural net depends on a set study time
-                    recommended: answers().useFsrs ? undefined : false,
+                    recommended: false,
                 },
             ]),
         ]];

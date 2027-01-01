@@ -64,18 +64,18 @@ impl CardAnswer {
 
 /// Holds the information required to determine a given card's
 /// current state, and to apply a state change to it.
-struct CardStateUpdater {
-    card: Card,
+pub(super) struct CardStateUpdater {
+    pub(super) card: Card,
     deck: Deck,
-    original_deck: Deck,
+    pub(super) original_deck: Deck,
     config: DeckConfig,
-    timing: SchedTimingToday,
+    pub(super) timing: SchedTimingToday,
     now: TimestampSecs,
     fuzz_seed: Option<u64>,
     /// Set if FSRS is enabled.
-    fsrs_next_states: Option<NextStates>,
+    pub(super) fsrs_next_states: Option<NextStates>,
     /// Set if FSRS is enabled.
-    desired_retention: Option<f32>,
+    pub(super) desired_retention: Option<f32>,
     fsrs_short_term_with_steps: bool,
     fsrs_allow_short_term: bool,
 }
@@ -237,8 +237,9 @@ impl Collection {
         card: Card,
     ) -> Result<(SchedulingStates, Card)> {
         let note_id = card.note_id;
-        let ctx = self.card_state_updater(card)?;
+        let mut ctx = self.card_state_updater(card)?;
         let current = ctx.current_card_state();
+        self.use_curve_intervals(&mut ctx, current);
 
         let load_balancer_ctx = if let Some(load_balancer) = self
             .state
@@ -358,6 +359,7 @@ impl Collection {
         }
 
         self.update_card_inner(&mut card, original, usn)?;
+        self.store_that_fsrs_is_on()?;
         if answer.new_state.leeched() {
             self.add_leech_tag(card.note_id)?;
         }
@@ -390,6 +392,17 @@ impl Collection {
             )?;
         }
 
+        Ok(())
+    }
+
+    /// Apps that only know FSRS, such as AnkiMobile, would otherwise schedule
+    /// a synced collection with SM-2, and ignore the memory states stored here.
+    /// Opening the collection must not change it, but answering does anyway.
+    fn store_that_fsrs_is_on(&mut self) -> Result<()> {
+        let stored: bool = self.get_config_default(BoolKey::Fsrs);
+        if self.state.fsrs_always_on && !stored {
+            self.set_config_bool_inner(BoolKey::Fsrs, true)?;
+        }
         Ok(())
     }
 

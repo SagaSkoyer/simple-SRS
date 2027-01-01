@@ -152,7 +152,7 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         binding.nextButton.isEnabled = false
         Timber.i("Onboarding finished")
         activity.launchCatchingTask {
-            // choosing FSRS may go through every card
+            // the first time, this may go through every card
             activity.withProgress { withCol { applyOnboarding(given, placeholderDeck) } }
             activity.supportFragmentManager.setFragmentResult(REQUEST_KEY, Bundle())
         }
@@ -164,7 +164,6 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         binding.content.removeAllViews()
         when (question) {
             OnboardingQuestion.USED_ANKI -> drawUsedAnki()
-            OnboardingQuestion.PREDICTION -> drawPrediction()
             OnboardingQuestion.ORDERING -> drawOrdering()
             OnboardingQuestion.TARGET -> drawTarget()
             OnboardingQuestion.MINUTES -> {
@@ -256,15 +255,6 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         ) { copy(usedAnki = it) }
     }
 
-    private fun drawPrediction() {
-        binding.question.setText(R.string.onboarding_prediction)
-        choice(
-            answers.useFsrs,
-            Option(false, R.string.onboarding_neural_net, R.string.onboarding_neural_net_help, recommended = true),
-            Option(true, R.string.onboarding_fsrs, R.string.onboarding_fsrs_help),
-        ) { copy(useFsrs = it) }
-    }
-
     private fun drawOrdering() {
         binding.question.setText(R.string.onboarding_ordering)
         choice(
@@ -283,8 +273,7 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
                 false,
                 R.string.onboarding_due_counts,
                 R.string.onboarding_due_counts_help,
-                // only the neural net depends on a set study time
-                recommended = if (answers.resolved().useFsrs) null else false,
+                recommended = false,
             ),
         ) { copy(timeBased = it) }
     }

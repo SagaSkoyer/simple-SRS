@@ -50,9 +50,6 @@
             var settings = TimeBudgetSettings()
             settings.decks[languages] = DeckBudget(minutes: 20)
             try core.save(settings)
-            var options = RwkvOptions()
-            options.allDecks = true
-            try core.save(options)
         }
 
         /// A quarter of a second of a tone.

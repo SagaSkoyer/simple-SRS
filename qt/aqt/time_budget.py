@@ -264,10 +264,8 @@ class StudySetup:
 
     # None until answered
     used_anki: bool | None = None
-    # predict recall with FSRS instead of RWKV-Instant in time budgets
-    use_fsrs: bool = False
-    # with RWKV-Instant, show cards in their learning steps when the step is
-    # due rather than by predicted recall
+    # show cards in their learning steps when the step is due rather than by
+    # predicted recall
     learning_steps: bool = False
     # time of each top-level deck without a budget of its own; None gives
     # such decks no budget
@@ -277,7 +275,6 @@ class StudySetup:
     def from_json(cls, data: dict[str, Any]) -> StudySetup:
         return cls(
             used_anki=data.get("usedAnki"),
-            use_fsrs=bool(data.get("useFsrs", False)),
             learning_steps=bool(data.get("learningSteps", False)),
             default_minutes=data.get("defaultMinutes"),
         )
@@ -285,7 +282,6 @@ class StudySetup:
     def to_json(self) -> dict[str, Any]:
         return {
             "usedAnki": self.used_anki,
-            "useFsrs": self.use_fsrs,
             "learningSteps": self.learning_steps,
             "defaultMinutes": self.default_minutes,
         }
@@ -633,11 +629,7 @@ class TimeBudgetDialog(QDialog):
         outer.addWidget(self.stack)
         main_page = QWidget(self)
         layout = QVBoxLayout(main_page)
-        intro = QLabel(
-            tr.qt_misc_time_budget_intro_fsrs()
-            if self.setup.use_fsrs
-            else tr.qt_misc_time_budget_intro()
-        )
+        intro = QLabel(tr.qt_misc_time_budget_intro())
         intro.setWordWrap(True)
         layout.addWidget(intro)
 

@@ -22,6 +22,14 @@ def getEmptyCol():
     return col
 
 
+def set_desired_retention(col, retention):
+    """A card is due while its predicted recall is below this, whatever its due
+    date."""
+    for conf in col.decks.all_config():
+        conf["desiredRetention"] = retention
+        col.decks.save(conf)
+
+
 def test_clock():
     col = getEmptyCol()
     if (col.sched.day_cutoff - int_time()) < 10 * 60:
@@ -232,7 +240,9 @@ def test_relearn_no_steps():
     # fail the card
     c = col.sched.getCard()
     col.sched.answerCard(c, 1)
-    assert c.queue == CARD_TYPE_REV and c.type == QUEUE_TYPE_REV
+    # the interval is chosen by RWKV-Curve, and may end today
+    assert c.type == CARD_TYPE_RELEARNING and c.queue == QUEUE_TYPE_LRN
+    assert int_time() < c.due < col.sched.day_cutoff
 
 
 def test_learn_collapsed():
@@ -263,6 +273,8 @@ def test_learn_collapsed():
 
 def test_learn_day():
     col = getEmptyCol()
+    # otherwise predicted recall decides when cards in learning are shown
+    col.set_config("studySetup", {"learningSteps": True})
     # add a note
     note = col.newNote()
     note["Front"] = "one"
@@ -312,8 +324,14 @@ def test_learn_day():
     assert c.queue == CARD_TYPE_REV and c.type == QUEUE_TYPE_REV
     # if the lapse step is tomorrow, failing it should handle the counts
     # correctly
-    c.due = 0
-    c.flush()
+    col.sched.suspend_cards(col.find_cards(""))
+    note = col.newNote()
+    note["Front"] = "three"
+    col.addNote(note)
+    c = note.cards()[0]
+    col.sched.set_due_date([c.id], "0")
+    c.load()
+    set_desired_retention(col, 0.99)
     assert col.sched.counts() == (0, 0, 1)
     conf = col.sched._cardConf(c)
     conf["lapse"]["delays"] = [1440]
@@ -407,6 +425,9 @@ def review_limits_setup() -> tuple[anki.collection.Collection, dict]:
     col.decks.update_config(cconf)
     col.decks.set_config_id_for_deck_dict(child, cconf["id"])
 
+    # keeps every card due
+    set_desired_retention(col, 0.99)
+
     m = col.models.current()
     m["did"] = child["id"]
     col.models.save(m, updateReqs=False)
@@ -462,7 +483,7 @@ def test_nextIvl():
     conf["lapse"]["delays"] = [1, 5, 9]
     col.decks.save(conf)
     c = col.sched.getCard()
-    # new cards; FSRS chooses the interval of cards that graduate
+    # new cards; RWKV-Curve chooses the interval of cards that graduate
     ##################################################
     ni = col.sched.nextIvl
     assert ni(c, 1) == 30
@@ -499,10 +520,10 @@ def test_nextIvl():
     c.flush()
     # failing it should put it at 60s
     assert ni(c, 1) == 60
-    # or when FSRS chooses, which may be today, if there are no steps
+    # or when RWKV-Curve chooses, which may be today, if there are no steps
     conf["lapse"]["delays"] = []
     col.decks.save(conf)
-    assert 60 < ni(c, 1) <= ni(c, 2)
+    assert 60 <= ni(c, 1) <= ni(c, 2)
     assert 86400 <= ni(c, 2) <= ni(c, 3) <= ni(c, 4)
 
 
@@ -605,7 +626,8 @@ def test_filt_reviewing_early_normal():
     c.factor = STARTING_FACTOR
     c.start_timer()
     c.flush()
-    assert col.sched.counts() == (0, 0, 0)
+    # its predicted recall is low enough for it to be shown already
+    assert col.sched.counts() == (0, 0, 1)
     # create a dynamic deck and refresh it
     did = col.decks.new_filtered("Cram")
     col.sched.rebuild_filtered_deck(did)
@@ -788,6 +810,8 @@ def test_counts_idx_new():
 
 def test_repCounts():
     col = getEmptyCol()
+    # cards that graduate are not due again today
+    col.set_config("rwkvTimeBudget", {"maxReviewsPerCard": 1})
     note = col.newNote()
     note["Front"] = "one"
     col.addNote(note)
@@ -823,6 +847,8 @@ def test_repCounts():
     col.sched.answerCard(col.sched.getCard(), 4)
     assert col.sched.counts() == (0, 0, 0)
     # and failing a review should too
+    col.sched.suspend_cards(col.find_cards(""))
+    set_desired_retention(col, 0.99)
     note = col.newNote()
     note["Front"] = "five"
     col.addNote(note)
@@ -866,6 +892,8 @@ def test_timing():
 
 def test_collapse():
     col = getEmptyCol()
+    # cards that graduate are not due again today
+    col.set_config("rwkvTimeBudget", {"maxReviewsPerCard": 1})
     # add a note
     note = col.newNote()
     note["Front"] = "one"

@@ -7,11 +7,8 @@
 //! a normal deck: instead of Anki's due queue, every learning, review and
 //! relearning card is scored by the RWKV-Instant model, and the card with
 //! the lowest predicted recall is shown first. Cards whose due date has not
-//! arrived yet are pulled forward. Answers are still scheduled by the
-//! normal (FSRS) scheduler.
-//!
-//! The user may choose FSRS to predict recall instead ([StudySetup::use_fsrs]);
-//! see [Collection::time_budget_recall] for how that differs.
+//! arrived yet are pulled forward. Answers still get a due date as in any
+//! other deck; see [super::curve].
 //!
 //! RWKV-Instant may also only pick the day's cards, with cards in their
 //! learning steps ordered as Anki does ([StudySetup::learning_steps]); see
@@ -102,10 +99,8 @@ pub(crate) struct EndlessCaps {
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct StudySetup {
-    /// Predict recall with FSRS instead of RWKV-Instant in time budgets.
-    pub use_fsrs: bool,
     /// Show a card in its learning steps when its step is due, as Anki does,
-    /// rather than by its predicted recall. Only applies to RWKV-Instant.
+    /// rather than by its predicted recall.
     pub learning_steps: bool,
     /// Study time per day of each top-level deck without settings of its own.
     /// Unset, such decks have no budget.
@@ -284,8 +279,7 @@ impl TimeBudgetConfig {
             ideal_max: overrides.ideal_max.unwrap_or(self.ideal_max),
             order: complete_order(overrides.order.as_deref().unwrap_or(&self.order)),
             limit_new_cards: overrides.limit_new_cards.unwrap_or(self.limit_new_cards),
-            use_fsrs: self.setup.use_fsrs,
-            learning_steps: self.setup.learning_steps && !self.setup.use_fsrs,
+            learning_steps: self.setup.learning_steps,
             max_reviews_first_day: None,
             endless: false,
         })
@@ -323,8 +317,6 @@ pub(crate) struct DeckTimeBudget {
     pub order: Vec<CardGroup>,
     /// New cards stop at the daily new card limits.
     pub limit_new_cards: bool,
-    /// FSRS predicts recall, not RWKV-Instant.
-    pub use_fsrs: bool,
     /// Cards in their learning steps are shown when the step is due, whatever
     /// their predicted recall.
     pub learning_steps: bool,
@@ -345,7 +337,6 @@ impl Default for DeckTimeBudget {
             ideal_max: 90,
             order: DEFAULT_ORDER.to_vec(),
             limit_new_cards: true,
-            use_fsrs: false,
             learning_steps: false,
             endless: false,
         }
@@ -792,7 +783,7 @@ impl Collection {
     /// The lowest predicted recall of the review cards the budget could
     /// still show: the weakest card continuing would show. Every card below
     /// it was studied (or answered as often as allowed today). Uses FSRS if
-    /// chosen, or if RWKV-Instant cannot predict.
+    /// RWKV-Instant cannot predict.
     fn time_budget_lowest_recall(
         &mut self,
         active: &ActiveTimeBudget,
@@ -802,30 +793,23 @@ impl Collection {
         if cards.is_empty() {
             return Ok(None);
         }
-        let recall = if active.budget.use_fsrs {
-            self.fsrs_recall(&cards)?
-        } else {
-            match self.predict_recall(&cards) {
-                Ok(recall) => recall,
-                Err(_) => self.fsrs_recall(&cards)?,
-            }
+        let recall = match self.predict_recall(&cards) {
+            Ok(recall) => recall,
+            Err(_) => self.fsrs_recall(&cards)?,
         };
         Ok(recall.into_iter().min_by(f32::total_cmp))
     }
 
     /// Whether RWKV predicts the cards of any deck studied today. The model is
     /// then loaded in the background, to keep the first card of a session from
-    /// waiting on it; with RWKV on all decks there may be no budget deck.
+    /// waiting on it.
     pub(crate) fn instant_history_wanted(&mut self) -> Result<bool> {
-        if self.endless_mode() || self.rwkv_options().all_decks {
+        if self.endless_mode() || self.state.rwkv_always_on {
             return Ok(true);
         }
         let config = self.time_budget_config();
         let weekday = self.time_budget_weekday()?;
-        Ok(self
-            .active_time_budgets(&config, weekday)?
-            .iter()
-            .any(|active| !active.budget.use_fsrs))
+        Ok(!self.active_time_budgets(&config, weekday)?.is_empty())
     }
 
     /// Time left for each deck with a budget. With `check_done`, also
@@ -1178,7 +1162,7 @@ impl Collection {
         // A full replay (after a Forget, say) happens here, off the
         // reviewer's thread; the batch scored with the stale model is
         // replaced.
-        let rebuilt = !active.budget.use_fsrs && self.rebuild_stale_instant_history()?;
+        let rebuilt = self.rebuild_stale_instant_history()?;
         let day = self.timing_today()?.days_elapsed;
         let needed = rebuilt
             || match self.state.time_budget_batch.as_ref() {
@@ -1256,7 +1240,7 @@ impl Collection {
         if cards.is_empty() {
             return Ok(new_cards);
         }
-        let retrievabilities = self.time_budget_recall(&cards, &active.budget)?;
+        let retrievabilities = self.predict_recall(&cards)?;
         Ok(cards
             .iter()
             .zip(retrievabilities)
@@ -1417,30 +1401,9 @@ impl Collection {
         self.all_cards_for_ids(&card_ids, false)
     }
 
-    /// The recall a session orders and picks cards by, in the order the cards
-    /// were given in.
-    ///
-    /// FSRS does not model memory within a day: minutes after a failed answer
-    /// it still predicts near-certain recall, which would hide the card for
-    /// the rest of the session. So with FSRS, a card whose learning step is
-    /// due counts as forgotten, and is shown as it would be by Anki.
-    fn time_budget_recall(&mut self, cards: &[Card], budget: &DeckTimeBudget) -> Result<Vec<f32>> {
-        if !budget.use_fsrs {
-            return self.predict_recall(cards);
-        }
-        let mut recall = self.fsrs_recall(cards)?;
-        let cutoff = TimestampSecs::now().0 + self.learn_ahead_secs() as i64;
-        for (card, recall) in cards.iter().zip(&mut recall) {
-            if card.queue == CardQueue::Learn && card.due as i64 <= cutoff {
-                *recall = 0.0;
-            }
-        }
-        Ok(recall)
-    }
-
     /// The FSRS probability of recall of each card if shown now. A card FSRS
     /// has no memory state for is taken to be at 90% when its interval ends.
-    pub(crate) fn fsrs_recall(&mut self, cards: &[Card]) -> Result<Vec<f32>> {
+    fn fsrs_recall(&mut self, cards: &[Card]) -> Result<Vec<f32>> {
         let timing = self.timing_today()?;
         Ok(cards
             .iter()
@@ -1765,7 +1728,7 @@ mod test {
     }
 
     #[test]
-    fn endless_mode_overrides_a_used_up_fsrs_budget() -> Result<()> {
+    fn endless_mode_overrides_a_used_up_budget() -> Result<()> {
         use RevlogReviewKind::*;
         let mut col = Collection::new();
         let deck = DeckAdder::new("Budget").add(&mut col);
@@ -1775,7 +1738,6 @@ mod test {
             ..Default::default()
         };
         set_budget(&mut col, deck.id, budget);
-        set_setup(&mut col, true, None);
         col.set_current_deck(deck.id)?;
         assert!(queued_ids(&mut col).is_empty());
 
@@ -1919,7 +1881,6 @@ mod test {
                 ideal_max: 90,
                 order: DEFAULT_ORDER.to_vec(),
                 limit_new_cards: true,
-                use_fsrs: false,
                 learning_steps: false,
                 endless: false,
             }
@@ -1962,7 +1923,6 @@ mod test {
                 // the deck's own order, with the group it leaves out last
                 order: vec![CardGroup::New, CardGroup::ReReview, CardGroup::FirstReview],
                 limit_new_cards: false,
-                use_fsrs: false,
                 learning_steps: false,
                 endless: false,
             }
@@ -2531,72 +2491,15 @@ mod test {
         Ok(())
     }
 
-    fn set_setup(col: &mut Collection, use_fsrs: bool, default_minutes: Option<u32>) {
+    fn set_setup(col: &mut Collection, default_minutes: Option<u32>) {
         col.set_config(
             STUDY_SETUP_KEY,
             &StudySetup {
-                use_fsrs,
                 default_minutes,
                 ..Default::default()
             },
         )
         .unwrap();
-    }
-
-    #[test]
-    fn fsrs_can_predict_recall_instead() -> Result<()> {
-        use RevlogReviewKind::*;
-        let mut col = Collection::new();
-        let deck = DeckAdder::new("Budget").add(&mut col);
-        let history = [(30, 3, Learning), (10, 3, Review)];
-        let ids = [
-            review_card(&mut col, deck.id, &history),
-            review_card(&mut col, deck.id, &history),
-            review_card(&mut col, deck.id, &history),
-        ];
-        // the histories match, so only the FSRS stability tells them apart
-        let ten_days_ago = TimestampSecs::now().adding_secs(-10 * 86_400);
-        for (id, stability) in ids.into_iter().zip([20.0, 5.0, 1000.0]) {
-            let mut card = col.storage.get_card(id)?.unwrap();
-            card.memory_state = Some(FsrsMemoryState {
-                stability,
-                difficulty: 5.0,
-            });
-            card.last_review_time = Some(ten_days_ago);
-            col.storage.update_card(&card)?;
-        }
-        set_budget(&mut col, deck.id, DeckTimeBudget::default());
-        col.set_current_deck(deck.id)?;
-        queued_ids(&mut col);
-
-        // picked up without the batch being cleared by hand; the strongest
-        // card is above the maximum recall
-        set_setup(&mut col, true, None);
-        assert_eq!(queued_ids(&mut col), vec![ids[1], ids[0]]);
-        let status = col.time_budget_status(true)?;
-        assert!(!status.decks[0].done);
-        Ok(())
-    }
-
-    #[test]
-    fn fsrs_shows_failed_cards_again_the_same_day() -> Result<()> {
-        let mut col = Collection::new();
-        let deck = DeckAdder::new("Budget").add(&mut col);
-        let id = CardAdder::new().deck(deck.id).add(&mut col)[0].id;
-        set_budget(&mut col, deck.id, DeckTimeBudget::default());
-        set_setup(&mut col, true, None);
-        col.set_current_deck(deck.id)?;
-        assert_eq!(queued_ids(&mut col), vec![id]);
-        col.answer_again();
-        assert_eq!(queued_ids(&mut col), vec![id]);
-
-        // a step that is not due yet is left alone
-        let mut card = col.storage.get_card(id)?.unwrap();
-        card.due = TimestampSecs::now().adding_secs(3 * 3600).0 as i32;
-        col.storage.update_card(&card)?;
-        col.clear_study_queues();
-        assert!(queued_ids(&mut col).is_empty());
-        Ok(())
     }
 
     #[test]
@@ -2685,7 +2588,7 @@ mod test {
         );
         assert!(col.active_time_budget(plain.id)?.is_none());
 
-        set_setup(&mut col, false, Some(45));
+        set_setup(&mut col, Some(45));
         let mut config = col.time_budget_config();
         config.decks.insert(
             off.id.0.to_string(),

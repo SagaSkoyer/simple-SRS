@@ -3,12 +3,12 @@
 
 //! RWKV settings that apply outside of time budgets.
 //!
-//! With [RwkvOptions::all_decks], RWKV-Instant decides which cards are due
-//! in a deck no time budget covers: every review card with a predicted recall
-//! below its deck's desired retention, whatever its due date. Cards are so
-//! pulled forward when their recall drops, and held back while it is high.
-//! The deck's daily limits, burying and new card order all apply as usual,
-//! and cards in their learning steps are still shown when the step is due.
+//! RWKV-Instant decides which cards are due in a deck no time budget covers:
+//! every review card with a predicted recall below its deck's desired
+//! retention, whatever its due date. Cards are so pulled forward when their
+//! recall drops, and held back while it is high. The deck's daily limits,
+//! burying and new card order all apply as usual, and cards in their learning
+//! steps are still shown when the step is due.
 //!
 //! The cards are shown lowest recall first, or in the deck's own review order
 //! if Anki's learning steps were chosen
@@ -52,11 +52,8 @@ const DEFAULT_MAX_REVIEWS_PER_CARD: u32 = 3;
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct RwkvOptions {
-    /// Pick the due cards of every deck by predicted recall, not only of the
-    /// decks with a time budget.
-    pub all_decks: bool,
-    /// Pick them once, at the first session of the day, instead of keeping up
-    /// with the predictions as cards are answered.
+    /// Pick the due cards once, at the first session of the day, instead of
+    /// keeping up with the predictions as cards are answered.
     pub once_per_day: bool,
 }
 
@@ -127,37 +124,24 @@ impl Collection {
     }
 
     fn recall_pull_settings(&self) -> Option<RecallPull> {
-        let options = self.rwkv_options();
-        options.all_decks.then(|| RecallPull {
-            once_per_day: options.once_per_day,
+        self.state.rwkv_always_on.then(|| RecallPull {
+            once_per_day: self.rwkv_options().once_per_day,
             learning_steps: self.time_budget_config().setup.learning_steps,
         })
     }
 
-    /// The probability of recall of the card if shown now, by the algorithm
-    /// that picks the cards of its home deck. None for new cards, and if no
-    /// prediction can be made.
+    /// RWKV-Instant's probability of recall of the card if shown now. None for
+    /// new cards, and if no prediction can be made.
     pub(crate) fn card_retrievability(&mut self, card_id: CardId) -> Result<Option<f32>> {
         let card = self.storage.get_card(card_id)?.or_not_found(card_id)?;
         if card.ctype == CardType::New {
             return Ok(None);
         }
-        let use_fsrs = match self.active_time_budget(card.original_or_current_deck_id())? {
-            Some(active) => active.budget.use_fsrs,
-            None => !self.rwkv_options().all_decks,
-        };
-        let cards = std::slice::from_ref(&card);
-        let recall = if !use_fsrs {
-            // a missing or broken model should not get in the way of studying
-            self.predict_recall(cards).unwrap_or_else(|err| {
-                tracing::warn!(?err, "could not predict the recall of a card");
-                vec![]
-            })
-        } else if card.memory_state.is_some() {
-            self.fsrs_recall(cards)?
-        } else {
+        // a missing or broken model should not get in the way of studying
+        let recall = self.predict_recall(&[card]).unwrap_or_else(|err| {
+            tracing::warn!(?err, "could not predict the recall of a card");
             vec![]
-        };
+        });
         Ok(recall.first().copied())
     }
 
@@ -176,9 +160,9 @@ impl Collection {
     }
 
     /// The due cards of `deck_id` and its subdecks, picking the day's cards if
-    /// that is still to be done. None if they are due by date: either as set,
-    /// or because the model is missing or broken, as studying by date is
-    /// better than not studying at all.
+    /// that is still to be done. None if they are due by date: in the queue of
+    /// a filtered deck or time budget, or because the model is missing or
+    /// broken, as studying by date is better than not studying at all.
     pub(crate) fn pull_cards_for_queue(&mut self, deck_id: DeckId) -> Result<Option<PulledCards>> {
         let Some(pull) = self.recall_pull(deck_id)? else {
             return Ok(None);
@@ -462,18 +446,15 @@ mod test {
     }
 
     fn set_options(col: &mut Collection, options: RwkvOptions) {
+        col.state.rwkv_always_on = true;
         col.set_config(RWKV_OPTIONS_KEY, &options).unwrap();
         col.clear_study_queues();
     }
 
     const LIVE: RwkvOptions = RwkvOptions {
-        all_decks: true,
         once_per_day: false,
     };
-    const ONCE: RwkvOptions = RwkvOptions {
-        all_decks: true,
-        once_per_day: true,
-    };
+    const ONCE: RwkvOptions = RwkvOptions { once_per_day: true };
 
     /// Answered correctly for months, and lately after the failures of
     /// [WEAK], which would otherwise lower the predictions of every card.
@@ -552,30 +533,12 @@ mod test {
     }
 
     #[test]
-    fn card_retrievability_follows_the_algorithm_that_picks_the_cards() -> Result<()> {
+    fn card_retrievability_is_predicted_by_rwkv() -> Result<()> {
         let mut col = Collection::new();
         let deck = deck(&mut col, "Plain");
         let new = CardAdder::new().deck(deck.id).add(&mut col)[0].id;
         let id = review_card(&mut col, deck.id, 0, WEAK);
-        let mut card = col.storage.get_card(id)?.unwrap();
-        card.memory_state = None;
-        col.storage.update_card(&card)?;
-
-        // by FSRS, which needs a memory state
-        assert_eq!(col.card_retrievability(id)?, None);
-        card.memory_state = Some(crate::card::FsrsMemoryState {
-            stability: 10.0,
-            difficulty: 5.0,
-        });
-        card.last_review_time = Some(TimestampSecs::now().adding_secs(-10 * 86_400));
-        col.storage.update_card(&card)?;
-        // stability is the time after which recall is 90%
-        assert!((col.card_retrievability(id)?.unwrap() - 0.9).abs() < 0.001);
-
-        // by RWKV
-        set_options(&mut col, LIVE);
         let rwkv = recall(&mut col, id);
-        assert!((rwkv - 0.9).abs() > 0.01);
         assert!((col.card_retrievability(id)?.unwrap() - rwkv).abs() < 0.001);
         assert_eq!(col.card_retrievability(new)?, None);
         Ok(())
@@ -617,13 +580,16 @@ mod test {
     }
 
     #[test]
-    fn options_are_picked_up_without_clearing_the_queue() -> Result<()> {
+    fn a_choice_of_fsrs_by_an_earlier_version_is_ignored() -> Result<()> {
         let mut col = Collection::new();
+        col.state.rwkv_always_on = true;
         let deck = deck(&mut col, "Plain");
         let weak = review_card(&mut col, deck.id, -3, WEAK);
-        assert_eq!(queued_ids(&mut col), vec![]);
-        // as when synced in
-        col.set_config(RWKV_OPTIONS_KEY, &LIVE)?;
+        col.set_config(RWKV_OPTIONS_KEY, &serde_json::json!({ "allDecks": false }))?;
+        col.set_config(
+            crate::scheduler::time_budget::STUDY_SETUP_KEY,
+            &serde_json::json!({ "useFsrs": true }),
+        )?;
         assert_eq!(queued_ids(&mut col), vec![weak]);
         Ok(())
     }
