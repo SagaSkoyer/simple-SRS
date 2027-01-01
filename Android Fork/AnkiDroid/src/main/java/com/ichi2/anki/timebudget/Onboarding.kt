@@ -4,6 +4,7 @@ package com.ichi2.anki.timebudget
 
 import anki.deck_config.UpdateDeckConfigsMode
 import anki.deck_config.copy
+import anki.deck_config.updateDeckConfigsRequest
 import com.ichi2.anki.libanki.Collection
 import com.ichi2.anki.libanki.Consts.DEFAULT_DECK_ID
 import com.ichi2.anki.libanki.DeckId
@@ -223,10 +224,26 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
  * yet. Due dates are left as they are.
  */
 private fun Collection.updateFsrsMemory() {
+    // the backend saves the options of a deck at the same time, so it gets the current ones of the
+    // default deck, which always exists
+    val current = decks.getDeckConfigsForUpdate(DEFAULT_DECK_ID)
     decks.updateDeckConfigs(
-        optimizeAllRequest().copy {
+        updateDeckConfigsRequest {
+            targetDeckId = DEFAULT_DECK_ID
+            configs += current.allConfigList.map { it.config }.first { it.id == current.currentDeck.configId }
             mode = UpdateDeckConfigsMode.UPDATE_DECK_CONFIGS_MODE_NORMAL
+            cardStateCustomizer = current.cardStateCustomizer
+            limits =
+                current.currentDeck.limits.copy {
+                    // limits set for a past day would otherwise be applied to today
+                    if (!newTodayActive) clearNewToday()
+                    if (!reviewTodayActive) clearReviewToday()
+                }
+            newCardsIgnoreReviewLimit = current.newCardsIgnoreReviewLimit
+            applyAllParentLimits = current.applyAllParentLimits
             fsrs = true
+            fsrsReschedule = false
+            fsrsHealthCheck = current.fsrsHealthCheck
         },
     )
 }
