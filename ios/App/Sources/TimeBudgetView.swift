@@ -179,6 +179,32 @@ private struct NumberRow: View {
     }
 }
 
+/// A limit on a card's reviews. The field shows ∞ while it is empty, which is
+/// no limit.
+private struct ReviewCapRow: View {
+    let title: String
+    @Binding var cap: Int
+
+    private var number: Binding<Int?> {
+        Binding(
+            get: { cap < TimeBudgetSettings.noReviewCap ? cap : nil },
+            set: { cap = min(max($0 ?? TimeBudgetSettings.noReviewCap, 1), TimeBudgetSettings.noReviewCap) })
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            TextField(
+                title, value: number, format: .number.grouping(.never),
+                prompt: Text(verbatim: "∞").foregroundStyle(.primary)
+            )
+            .keyboardType(.numberPad)
+            .multilineTextAlignment(.trailing)
+            .frame(minWidth: 44, maxWidth: 72)
+            .accessibilityLabel(title)
+        }
+    }
+}
+
 private struct SharedSettings: View {
     @Environment(AppModel.self) private var model
     @Binding var settings: TimeBudgetSettings
@@ -186,8 +212,7 @@ private struct SharedSettings: View {
     var body: some View {
         let tr = model.tr
         Helped(tr.qtMiscTimeBudgetHelpMaxReviews()) {
-            NumberRow(
-                title: tr.qtMiscTimeBudgetMaxReviews(), value: $settings.maxReviewsPerCard, range: 1...99)
+            ReviewCapRow(title: tr.qtMiscTimeBudgetMaxReviews(), cap: $settings.maxPassesPerCard)
         }
         Helped(tr.qtMiscTimeBudgetHelpMinDr()) {
             NumberRow(title: tr.qtMiscTimeBudgetMinDr(), value: $settings.minDR, range: 0...100)
@@ -200,9 +225,6 @@ private struct SharedSettings: View {
         }
         Helped(tr.qtMiscTimeBudgetHelpIdealMax()) {
             NumberRow(title: tr.qtMiscTimeBudgetIdealMax(), value: $settings.idealMax, range: 0...100)
-        }
-        Helped(tr.qtMiscTimeBudgetHelpLimitNewCards()) {
-            Toggle(tr.qtMiscTimeBudgetLimitNewCards(), isOn: $settings.limitNewCards)
         }
         Helped(tr.qtMiscTimeBudgetOrderHelp()) {
             OrderEditor(order: $settings.order)
@@ -282,7 +304,7 @@ private struct DeckBudgetView: View {
                 }
             }
             if let index = limits.firstIndex(where: { $0.id == deck.id }) {
-                NewLimitSection(limits: $limits, index: index, settings: settings)
+                NewLimitSection(limits: $limits, index: index)
             }
             if budget.enabled {
                 Section {
@@ -291,14 +313,13 @@ private struct DeckBudgetView: View {
                     Text(tr.qtMiscTimeBudgetHelpWeekdayMinutes())
                 }
                 Section {
-                    number(tr.qtMiscTimeBudgetMaxReviews(), \.maxReviewsPerCard, settings.maxReviewsPerCard, 1...99)
+                    override(tr.qtMiscTimeBudgetMaxReviews(), \.maxPassesPerCard, settings.maxPassesPerCard) {
+                        ReviewCapRow(title: tr.qtMiscTimeBudgetMaxReviews(), cap: $0)
+                    }
                     number(tr.qtMiscTimeBudgetMinDr(), \.minDR, settings.minDR, 0...100)
                     number(tr.qtMiscTimeBudgetMaxDr(), \.maxDR, settings.maxDR, 0...100)
                     number(tr.qtMiscTimeBudgetIdealMin(), \.idealMin, settings.idealMin, 0...100)
                     number(tr.qtMiscTimeBudgetIdealMax(), \.idealMax, settings.idealMax, 0...100)
-                    override(tr.qtMiscTimeBudgetLimitNewCards(), \.limitNewCards, settings.limitNewCards) {
-                        Toggle(tr.qtMiscTimeBudgetLimitNewCards(), isOn: $0).labelsHidden()
-                    }
                     override(tr.qtMiscTimeBudgetOrder(), \.order, settings.order) {
                         OrderEditor(order: $0)
                     }
@@ -371,7 +392,6 @@ private struct NewLimitSection: View {
     @Environment(AppModel.self) private var model
     @Binding var limits: [DeckNewLimit]
     let index: Int
-    let settings: TimeBudgetSettings
 
     var body: some View {
         let tr = model.tr
@@ -407,10 +427,6 @@ private struct NewLimitSection: View {
             notes.append(
                 tr.qtMiscTimeBudgetNewLimitCapped(
                     limit: String(parent.limit), deck: parent.deck.name))
-        }
-        if !settings.limitNewCards {
-            notes.append(
-                tr.qtMiscTimeBudgetNewLimitsOff(setting: tr.qtMiscTimeBudgetLimitNewCards()))
         }
         return notes.map(\.withoutIsolation)
     }

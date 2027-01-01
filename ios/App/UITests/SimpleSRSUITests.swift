@@ -157,12 +157,12 @@ final class SimpleSRSUITests: XCTestCase {
     func testTimeBudgetSettings() {
         app.launch()
         _ = find(app.buttons["deck-Languages"])
-        openMenu("Time Based SRS")
+        openMenu("Deck Review Options")
         // the one in the list below has the number of cards as well
         find(app.buttons["Geography"]).tap()
         find(app.switches["budget-enabled"].switches.firstMatch).tap()
         screenshot("deck-budget")
-        find(app.navigationBars.buttons["Time Based SRS"]).tap()
+        find(app.navigationBars.buttons["Deck Review Options"]).tap()
         screenshot("time-budget")
         find(app.buttons["Save"]).tap()
         let shown = NSPredicate(format: "label CONTAINS '30 min'")

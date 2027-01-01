@@ -29,9 +29,9 @@ The app needs a Mac with Xcode 16 or later, and `brew install xcodegen`:
 - `just ios-project` makes `ios/App/SimpleSRS.xcodeproj`, to run it from Xcode.
 - `just test-ios` runs the UI tests in the simulator.
 
-Without a Mac, push to a branch that starts with `claude/`, or to `main`: the
-"iOS app" workflow does all of this, and keeps screenshots of the app with its
-results.
+Without a Mac, run the "iOS app" workflow from the Actions tab on GitHub. It does
+all of this, and keeps screenshots of the app with its results. It does not run
+on its own.
 
 ## TestFlight
 

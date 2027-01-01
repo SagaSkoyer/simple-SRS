@@ -41,12 +41,11 @@ public enum CardGroup: String, CaseIterable, Sendable, Identifiable {
 /// What one deck uses in place of the shared settings. What is nil follows
 /// them.
 public struct DeckOverrides: Equatable, Sendable {
-    public var maxReviewsPerCard: Int?
+    public var maxPassesPerCard: Int?
     public var minDR: Int?
     public var maxDR: Int?
     public var idealMin: Int?
     public var idealMax: Int?
-    public var limitNewCards: Bool?
     public var order: [CardGroup]?
     /// Minutes for each day of the week, Monday first.
     public var weekdayMinutes: [Int]?
@@ -61,28 +60,28 @@ public struct DeckOverrides: Equatable, Sendable {
             let value = object.removeValue(forKey: key)
             return value == .null ? nil : value
         }
-        maxReviewsPerCard = take("maxReviewsPerCard")?.int
+        maxPassesPerCard = take("dailyPassLimit")?.int
         minDR = take("minDr")?.int
         maxDR = take("maxDr")?.int
         idealMin = take("idealMin")?.int
         idealMax = take("idealMax")?.int
-        limitNewCards = take("limitNewCards")?.bool
         order = CardGroup.order(from: take("order"))
         if let days = take("weekdayMinutes")?.array?.prefix(7) {
             let minutes = days.compactMap(\.int)
             weekdayMinutes = minutes.count == days.count ? minutes : nil
         }
+        // Settings of older versions: limits on reviews start from the default again.
+        for key in ["maxReviewsPerCard", "maxPassesPerCard", "limitNewCards"] { _ = take(key) }
         unknown = object
     }
 
     var json: [String: JSONValue] {
         var out = unknown
-        out["maxReviewsPerCard"] = maxReviewsPerCard.map { JSONValue($0) }
+        out["dailyPassLimit"] = maxPassesPerCard.map { JSONValue($0) }
         out["minDr"] = minDR.map { JSONValue($0) }
         out["maxDr"] = maxDR.map { JSONValue($0) }
         out["idealMin"] = idealMin.map { JSONValue($0) }
         out["idealMax"] = idealMax.map { JSONValue($0) }
-        out["limitNewCards"] = limitNewCards.map { JSONValue($0) }
         out["order"] = order.map { .array($0.map { .string($0.rawValue) }) }
         out["weekdayMinutes"] = weekdayMinutes.map { .array($0.map { JSONValue($0) }) }
         return out
@@ -120,15 +119,19 @@ public struct TimeBudgetSettings: Equatable, Sendable {
     public static let defaultMinutes = 30
     public static let maxMinutes = 24 * 60
     public static let maxNewPerDay = 9999
+    /// Stored for no limit on the passes or the total reviews of a card, which
+    /// is shown as ∞.
+    public static let noReviewCap = 9999
 
     public var decks: [Int64: DeckBudget] = [:]
-    public var maxReviewsPerCard = 3
+    public var maxPassesPerCard = noReviewCap
+    /// Only set on desktop, and kept when saving here.
+    public var maxTotalReviewsPerCard = noReviewCap
     public var minDR = 60
     public var maxDR = 95
     public var idealMin = 80
     public var idealMax = 90
     public var order = CardGroup.allCases
-    public var limitNewCards = true
 
     public init() {}
 
@@ -141,13 +144,13 @@ public struct TimeBudgetSettings: Equatable, Sendable {
                 minutes: deck["minutes"]?.int ?? Self.defaultMinutes,
                 overrides: DeckOverrides(json: deck["overrides"]))
         }
-        maxReviewsPerCard = json["maxReviewsPerCard"]?.int ?? maxReviewsPerCard
+        maxPassesPerCard = json["dailyPassLimit"]?.int ?? maxPassesPerCard
+        maxTotalReviewsPerCard = json["dailyReviewLimit"]?.int ?? maxTotalReviewsPerCard
         minDR = json["minDr"]?.int ?? minDR
         maxDR = json["maxDr"]?.int ?? maxDR
         idealMin = json["idealMin"]?.int ?? idealMin
         idealMax = json["idealMax"]?.int ?? idealMax
         order = CardGroup.order(from: json["order"]) ?? order
-        limitNewCards = json["limitNewCards"]?.bool ?? limitNewCards
     }
 
     var json: JSONValue {
@@ -163,13 +166,13 @@ public struct TimeBudgetSettings: Equatable, Sendable {
         }
         return .object([
             "decks": .object(Dictionary(uniqueKeysWithValues: decks)),
-            "maxReviewsPerCard": JSONValue(maxReviewsPerCard),
+            "dailyPassLimit": JSONValue(maxPassesPerCard),
+            "dailyReviewLimit": JSONValue(maxTotalReviewsPerCard),
             "minDr": JSONValue(minDR),
             "maxDr": JSONValue(maxDR),
             "idealMin": JSONValue(idealMin),
             "idealMax": JSONValue(idealMax),
             "order": .array(order.map { .string($0.rawValue) }),
-            "limitNewCards": .bool(limitNewCards),
         ])
     }
 

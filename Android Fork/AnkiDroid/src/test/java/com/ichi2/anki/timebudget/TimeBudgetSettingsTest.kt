@@ -42,17 +42,15 @@ class TimeBudgetSettingsTest {
             DeckOverrides(
                 minDr = 50,
                 idealMax = 85,
-                limitNewCards = false,
                 order = listOf(CardGroup.NEW_CARDS, CardGroup.RE_REVIEW, CardGroup.FIRST_REVIEW),
                 weekdayMinutes = listOf(13, 20, 20, 20, 20, 30, 30),
             )
         val written = settingsWith(overrides).deckJson().getJSONObject("overrides")
 
-        assertEquals(5, written.length(), "the settings that follow the shared ones are left out")
+        assertEquals(4, written.length(), "the settings that follow the shared ones are left out")
         assertEquals(50, written.getInt("minDr"))
         assertEquals(85, written.getInt("idealMax"))
         assertFalse(written.has("idealMin"), "the deck follows the shared ideal minimum")
-        assertFalse(written.getBoolean("limitNewCards"))
         assertEquals(listOf("new", "reReview", "firstReview"), written.getJSONArray("order").toList())
         assertEquals(listOf(13, 20, 20, 20, 20, 30, 30), written.getJSONArray("weekdayMinutes").toList())
     }
@@ -61,12 +59,11 @@ class TimeBudgetSettingsTest {
     fun `overrides survive a round trip`() {
         val overrides =
             DeckOverrides(
-                maxReviewsPerCard = 5,
+                maxPassesPerCard = 5,
                 minDr = 50,
                 maxDr = 90,
                 idealMin = 75,
                 idealMax = 85,
-                limitNewCards = false,
                 order = listOf(CardGroup.NEW_CARDS, CardGroup.RE_REVIEW, CardGroup.FIRST_REVIEW),
                 weekdayMinutes = listOf(13, 20, 20, 20, 20, 30, 30),
             )

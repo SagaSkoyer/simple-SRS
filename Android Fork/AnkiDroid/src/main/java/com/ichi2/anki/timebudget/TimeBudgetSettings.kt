@@ -19,7 +19,9 @@ import org.json.JSONObject
 const val CONFIG_KEY = "rwkvTimeBudget"
 
 const val DEFAULT_MINUTES = 30
-const val DEFAULT_MAX_REVIEWS_PER_CARD = 3
+/** Stored for no limit on the passes of a card, which is shown as ∞. */
+const val NO_REVIEW_CAP = 9999
+const val DEFAULT_MAX_PASSES_PER_CARD = NO_REVIEW_CAP
 const val DEFAULT_MIN_DR = 60
 const val DEFAULT_MAX_DR = 95
 const val DEFAULT_IDEAL_MIN = 80
@@ -32,7 +34,7 @@ const val WEEKDAYS = 7
 // except a weekday's minutes, which can be 0 to skip the deck that day.
 const val MIN_WEEKDAY_MINUTES = 0
 const val MAX_MINUTES = 24 * 60
-const val MAX_REVIEWS_LIMIT = 99
+const val MAX_REVIEWS_LIMIT = NO_REVIEW_CAP - 1
 const val MIN_DR_LIMIT = 99
 const val MAX_DR_LIMIT = 100
 const val IDEAL_MIN_LIMIT = 99
@@ -67,12 +69,11 @@ enum class CardGroup(
  *   verbatim so saving here does not drop them
  */
 data class DeckOverrides(
-    val maxReviewsPerCard: Int? = null,
+    val maxPassesPerCard: Int? = null,
     val minDr: Int? = null,
     val maxDr: Int? = null,
     val idealMin: Int? = null,
     val idealMax: Int? = null,
-    val limitNewCards: Boolean? = null,
     /** Which group of cards this deck shows first. */
     val order: List<CardGroup>? = null,
     /**
@@ -84,12 +85,11 @@ data class DeckOverrides(
 ) {
     /** Whether the deck replaces any of the shared settings. */
     fun anySet(): Boolean =
-        maxReviewsPerCard != null ||
+        maxPassesPerCard != null ||
             minDr != null ||
             maxDr != null ||
             idealMin != null ||
             idealMax != null ||
-            limitNewCards != null ||
             order != null ||
             weekdayMinutes != null
 
@@ -108,42 +108,42 @@ data class DeckOverrides(
      */
     fun toJson(): JSONObject {
         val out = unknown?.let { JSONObject(it) } ?: JSONObject()
-        maxReviewsPerCard?.let { out.put("maxReviewsPerCard", it) }
+        maxPassesPerCard?.let { out.put("dailyPassLimit", it) }
         minDr?.let { out.put("minDr", it) }
         maxDr?.let { out.put("maxDr", it) }
         idealMin?.let { out.put("idealMin", it) }
         idealMax?.let { out.put("idealMax", it) }
-        limitNewCards?.let { out.put("limitNewCards", it) }
         order?.let { groups -> out.put("order", JSONArray(groups.map { it.key })) }
         weekdayMinutes?.let { out.put("weekdayMinutes", JSONArray(it)) }
         return out
     }
 
     companion object {
+        /** Settings of older versions, which are dropped: limits on reviews start from the default again. */
+        private val OBSOLETE_KEYS = listOf("maxReviewsPerCard", "maxPassesPerCard", "limitNewCards")
+
         private val KNOWN_KEYS =
             listOf(
-                "maxReviewsPerCard",
+                "dailyPassLimit",
                 "minDr",
                 "maxDr",
                 "idealMin",
                 "idealMax",
-                "limitNewCards",
                 "order",
                 "weekdayMinutes",
             )
 
         fun fromJson(data: JSONObject): DeckOverrides {
             val unknown = JSONObject(data.toString())
-            for (key in KNOWN_KEYS) {
+            for (key in KNOWN_KEYS + OBSOLETE_KEYS) {
                 unknown.remove(key)
             }
             return DeckOverrides(
-                maxReviewsPerCard = data.optIntOrNull("maxReviewsPerCard"),
+                maxPassesPerCard = data.optIntOrNull("dailyPassLimit"),
                 minDr = data.optIntOrNull("minDr"),
                 maxDr = data.optIntOrNull("maxDr"),
                 idealMin = data.optIntOrNull("idealMin"),
                 idealMax = data.optIntOrNull("idealMax"),
-                limitNewCards = if (data.isNull("limitNewCards")) null else data.optBoolean("limitNewCards"),
                 order =
                     data.optJSONArray("order")?.let { array ->
                         CardGroup.completeOrder(
@@ -189,7 +189,7 @@ data class DeckBudget(
 /** The time per deck, and the limits shared by all enabled decks. */
 data class TimeBudgetSettings(
     val decks: Map<DeckId, DeckBudget> = emptyMap(),
-    val maxReviewsPerCard: Int = DEFAULT_MAX_REVIEWS_PER_CARD,
+    val maxPassesPerCard: Int = DEFAULT_MAX_PASSES_PER_CARD,
     val minDr: Int = DEFAULT_MIN_DR,
     val maxDr: Int = DEFAULT_MAX_DR,
     /**
@@ -199,8 +199,6 @@ data class TimeBudgetSettings(
     val idealMin: Int = DEFAULT_IDEAL_MIN,
     val idealMax: Int = DEFAULT_IDEAL_MAX,
     val order: List<CardGroup> = CardGroup.DEFAULT_ORDER,
-    /** Stop new cards at the daily new card limits of the deck and its subdecks. */
-    val limitNewCards: Boolean = true,
 ) {
     /**
      * Writes these settings into [original], so keys this version does not know about (eg.
@@ -218,13 +216,12 @@ data class TimeBudgetSettings(
         }
         return JSONObject(original.toString())
             .put("decks", decksJson)
-            .put("maxReviewsPerCard", maxReviewsPerCard)
+            .put("dailyPassLimit", maxPassesPerCard)
             .put("minDr", minDr)
             .put("maxDr", maxDr)
             .put("idealMin", idealMin)
             .put("idealMax", idealMax)
             .put("order", JSONArray(order.map { it.key }))
-            .put("limitNewCards", limitNewCards)
     }
 
     companion object {
@@ -248,13 +245,12 @@ data class TimeBudgetSettings(
                 } ?: emptyList()
             return TimeBudgetSettings(
                 decks = decks,
-                maxReviewsPerCard = data.optInt("maxReviewsPerCard", DEFAULT_MAX_REVIEWS_PER_CARD),
+                maxPassesPerCard = data.optInt("dailyPassLimit", DEFAULT_MAX_PASSES_PER_CARD),
                 minDr = data.optInt("minDr", DEFAULT_MIN_DR),
                 maxDr = data.optInt("maxDr", DEFAULT_MAX_DR),
                 idealMin = data.optInt("idealMin", DEFAULT_IDEAL_MIN),
                 idealMax = data.optInt("idealMax", DEFAULT_IDEAL_MAX),
                 order = CardGroup.completeOrder(order),
-                limitNewCards = data.optBoolean("limitNewCards", true),
             )
         }
     }

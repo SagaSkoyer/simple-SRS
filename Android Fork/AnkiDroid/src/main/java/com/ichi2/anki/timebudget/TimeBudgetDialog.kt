@@ -88,7 +88,6 @@ private class TimeBudgetDialog(
     private lateinit var maxDr: EditText
     private lateinit var idealMin: EditText
     private lateinit var idealMax: EditText
-    private lateinit var limitNewCards: CheckBox
     private lateinit var orderList: LinearLayout
     private val order = settings.order.toMutableList()
 
@@ -107,7 +106,7 @@ private class TimeBudgetDialog(
                 .Builder(context)
                 .setTitle(R.string.time_budget_title)
                 .setView(buildContent())
-                .setPositiveButton(android.R.string.ok, null)
+                .setPositiveButton(CommonString.save, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .create()
         dialog.setOnShowListener {
@@ -145,19 +144,6 @@ private class TimeBudgetDialog(
         for ((did, _) in decks) updateRow(did)
         showLimits()
         setExpanded(emptySet())
-        if (limits.isNotEmpty()) {
-            content.addView(context.helpText(R.string.time_budget_new_limit_saved_note))
-        }
-        val limitsOff =
-            context.paragraph(
-                context.getString(
-                    R.string.time_budget_new_limits_off,
-                    context.getString(R.string.time_budget_limit_new_cards),
-                ),
-            )
-        limitsOff.isVisible = !settings.limitNewCards
-        content.addView(limitsOff)
-
         advancedToggle =
             TextView(context).apply {
                 setPadding(0, padding, 0, padding / 2)
@@ -174,7 +160,7 @@ private class TimeBudgetDialog(
 
         advanced = context.column()
         advanced.addView(context.paragraph(context.getString(R.string.time_budget_advanced_intro)))
-        maxReviews = context.numberField(settings.maxReviewsPerCard)
+        maxReviews = context.reviewCapField(settings.maxPassesPerCard)
         minDr = context.numberField(settings.minDr)
         maxDr = context.numberField(settings.maxDr)
         advanced.addView(
@@ -206,15 +192,6 @@ private class TimeBudgetDialog(
                 idealMax,
             ),
         )
-        limitNewCards =
-            CheckBox(context).apply {
-                setText(R.string.time_budget_limit_new_cards)
-                isChecked = settings.limitNewCards
-                setOnCheckedChangeListener { _, checked -> limitsOff.isVisible = !checked }
-            }
-        advanced.addView(limitNewCards)
-        advanced.addView(context.helpText(R.string.time_budget_help_limit_new_cards))
-
         advanced.addView(
             context.paragraph(context.getString(R.string.time_budget_order)).apply {
                 setPadding(0, padding, 0, 0)
@@ -453,17 +430,16 @@ private class TimeBudgetDialog(
 
     /**
      * The shared settings as they stand, which the decks that do not override them follow. A
-     * field that does not hold a number keeps its saved value until it is validated on OK.
+     * field that does not hold a number keeps its saved value until it is validated on Save.
      */
     private fun sharedFromDialog() =
         TimeBudgetSettings(
-            maxReviewsPerCard = maxReviews.intOr(settings.maxReviewsPerCard, 1, MAX_REVIEWS_LIMIT),
+            maxPassesPerCard = maxReviews.intOr(NO_REVIEW_CAP, 1, MAX_REVIEWS_LIMIT),
             minDr = minDr.intOr(settings.minDr, 1, MIN_DR_LIMIT),
             maxDr = maxDr.intOr(settings.maxDr, 1, MAX_DR_LIMIT),
             idealMin = idealMin.intOr(settings.idealMin, 1, IDEAL_MIN_LIMIT),
             idealMax = idealMax.intOr(settings.idealMax, 1, IDEAL_MAX_LIMIT),
             order = CardGroup.completeOrder(order),
-            limitNewCards = limitNewCards.isChecked,
         )
 
     /** The deck's single daily time, which seeds the week's times until they are set. */
@@ -532,7 +508,11 @@ private class TimeBudgetDialog(
             if (value == null) setAdvancedVisible(true)
             return value
         }
-        val maxReviewsValue = advancedField(maxReviews, R.string.time_budget_max_reviews, 1, MAX_REVIEWS_LIMIT) ?: return null
+        val maxReviewsValue = maxReviews.reviewCap(context.getString(R.string.time_budget_max_reviews))
+        if (maxReviewsValue == null) {
+            setAdvancedVisible(true)
+            return null
+        }
         val minDrValue = advancedField(minDr, R.string.time_budget_min_dr, 1, MIN_DR_LIMIT) ?: return null
         val maxDrValue = advancedField(maxDr, R.string.time_budget_max_dr, 1, MAX_DR_LIMIT) ?: return null
         val idealMinValue = advancedField(idealMin, R.string.time_budget_ideal_min, 1, IDEAL_MIN_LIMIT) ?: return null
@@ -574,13 +554,12 @@ private class TimeBudgetDialog(
         }
         return TimeBudgetSettings(
             decks = updatedDecks,
-            maxReviewsPerCard = maxReviewsValue,
+            maxPassesPerCard = maxReviewsValue,
             minDr = minDrValue,
             maxDr = maxDrValue,
             idealMin = idealMinValue,
             idealMax = idealMaxValue,
             order = CardGroup.completeOrder(order),
-            limitNewCards = limitNewCards.isChecked,
         )
     }
 }

@@ -75,12 +75,28 @@ qt-misc-layout-auto-enabled = Responsive layout enabled
 qt-misc-layout-vertical-enabled = Vertical layout enabled
 qt-misc-layout-horizontal-enabled = Horizontal layout enabled
 
-qt-misc-time-budget-title = Time Based SRS
-qt-misc-time-budget-menu = Time Based SRS
+qt-misc-time-budget-title = Deck Review Options
+qt-misc-time-budget-menu = Deck Review Options
 qt-misc-time-budget-intro = Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day's time is used up. Due dates are still set, by RWKV-Curve, for when you study elsewhere.
 qt-misc-time-budget-deck = Deck
 qt-misc-time-budget-enabled = Enabled
+# Column of the deck table: whether a deck is studied for a time or by desired retention.
+qt-misc-time-budget-method = Method
+qt-misc-time-budget-method-time = Time
+qt-misc-time-budget-method-retention = Retention %
 qt-misc-time-budget-minutes = Max minutes per day
+# Column of the deck table: a deck's daily time, or its desired retention if it has no time.
+qt-misc-time-budget-configuration = Study Target
+# Shown after the number of minutes in the Study Target column, eg "5 mins".
+qt-misc-time-budget-configuration-minutes =
+    { $count ->
+        [one] min
+       *[other] mins
+    }
+# The least and most minutes of any day of the week, eg "0-3 mins".
+qt-misc-time-budget-configuration-range = { $min }-{ $max } mins
+# The desired retention (DR) of a deck without a time, eg "90% DR".
+qt-misc-time-budget-configuration-retention = { $percent }% DR
 qt-misc-time-budget-new-limit = Max new cards per day
 qt-misc-time-budget-new-limit-edit = Change the max new cards per day of { $deck }
 # Shown while editing the limit of a deck that does not use its preset's.
@@ -88,16 +104,14 @@ qt-misc-time-budget-new-limit-use-preset = Use preset ({ $limit })
 # Shown below the limit of a subdeck when a deck above it ($deck) has a lower one.
 qt-misc-time-budget-new-limit-capped = Capped at { $limit } by { $deck }
 qt-misc-time-budget-new-limit-today = Today only: { $limit }
-qt-misc-time-budget-new-limit-saved-note = New card maximums are saved as soon as you press Save. Everything else is saved with OK.
-# $setting is the label of the "Respect deck new card limit" setting.
-qt-misc-time-budget-new-limits-off = "{ $setting }" is off, so these maximums don't limit time based study.
-qt-misc-time-budget-expand-all = Expand all
-qt-misc-time-budget-collapse-all = Collapse all
 qt-misc-time-budget-toggle-subdecks = Show or hide the subdecks of { $deck }
-qt-misc-time-budget-max-reviews = Max reviews per card per day
+# The number fields of the next two settings show ∞ if there is no limit.
+qt-misc-time-budget-max-reviews = Max correct reviews per card per day (pass count)
+qt-misc-time-budget-max-total-reviews = Cap total reviews per card per day (including fails)
 qt-misc-time-budget-min-dr = Minimum DR %
 qt-misc-time-budget-max-dr = Maximum DR %
-qt-misc-time-budget-help-max-reviews = A card answered this many times today is not shown again today.
+qt-misc-time-budget-help-max-reviews = A card passed this many times today (any answer but Again) is not shown again today. ∞ is no limit.
+qt-misc-time-budget-help-max-total-reviews = A card answered this many times today, passed or failed, is not shown again today. ∞ is no cap.
 qt-misc-time-budget-help-min-dr = Cards below this predicted recall are shown even after the time is used up.
 qt-misc-time-budget-help-max-dr = Only cards below this predicted recall are shown. The session ends early when none are left.
 qt-misc-time-budget-min-above-max = The minimum DR can't be higher than the maximum DR.
@@ -108,15 +122,13 @@ qt-misc-time-budget-help-ideal-max = The predicted recall this deck is meant to 
 qt-misc-time-budget-ideal-min-above-max = The ideal minimum can't be higher than the ideal maximum.
 qt-misc-time-budget-show-advanced = Show advanced settings
 qt-misc-time-budget-hide-advanced = Hide advanced settings
-qt-misc-time-budget-advanced-intro = These apply to all enabled decks.
+qt-misc-time-budget-advanced-intro = These apply to all decks studied by time.
 qt-misc-time-budget-order = Card order
 qt-misc-time-budget-order-drag = Drag to reorder.
 qt-misc-time-budget-order-help = Drag to choose which cards are shown first. Reviews are shown lowest predicted recall first; new cards follow the deck's order, and are only shown while time is left.
-qt-misc-time-budget-limit-new-cards = Respect deck new card limit
-qt-misc-time-budget-help-limit-new-cards = Stop showing new cards once the daily new card limit of the deck (or a subdeck) is reached. Otherwise new cards are only limited by time.
 qt-misc-time-budget-first-review = First daily review
-qt-misc-time-budget-new-cards = New cards
-qt-misc-time-budget-re-review = Re-reviews
+qt-misc-time-budget-new-cards = New cards (until max)
+qt-misc-time-budget-re-review = Re-review failed cards
 qt-misc-time-budget-minutes-left = { $minutes } min
 qt-misc-time-budget-time-left = Time left
 qt-misc-time-budget-cards-below-target = Cards to study
@@ -192,7 +204,7 @@ qt-misc-onboarding-minutes-later = You can change this per deck later.
 # Asked if no study time is set.
 qt-misc-onboarding-pull = How do you want due cards to be calculated with the neural net?
 qt-misc-onboarding-pull-once = Once, at the first session of the day
-qt-misc-onboarding-pull-once-help = Less accurate, but more predictable
+qt-misc-onboarding-pull-once-help = Less accurate but more predictable workload
 qt-misc-onboarding-pull-live = Update the due cards as I review within the day
 qt-misc-onboarding-pull-live-help = More accurate, but will change remaining card count within the day unpredictably
 # Asked after qt-misc-onboarding-pull, above a list of decks, each with a percentage.

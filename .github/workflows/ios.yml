@@ -1,25 +1,14 @@
 # Builds and tests the Simple SRS iOS app (ios/), and sends it to TestFlight.
 #
-# Every push builds the app for the simulator and tests it there, and for devices without signing
-# it, so no Apple account is needed for that. To send a build to TestFlight, run the workflow by
-# hand with "testflight" ticked, or push a tag that starts with "ios-v". ios/README.md has the
-# setup this needs.
+# It only runs when asked to: run it by hand from the Actions tab. It builds the app for the
+# simulator and tests it there, and for devices without signing it, so no Apple account is needed
+# for that. To send the build to TestFlight too, tick "testflight", or push a tag that starts with
+# "ios-v". ios/README.md has the setup this needs.
 name: iOS app
 
 on:
   push:
-    branches: [main, "claude/**"]
     tags: ["ios-v*"]
-    paths:
-      - "ios/**"
-      - "rslib/**"
-      - "proto/**"
-      - "ts/**"
-      - "ftl/**"
-      - "qt/aqt/data/web/**"
-      - "Cargo.lock"
-      - "Cargo.toml"
-      - ".github/workflows/ios.yml"
   workflow_dispatch:
     inputs:
       testflight:

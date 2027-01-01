@@ -40,22 +40,46 @@ def test_settings_round_trip_with_shared_limits() -> None:
         )
         assert load_settings(col) == TimeBudgetSettings(
             decks={parent: DeckBudget(enabled=True, minutes=65)},
-            max_reviews_per_card=3,
+            max_passes_per_card=9999,
+            max_total_reviews_per_card=9999,
             min_dr=70,
             max_dr=95,
         )
         assert col.get_config("rwkvTimeBudget") == {
             "decks": {str(parent): {"enabled": True, "minutes": 65}},
-            "maxReviewsPerCard": 3,
+            "dailyPassLimit": 9999,
+            "dailyReviewLimit": 9999,
             "minDr": 70,
             "maxDr": 95,
             "idealMin": 80,
             "idealMax": 90,
             "order": ["firstReview", "new", "reReview"],
-            "limitNewCards": True,
         }
-        save_settings(col, TimeBudgetSettings(limit_new_cards=False))
-        assert not load_settings(col).limit_new_cards
+    finally:
+        col.close()
+
+
+def test_review_limits_saved_by_older_versions_are_reset() -> None:
+    old = {"maxReviewsPerCard": 3, "maxPassesPerCard": 1, "limitNewCards": False}
+    col = _collection()
+    try:
+        parent = DeckId(col.decks.id("Languages"))
+        col.set_config(
+            "rwkvTimeBudget",
+            {
+                "decks": {
+                    str(parent): {"enabled": True, "minutes": 5, "overrides": old}
+                },
+                **old,
+                "maxTotalReviewsPerCard": 4,
+                "minDr": 70,
+            },
+        )
+        settings = load_settings(col)
+        assert settings == TimeBudgetSettings(
+            decks={parent: DeckBudget(enabled=True, minutes=5)}, min_dr=70
+        )
+        assert not settings.decks[parent].overrides.to_json()
     finally:
         col.close()
 
@@ -72,7 +96,6 @@ def test_deck_overrides_round_trip() -> None:
         overrides = DeckOverrides(
             min_dr=50,
             ideal_max=85,
-            limit_new_cards=False,
             order=["new", "reReview", "firstReview"],
             weekday_minutes=[13, 20, 20, 20, 20, 30, 30],
         )
@@ -83,7 +106,6 @@ def test_deck_overrides_round_trip() -> None:
         assert col.get_config("rwkvTimeBudget")["decks"][str(parent)]["overrides"] == {
             "minDr": 50,
             "idealMax": 85,
-            "limitNewCards": False,
             "order": ["new", "reReview", "firstReview"],
             "weekdayMinutes": [13, 20, 20, 20, 20, 30, 30],
         }
@@ -371,6 +393,15 @@ def _row_of(dialog, name: str) -> int:
     return [deck.name for deck in dialog.limits].index(name)
 
 
+def _click_limit(cell) -> None:
+    from aqt.qt import QFocusEvent, Qt
+
+    cell.spin.focusInEvent(
+        QFocusEvent(QFocusEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason)
+    )
+    assert cell.editing
+
+
 def test_subdecks_are_shown_when_their_parent_is_expanded(dialog) -> None:
     child = _row_of(dialog, "Languages::Spanish")
     assert dialog.table.isRowHidden(child)
@@ -387,7 +418,7 @@ def test_a_limit_is_saved_without_accepting_the_dialog(dialog) -> None:
 
     dialog.arrows["Languages"].click()
     child = dialog.limit_cells[_row_of(dialog, "Languages::Spanish")]
-    child.value.click()
+    _click_limit(child)
     child.spin.setValue(150)
     enter = QKeyEvent(
         QKeyEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier
@@ -395,29 +426,99 @@ def test_a_limit_is_saved_without_accepting_the_dialog(dialog) -> None:
     child.spin.keyPressEvent(enter)
     # Enter must not reach the dialog, which would close it
     assert enter.isAccepted() and dialog.isVisible()
-    assert child.value.text() == "150"
+    assert child.spin.value() == 150 and not child.editing
     assert "100" in _plain(child.note.text())
     limits = {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
     assert limits["Languages::Spanish"].override == 150
 
-    child.value.click()
+    _click_limit(child)
     child.use_preset.click()
     limits = {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
     assert limits["Languages::Spanish"].override is None
 
 
-def test_ok_saves_a_limit_that_is_still_being_edited(dialog) -> None:
+def test_a_limit_can_be_changed_without_clicking_it_first(dialog) -> None:
+    cell = dialog.limit_cells[_row_of(dialog, "Other")]
+    saved = cell.spin.value()
+    assert not cell.editing
+    cell.spin.stepUp()
+    assert cell.editing and cell.pending_limit() == saved + 1
+    cell.cancel.click()
+    assert not cell.editing and cell.spin.value() == saved
+
+
+def test_accepting_saves_a_limit_that_is_still_being_edited(dialog) -> None:
     parent = dialog.limit_cells[_row_of(dialog, "Languages")]
     other = dialog.limit_cells[_row_of(dialog, "Other")]
     # opened but not changed: the deck keeps following its preset
-    other.value.click()
-    parent.value.click()
+    _click_limit(other)
+    _click_limit(parent)
     parent.spin.setValue(40)
     col = dialog.mw.col
     dialog.accept()
     limits = {deck.name: deck for deck in new_card_limits(col)}
     assert limits["Languages"].override == 40
     assert limits["Other"].override is None
+
+
+def test_the_configuration_shows_the_time_or_the_desired_retention(dialog) -> None:
+    parent = dialog.rows[0]
+    child = _row_of(dialog, "Languages::Spanish")
+    dialog.arrows["Languages"].click()
+    retentions = dialog.retentions
+    parent.method.set_by_time(False)
+    assert not parent.minutes.isVisible()
+    assert not retentions[0].isHidden() and not retentions[child].isHidden()
+    assert _plain(retentions[0].text()) == "90% DR"
+
+    # a deck that never had a time is not stored
+    assert parent.deck_id not in dialog.settings_from_dialog().decks
+    parent.method.set_by_time(True)
+    assert dialog.settings_from_dialog().decks[parent.deck_id].enabled
+    parent.minutes.setValue(5)
+    assert parent.minutes.isVisible() and parent.minutes.text() == "5 mins"
+    parent.minutes.setValue(1)
+    assert parent.minutes.text() == "1 min"
+    assert retentions[0].isHidden() and retentions[child].isHidden()
+
+    week = [0, 3, 3, 3, 3, 3, 3]
+    dialog.overrides[parent.deck_id] = DeckOverrides(weekday_minutes=week)
+    dialog._update_row(0)
+    assert _plain(parent.minutes_range.text()) == "0-3 mins"
+
+
+def test_no_limit_on_reviews_is_shown_as_infinity(dialog) -> None:
+    def limits() -> tuple[int, int]:
+        settings = dialog.settings_from_dialog()
+        return (settings.max_passes_per_card, settings.max_total_reviews_per_card)
+
+    assert dialog.max_reviews.text() == dialog.max_total_reviews.text() == "∞"
+    assert limits() == (9999, 9999)
+    dialog.max_reviews.setValue(2)
+    dialog.max_total_reviews.setValue(4)
+    assert limits() == (2, 4)
+
+
+def test_a_deck_can_lift_the_shared_limit_on_passes(dialog) -> None:
+    dialog.max_reviews.setValue(2)
+    dialog._show_overrides(0)
+    page = dialog.stack.currentWidget()
+    assert page.max_reviews.text() == "2"
+    page.override_max_reviews.setChecked(True)
+    page.max_reviews.setValue(0)
+    assert page.overrides_from_page().max_passes_per_card == 9999
+
+
+def test_a_decks_own_retention_replaces_its_presets() -> None:
+    col = _collection()
+    did = col.decks.id("Own")
+    col.decks.id("Preset")
+    deck = col.decks.get(did)
+    deck["desiredRetention"] = 82
+    col.decks.update_dict(deck)
+    retentions = {deck.name: deck.retention for deck in new_card_limits(col)}
+    assert retentions == {"Own": 82, "Preset": 90}
+    col.close()
 
 
 def test_rows_are_only_sized_once_the_dialog_is_shown(dialog, monkeypatch) -> None:
@@ -435,7 +536,7 @@ def test_rows_are_only_sized_once_the_dialog_is_shown(dialog, monkeypatch) -> No
         assert not resized
         # a shown row still grows for the buttons below its limit
         row = _row_of(second, "Other")
-        second.limit_cells[row].value.click()
+        _click_limit(second.limit_cells[row])
         assert row in resized
     finally:
         second.close()
