@@ -154,8 +154,11 @@ final class SettingsTests: CollectionTestCase {
 
     func testEndlessCapsDefaultToNoLimitAndAreSaved() throws {
         XCTAssertEqual(try backend.endlessCaps(), EndlessCaps())
-        try backend.save(EndlessCaps(firstDay: 3, laterDays: 0))
-        XCTAssertEqual(try backend.endlessCaps(), EndlessCaps(firstDay: 3, laterDays: 0))
+        try backend.save(EndlessCaps(firstDay: 3))
+        XCTAssertEqual(try backend.endlessCaps(), EndlessCaps(firstDay: 3, laterDays: 99_999))
+        // as older versions stored it
+        try backend.save(EndlessCaps(firstDay: 0, laterDays: 2))
+        XCTAssertEqual(try backend.endlessCaps(), EndlessCaps(firstDay: 99_999, laterDays: 2))
     }
 
     func testOnboardingPageDoesNotAskAboutAnkiConnect() throws {

@@ -152,6 +152,8 @@ qt-misc-rwkv-endless-mode = ∞ mode: lowest R% on home page, never-ending revie
 qt-misc-rwkv-endless-cap = In ∞ mode, cap cards at
 qt-misc-rwkv-endless-cap-first-day = reviews on first (introduced) new day
 qt-misc-rwkv-endless-cap-later-days = reviews on subsequent re-learn days
+# Error when a cap of 0, or something else that is not a usable number, is entered.
+qt-misc-rwkv-endless-cap-invalid = Enter a number from 1 to { $max }, or leave it empty for ∞ (no cap).
 # Label in front of the lowest R% of the cards in a deck.
 qt-misc-rwkv-endless-lowest = Lowest R%
 qt-misc-rwkv-endless-cards = Cards to review

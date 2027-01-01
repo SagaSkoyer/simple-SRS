@@ -66,12 +66,36 @@ class EndlessModeTest : RobolectricTest() {
             saved.caps[0].setText("3")
             saved.press(AlertDialog.BUTTON_POSITIVE)
             assertTrue(col.endlessMode())
-            assertEquals(EndlessCaps(firstDay = 3, laterDays = 0), col.endlessCaps())
+            assertEquals(EndlessCaps(firstDay = 3, laterDays = 99_999), col.endlessCaps())
 
             val reopened = deckPicker.openOptions()
             assertTrue(reopened.endless.isChecked)
             assertEquals(listOf("3", ""), reopened.caps.map { it.text.toString() })
         }
+
+    @Test
+    fun `a cap of 0 is an error and saves nothing`() =
+        withDeckPicker(deckCount = 1) { deckPicker ->
+            val options = deckPicker.openOptions()
+            options.endless.performClick()
+            options.caps[1].setText("0")
+            options.press(AlertDialog.BUTTON_POSITIVE)
+            assertNotNull(options.caps[1].error)
+            assertTrue(options.dialog.isShowing)
+            assertFalse(col.endlessMode())
+
+            options.caps[1].setText("")
+            options.press(AlertDialog.BUTTON_POSITIVE)
+            assertFalse(options.dialog.isShowing)
+            assertTrue(col.endlessMode())
+            assertEquals(EndlessCaps(), col.endlessCaps())
+        }
+
+    @Test
+    fun `a cap of 0 saved by an older version is no limit`() {
+        col.setEndlessCaps(EndlessCaps(firstDay = 0, laterDays = 2))
+        assertEquals(EndlessCaps(firstDay = 99_999, laterDays = 2), col.endlessCaps())
+    }
 
     @Test
     fun `the caps are faded unless the mode is on`() =

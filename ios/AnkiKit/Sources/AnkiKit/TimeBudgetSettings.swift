@@ -258,24 +258,32 @@ public struct RwkvOptions: Equatable, Sendable {
     }
 }
 
-/// How many times a card may be answered per day in the endless mode. 0 is no
-/// limit.
+/// How many times a card may be answered per day in the endless mode.
+/// `noCap` is no limit.
 public struct EndlessCaps: Equatable, Sendable {
-    public static let range = 0...99
+    /// The caps that can be entered.
+    public static let range = 1...99
+    /// Stored for no limit, which is shown as ∞.
+    public static let noCap = 99_999
 
     /// On the day the card was introduced, counting its introduction.
-    public var firstDay = 0
+    public var firstDay = EndlessCaps.noCap
     /// On every day after that.
-    public var laterDays = 0
+    public var laterDays = EndlessCaps.noCap
 
-    public init(firstDay: Int = 0, laterDays: Int = 0) {
+    public init(firstDay: Int = EndlessCaps.noCap, laterDays: Int = EndlessCaps.noCap) {
         self.firstDay = firstDay
         self.laterDays = laterDays
     }
 
     init(json: JSONValue?) {
-        firstDay = json?["firstDay"]?.int ?? 0
-        laterDays = json?["laterDays"]?.int ?? 0
+        // older versions stored 0 for no limit
+        func cap(_ key: String) -> Int {
+            let value = json?[key]?.int ?? 0
+            return value == 0 ? EndlessCaps.noCap : value
+        }
+        firstDay = cap("firstDay")
+        laterDays = cap("laterDays")
     }
 
     var json: JSONValue {

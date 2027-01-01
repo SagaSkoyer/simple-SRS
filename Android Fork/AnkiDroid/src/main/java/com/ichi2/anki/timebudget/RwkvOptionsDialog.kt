@@ -120,30 +120,38 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
                 .Builder(this@showRwkvOptionsDialog)
                 .setTitle(R.string.rwkv_options_title)
                 .setView(ScrollView(this@showRwkvOptionsDialog).apply { addView(content) })
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    val allDecks = choices[dueCards.selectedItemPosition].first
-                    val newShowRecall = showRecall.isChecked
-                    val newEndless = endlessMode.isChecked
-                    val newCaps = EndlessCaps(firstDay = firstDayCap.cap(), laterDays = laterDaysCap.cap())
-                    launchCatchingTask {
-                        withCol {
-                            saveRwkvOptions(loadRwkvOptions().copy(allDecks = allDecks))
-                            setShowRetrievability(newShowRecall)
-                            setEndlessMode(newEndless)
-                            setEndlessCaps(newCaps)
-                        }
-                        onSaved()
-                    }
-                }.setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
                 .show()
+        // set here rather than above, so the dialog stays open if a cap can't be used
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val newCaps =
+                EndlessCaps(
+                    firstDay = firstDayCap.cap() ?: return@setOnClickListener,
+                    laterDays = laterDaysCap.cap() ?: return@setOnClickListener,
+                )
+            val allDecks = choices[dueCards.selectedItemPosition].first
+            val newShowRecall = showRecall.isChecked
+            val newEndless = endlessMode.isChecked
+            dialog.dismiss()
+            launchCatchingTask {
+                withCol {
+                    saveRwkvOptions(loadRwkvOptions().copy(allDecks = allDecks))
+                    setShowRetrievability(newShowRecall)
+                    setEndlessMode(newEndless)
+                    setEndlessCaps(newCaps)
+                }
+                onSaved()
+            }
+        }
     }
 }
 
-/** A number field that shows ∞ while it is empty, which is no cap (0). */
+/** A number field that shows ∞ while it is empty, which is no cap. */
 private fun Context.capField(cap: Int): EditText =
     numberField(cap).apply {
         id = View.generateViewId()
-        if (cap == 0) setText("")
+        if (cap >= NO_ENDLESS_CAP) setText("")
         hint = "∞"
         // ∞ is a value here, so it is not faded as hints are
         setHintTextColor(currentTextColor)
@@ -151,7 +159,14 @@ private fun Context.capField(cap: Int): EditText =
         filters = arrayOf(InputFilter.LengthFilter(MAX_ENDLESS_CAP.toString().length))
     }
 
-private fun EditText.cap(): Int = intOr(fallback = 0, min = 0, max = MAX_ENDLESS_CAP)
+/** The cap, or null after flagging the field if what was entered is not one. */
+private fun EditText.cap(): Int? {
+    val entered = text.toString().trim()
+    val cap = if (entered.isEmpty()) NO_ENDLESS_CAP else entered.toIntOrNull()?.takeIf { it in 1..MAX_ENDLESS_CAP }
+    error = if (cap == null) TR.qtMiscRwkvEndlessCapInvalid(MAX_ENDLESS_CAP.toString()) else null
+    if (cap == null) requestFocus()
+    return cap
+}
 
 /** "In ∞ mode, cap cards at [  ] reviews on …", with the field inside the sentence. */
 private fun Context.capLine(
