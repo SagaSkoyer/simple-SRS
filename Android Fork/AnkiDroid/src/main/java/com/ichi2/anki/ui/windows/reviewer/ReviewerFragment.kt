@@ -169,6 +169,7 @@ class ReviewerFragment :
         setupTypeAnswer()
         setupAnswerButtons()
         setupCounts()
+        setupRecall()
         setupMenu()
         setupToolbarPosition()
         setupAnswerTimer()
@@ -424,6 +425,13 @@ class ReviewerFragment :
             if (!CollectionPreferences.getShowRemainingDueCounts()) {
                 binding.studyCounts.isVisible = false
             }
+        }
+    }
+
+    private fun setupRecall() {
+        viewModel.recallFlow.collectInViewLifecycle { recall ->
+            binding.recall.isVisible = recall != null
+            binding.recall.text = recall
         }
     }
 

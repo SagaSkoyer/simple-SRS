@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import aqt
 from anki.collection import Collection
 from aqt.qt import *
-from aqt.utils import disable_help_button, tr
+from aqt.utils import disable_help_button, showWarning, tr
 
 if TYPE_CHECKING:
     import aqt.main
@@ -33,7 +33,10 @@ SHOW_RETRIEVABILITY_KEY = "showRetrievability"
 # rslib/src/scheduler/time_budget
 ENDLESS_MODE_KEY = "endlessMode"
 ENDLESS_CAPS_KEY = "endlessReviewCaps"
+# the highest cap that can be entered
 MAX_ENDLESS_CAP = 99
+# stored for no limit, which is shown as ∞
+NO_ENDLESS_CAP = 99999
 
 
 @dataclass
@@ -81,20 +84,21 @@ def set_endless_mode(col: Collection, on: bool) -> None:
 
 @dataclass
 class EndlessCaps:
-    """How many times a card may be answered per day in the endless mode; 0 is
-    no limit. Keep the format in step with EndlessCaps in rslib."""
+    """How many times a card may be answered per day in the endless mode;
+    NO_ENDLESS_CAP is no limit. Keep the format in step with EndlessCaps in rslib."""
 
     # the day the card was introduced
-    first_day: int = 0
+    first_day: int = NO_ENDLESS_CAP
     # every day after that
-    later_days: int = 0
+    later_days: int = NO_ENDLESS_CAP
 
 
 def endless_caps(col: Collection) -> EndlessCaps:
     data = col.get_config(ENDLESS_CAPS_KEY, {}) or {}
+    # older versions stored 0 for no limit
     return EndlessCaps(
-        first_day=int(data.get("firstDay", 0)),
-        later_days=int(data.get("laterDays", 0)),
+        first_day=int(data.get("firstDay", 0)) or NO_ENDLESS_CAP,
+        later_days=int(data.get("laterDays", 0)) or NO_ENDLESS_CAP,
     )
 
 
@@ -106,6 +110,32 @@ def set_endless_caps(col: Collection, caps: EndlessCaps) -> None:
 
 def format_recall(recall: float) -> str:
     return f"{recall * 100:.0f}%"
+
+
+class CapEdit(QLineEdit):
+    """A cap of the endless mode. It shows ∞ while it is empty, which is no cap."""
+
+    def __init__(self, cap: int, parent: QWidget) -> None:
+        super().__init__("" if cap >= NO_ENDLESS_CAP else str(cap), parent)
+        self.setPlaceholderText("∞")
+        # ∞ is a value here, so it is not faded as placeholders are
+        palette = self.palette()
+        palette.setColor(
+            QPalette.ColorRole.PlaceholderText, palette.color(QPalette.ColorRole.Text)
+        )
+        self.setPalette(palette)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setMaxLength(len(str(MAX_ENDLESS_CAP)))
+        self.setFixedWidth(50)
+
+    def cap(self) -> int | None:
+        """None if what was entered is not a cap."""
+        text = self.text().strip()
+        if text in ("", "∞"):
+            return NO_ENDLESS_CAP
+        if not text.isdecimal() or not 1 <= int(text) <= MAX_ENDLESS_CAP:
+            return None
+        return int(text)
 
 
 class RwkvOptionsDialog(QDialog):
@@ -172,24 +202,20 @@ class RwkvOptionsDialog(QDialog):
         self.setMinimumWidth(420)
         self.show()
 
-    def _add_cap_row(self, layout: QVBoxLayout, suffix: str, cap: int) -> QSpinBox:
+    def _add_cap_row(self, layout: QVBoxLayout, suffix: str, cap: int) -> CapEdit:
         prefix = tr.qt_misc_rwkv_endless_cap()
-        spin = QSpinBox(self.advanced)
-        spin.setRange(0, MAX_ENDLESS_CAP)
-        # shown for 0
-        spin.setSpecialValueText("∞")
-        spin.setValue(cap)
-        spin.setAccessibleName(f"{prefix} … {suffix}")
+        field = CapEdit(cap, self.advanced)
+        field.setAccessibleName(f"{prefix} … {suffix}")
         row = QWidget(self.advanced)
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(20, 0, 0, 0)
         row_layout.addWidget(QLabel(prefix, row))
-        row_layout.addWidget(spin)
+        row_layout.addWidget(field)
         row_layout.addWidget(QLabel(suffix, row))
         row_layout.addStretch()
         layout.addWidget(row)
         self.cap_rows.append(row)
-        return spin
+        return field
 
     def _update_cap_rows(self, endless: bool) -> None:
         """The caps are faded while they don't apply, but can still be set."""
@@ -210,17 +236,32 @@ class RwkvOptionsDialog(QDialog):
         self.reject()
         self.mw.on_onboarding()
 
+    def _caps_from_dialog(self) -> EndlessCaps | None:
+        """None, after telling the user, if a cap can't be used."""
+        caps = []
+        for field in (self.first_day_cap, self.later_days_cap):
+            cap = field.cap()
+            if cap is None:
+                # it can't be seen while the section is collapsed
+                self.advanced_toggle.setChecked(True)
+                field.setFocus()
+                field.selectAll()
+                showWarning(
+                    tr.qt_misc_rwkv_endless_cap_invalid(max=str(MAX_ENDLESS_CAP)),
+                    parent=self,
+                )
+                return None
+            caps.append(cap)
+        return EndlessCaps(first_day=caps[0], later_days=caps[1])
+
     def accept(self) -> None:
         assert self.mw.col is not None
+        caps = self._caps_from_dialog()
+        if caps is None:
+            return
         set_show_retrievability(self.mw.col, self.show_retrievability.isChecked())
         set_endless_mode(self.mw.col, self.endless_mode.isChecked())
-        set_endless_caps(
-            self.mw.col,
-            EndlessCaps(
-                first_day=self.first_day_cap.value(),
-                later_days=self.later_days_cap.value(),
-            ),
-        )
+        set_endless_caps(self.mw.col, caps)
         super().accept()
         self.mw.reset()
 

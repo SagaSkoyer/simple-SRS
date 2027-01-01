@@ -28,7 +28,10 @@ that, the app has:
 - **∞ mode** in Simple SRS Options, as on the desktop: never-ending reviews, lowest predicted recall
   first, with the lowest R% of each deck in the deck list. Two caps, ∞ by default, limit how often a
   card is shown on the day it is introduced and on later days. Synced as the config keys
-  `endlessMode` and `endlessReviewCaps`.
+  `endlessMode` and `endlessReviewCaps` (99999 is ∞).
+- **R% while reviewing**: "Display R% on card while reviewing" in Simple SRS Options, off by default,
+  shows each card's predicted recall ("new" for new cards): above the answer buttons in the new study
+  screen, and next to the card counts in the classic one. Synced as the config key `showRetrievability`.
 - **Monthly FSRS optimization**: once a month, the deck list offers to optimize all presets (without
   rescheduling), or to snooze until next month. Both are stored in the collection (config keys
   `lastFsrsOptimize` and `fsrsOptimizeSnoozedMonth`), so an answer on one device counts for all.

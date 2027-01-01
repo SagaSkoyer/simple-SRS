@@ -43,6 +43,18 @@
             tools:text="7"
             />
 
+        <!-- The card's predicted recall (R%), if the user has chosen to see it -->
+        <com.ichi2.ui.FixedTextView
+            android:id="@+id/recall"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_toEndOf="@+id/review_number"
+            android:paddingStart="8dp"
+            android:text=""
+            android:textSize="14sp"
+            tools:text="85%"
+            />
+
         <com.ichi2.ui.FixedTextView
             android:id="@+id/chosen_answer"
             android:layout_width="wrap_content"

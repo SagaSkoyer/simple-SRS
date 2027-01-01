@@ -131,6 +131,7 @@ import com.ichi2.anki.settings.enums.DayTheme
 import com.ichi2.anki.snackbar.showSnackbar
 import com.ichi2.anki.startup.ensureStorageIsReady
 import com.ichi2.anki.timebudget.prefetchTimeBudgetCards
+import com.ichi2.anki.timebudget.recallLabel
 import com.ichi2.anki.ui.internationalization.sentenceCase
 import com.ichi2.anki.ui.windows.reviewer.ReviewerFragment
 import com.ichi2.anki.utils.ext.cardStatsNoCardClean
@@ -198,6 +199,7 @@ open class Reviewer :
     private lateinit var textBarNew: TextView
     private lateinit var textBarLearn: TextView
     private lateinit var textBarReview: TextView
+    private lateinit var textBarRecall: TextView
     private lateinit var answerTimer: AnswerTimer
     private var prefHideDueCount = false
 
@@ -256,6 +258,7 @@ open class Reviewer :
         textBarNew = findViewById(R.id.new_number)
         textBarLearn = findViewById(R.id.learn_number)
         textBarReview = findViewById(R.id.review_number)
+        textBarRecall = findViewById(R.id.recall)
         toolbar = findViewById(R.id.toolbar)
         micToolBarLayer = findViewById(R.id.mic_tool_bar_layer)
         processor = BindingMap(sharedPrefs(), ViewerCommand.entries, this)
@@ -1544,6 +1547,17 @@ open class Reviewer :
         textBarReview.text = revCount
     }
 
+    /** Shows the card's predicted recall, if the user has chosen to see it. */
+    private fun updateRecall() {
+        val card = currentCard ?: return
+        // don't show the last card's while this card's is worked out
+        textBarRecall.text = ""
+        launchCatchingTask {
+            val label = withCol { recallLabel(card) }
+            if (currentCard?.id == card.id) textBarRecall.text = label
+        }
+    }
+
     override fun fillFlashcard() {
         super.fillFlashcard()
         if (!isDisplayingAnswer && showWhiteboard && whiteboard != null) {
@@ -1638,6 +1652,8 @@ open class Reviewer :
         answerTimer.setupForCard(getColUnsafe, currentCard!!)
         delayedHide(100)
         super.displayCardQuestion()
+        // before the next cards are scored, as that would delay it
+        updateRecall()
         // RWKV-Instant time budgets: score the next cards while this question is shown
         lifecycleScope.prefetchTimeBudgetCards()
     }
@@ -1703,6 +1719,7 @@ open class Reviewer :
     override fun switchTopBarVisibility(visible: Int) {
         super.switchTopBarVisibility(visible)
         answerTimer.setVisibility(visible)
+        textBarRecall.visibility = visible
         if (showRemainingCardCount) {
             textBarNew.visibility = visible
             textBarLearn.visibility = visible
