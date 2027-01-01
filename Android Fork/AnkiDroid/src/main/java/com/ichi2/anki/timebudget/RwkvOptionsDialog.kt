@@ -2,6 +2,8 @@
 
 package com.ichi2.anki.timebudget
 
+import android.content.Context
+import android.text.InputFilter
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
 import android.view.Gravity
@@ -9,13 +11,17 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.ArrayAdapter
+import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.text.buildSpannedString
 import androidx.core.text.inSpans
 import androidx.fragment.app.FragmentActivity
+import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.dp
@@ -29,7 +35,7 @@ import com.ichi2.anki.launchCatchingTask
  */
 fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
     launchCatchingTask {
-        val options = withCol { loadRwkvOptions() }
+        val (options, endless, caps) = withCol { Triple(loadRwkvOptions(), endlessMode(), endlessCaps()) }
         val padding = 16.dp.toPx(this@showRwkvOptionsDialog)
         // the value of allDecks for each entry of the dropdown
         val choices = listOf(true to R.string.rwkv_due_cards_rwkv, false to R.string.onboarding_fsrs)
@@ -72,25 +78,83 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
                 gravity = Gravity.CENTER_VERTICAL
                 minHeight = 48.dp.toPx(this@showRwkvOptionsDialog)
             }
+        val endlessMode =
+            CheckBox(this@showRwkvOptionsDialog).apply {
+                text = TR.qtMiscRwkvEndlessMode()
+                isChecked = endless
+            }
+        val firstDayCap = capField(caps.firstDay)
+        val laterDaysCap = capField(caps.laterDays)
+        val capLines =
+            column().apply {
+                // indented below the checkbox
+                setPaddingRelative(2 * padding, 0, 0, 0)
+                addView(capLine(firstDayCap, TR.qtMiscRwkvEndlessCapFirstDay()))
+                addView(capLine(laterDaysCap, TR.qtMiscRwkvEndlessCapLaterDays()))
+            }
+
+        // faded while they don't apply, but they can still be set
+        fun updateCapLines() {
+            capLines.alpha = if (endlessMode.isChecked) 1f else DISABLED_ROW_ALPHA
+        }
+        updateCapLines()
+        endlessMode.setOnCheckedChangeListener { _, _ -> updateCapLines() }
         val content =
             LinearLayout(this@showRwkvOptionsDialog).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(padding, padding / 2, padding, 0)
                 addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(link, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(endlessMode, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(capLines, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         dialog =
             AlertDialog
                 .Builder(this@showRwkvOptionsDialog)
                 .setTitle(R.string.rwkv_options_title)
-                .setView(content)
+                .setView(ScrollView(this@showRwkvOptionsDialog).apply { addView(content) })
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     val allDecks = choices[dueCards.selectedItemPosition].first
+                    val newEndless = endlessMode.isChecked
+                    val newCaps = EndlessCaps(firstDay = firstDayCap.cap(), laterDays = laterDaysCap.cap())
                     launchCatchingTask {
-                        withCol { saveRwkvOptions(loadRwkvOptions().copy(allDecks = allDecks)) }
+                        withCol {
+                            saveRwkvOptions(loadRwkvOptions().copy(allDecks = allDecks))
+                            setEndlessMode(newEndless)
+                            setEndlessCaps(newCaps)
+                        }
                         onSaved()
                     }
                 }.setNegativeButton(android.R.string.cancel, null)
                 .show()
     }
 }
+
+/** A number field that shows ∞ while it is empty, which is no cap (0). */
+private fun Context.capField(cap: Int): EditText =
+    numberField(cap).apply {
+        id = View.generateViewId()
+        if (cap == 0) setText("")
+        hint = "∞"
+        // ∞ is a value here, so it is not faded as hints are
+        setHintTextColor(currentTextColor)
+        gravity = Gravity.CENTER
+        filters = arrayOf(InputFilter.LengthFilter(MAX_ENDLESS_CAP.toString().length))
+    }
+
+private fun EditText.cap(): Int = intOr(fallback = 0, min = 0, max = MAX_ENDLESS_CAP)
+
+/** "In ∞ mode, cap cards at [  ] reviews on …", with the field inside the sentence. */
+private fun Context.capLine(
+    field: EditText,
+    suffix: String,
+): View =
+    column().apply {
+        val prefix = paragraph(TR.qtMiscRwkvEndlessCap())
+        prefix.labelFor = field.id
+        val row = row()
+        row.addView(prefix, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        row.addView(field, LinearLayout.LayoutParams(numberFieldWidth, WRAP_CONTENT))
+        addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(paragraph(suffix), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }

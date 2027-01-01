@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * What the deck list shows instead of the card counts for a deck studied with a time budget.
@@ -22,12 +23,21 @@ import kotlin.math.ceil
  * @param remainingSecs negative once the budget is used up
  * @param done nothing is left to study today
  * @param inherited a subdeck studied with its parent's budget: shows nothing
+ * @param endless the endless (∞) mode is on, so there is no budget: shows [lowestRecall]
+ * @param lowestRecall the lowest predicted recall (0-1) in the deck and its subdecks, or null if it
+ * is not known (yet) or no card can be reviewed
  */
 data class TimeBudgetBadge(
     val remainingSecs: Int,
     val done: Boolean,
     val inherited: Boolean = false,
-)
+    val endless: Boolean = false,
+    val lowestRecall: Float? = null,
+) {
+    /** Whether anything is left to study, as far as is known. */
+    val hasStatus: Boolean
+        get() = if (endless) lowestRecall != null else !done && remainingSecs > 0
+}
 
 /**
  * Remaining study time of decks with an RWKV-Instant time budget.
@@ -41,7 +51,7 @@ fun Collection.timeBudgetStatus(checkDone: Boolean = false): Map<DeckId, TimeBud
 /** Remaining seconds of the budget covering [deckId], if any. */
 fun Collection.remainingTimeBudgetSecs(deckId: DeckId): Int? {
     val remaining = timeBudgetStatus()
-    if (remaining.isEmpty()) return null
+    if (remaining.isEmpty() || endlessMode()) return null
     val deck = decks.getLegacy(deckId) ?: return null
     if (deck.isFiltered) return null
     val candidates = listOf(deckId) + decks.parents(deckId).reversed().map { it.id }
@@ -64,7 +74,13 @@ fun DeckNode.timeBudgetBadges(status: Map<DeckId, TimeBudgetStatusResponse.Deck>
         if (!node.filtered) {
             val own = status[node.did]
             if (own != null) {
-                badges[node.did] = TimeBudgetBadge(own.remainingSecs, own.done)
+                badges[node.did] =
+                    TimeBudgetBadge(
+                        own.remainingSecs,
+                        own.done,
+                        endless = own.endless,
+                        lowestRecall = if (own.hasLowestRecall()) own.lowestRecall else null,
+                    )
                 childrenInBudget = true
             } else if (inBudget) {
                 badges[node.did] = TimeBudgetBadge(0, done = false, inherited = true)
@@ -78,6 +94,29 @@ fun DeckNode.timeBudgetBadges(status: Map<DeckId, TimeBudgetStatusResponse.Deck>
     return badges
 }
 
+/** Until the endless mode's recalls are worked out again, the [previous] ones are shown. */
+fun Map<DeckId, TimeBudgetBadge>.keepingLowestRecalls(previous: Map<DeckId, TimeBudgetBadge>): Map<DeckId, TimeBudgetBadge> =
+    mapValues { (did, badge) ->
+        if (badge.endless && badge.lowestRecall == null) badge.copy(lowestRecall = previous[did]?.lowestRecall) else badge
+    }
+
+/**
+ * The lowest predicted recall the current deck shows next in the endless mode, or null if there is
+ * nothing to review.
+ */
+fun Collection.lowestQueuedRecall(): Float? =
+    backend
+        // the lowest is second if it was the last card answered
+        .getQueuedCards(fetchLimit = 2, intradayLearningOnly = false)
+        .cardsList
+        .map { backend.cardRetrievability(it.card.id) }
+        // 0 is returned if there is no prediction
+        .filter { it > 0f }
+        .minOrNull()
+
+/** "85%", or a dash if there is none. */
+fun formatRecall(recall: Float?): String = if (recall == null) "–" else "${(recall * 100).roundToInt()}%"
+
 /** "12 min" for the time left (never negative). */
 fun formatRemaining(
     context: Context,
@@ -87,24 +126,27 @@ fun formatRemaining(
     return context.getString(R.string.time_budget_minutes_left, minutes)
 }
 
-/** The time left, or 0 min once nothing is left to study today. */
+/** The time left, or 0 min once nothing is left to study today. In the endless mode, the lowest recall. */
 fun formatBadge(
     context: Context,
     badge: TimeBudgetBadge,
 ): String =
     when {
+        badge.endless -> formatRecall(badge.lowestRecall)
         badge.inherited -> ""
         badge.done -> formatRemaining(context, 0)
         else -> formatRemaining(context, badge.remainingSecs)
     }
 
 /**
- * Whether the current deck is studied with a time budget whose goal was reached today, and has
- * not been continued: the congrats page then offers to continue reviewing.
+ * Whether the congrats page has more to say about the finished current deck than that it is finished:
+ * - it is studied with a time budget whose goal was reached today, and has not been continued: the
+ *   page then offers to continue reviewing
+ * - the endless mode is on: the page says why no card is left
  */
-fun Collection.timeBudgetGoalReached(): Boolean {
+fun Collection.congratsPageNeeded(): Boolean {
     val info = sched.congratulationsInfo()
-    return info.hasTimeBudget() && !info.timeBudget.continued
+    return info.endless || (info.hasTimeBudget() && !info.timeBudget.continued)
 }
 
 /**

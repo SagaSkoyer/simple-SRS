@@ -176,10 +176,11 @@ class DeckAdapter(
         binding.deckLearn.isVisible = timeBudget == null
         if (timeBudget != null) {
             // RWKV-Instant time budget: the time left (0 once done) instead of counts;
-            // subdecks studied with their parent's budget show nothing
+            // subdecks studied with their parent's budget show nothing. In the endless mode, every
+            // deck has its lowest predicted recall here
             binding.deckReview.text = formatBadge(binding.deckReview.context, timeBudget)
             binding.deckReview.setTextColor(
-                if (!timeBudget.done && timeBudget.remainingSecs > 0) reviewCountColor else zeroCountColor,
+                if (timeBudget.hasStatus) reviewCountColor else zeroCountColor,
             )
         } else {
             setCounts(binding, node)

@@ -15,6 +15,8 @@ import com.ichi2.anki.progress.ProgressManager
 import com.ichi2.anki.study.DeckKind
 import com.ichi2.anki.study.StudyAvailability
 import com.ichi2.anki.study.currentDeckStudyState
+import com.ichi2.anki.timebudget.endlessMode
+import com.ichi2.anki.timebudget.lowestQueuedRecall
 import com.ichi2.anki.timebudget.remainingTimeBudgetSecs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,6 +98,7 @@ class StudyOptionsViewModel :
             buriedReview = tree.reviewCount - study.reviewCardsAvailable
         }
         val isDynamic = study.kind == DeckKind.Filtered
+        val endless = !isDynamic && endlessMode()
         val description =
             if (isDynamic) {
                 null
@@ -127,6 +130,18 @@ class StudyOptionsViewModel :
                             Timber.w(e, "remainingTimeBudgetSecs")
                             null
                         }
+                    },
+                endless = endless,
+                lowestRecall =
+                    if (endless) {
+                        try {
+                            lowestQueuedRecall()
+                        } catch (e: BackendException) {
+                            Timber.w(e, "lowestQueuedRecall")
+                            null
+                        }
+                    } else {
+                        null
                     },
             )
 
@@ -183,6 +198,10 @@ class DeckStudyData(
      * up), or null if it has none. The counts are then the cards the time budget will show.
      */
     val timeBudgetRemainingSecs: Int? = null,
+    /** The deck is studied in the endless (∞) mode. The counts are then the cards it can show. */
+    val endless: Boolean = false,
+    /** In the endless mode, the lowest predicted recall (0-1), or null if there is nothing to review. */
+    val lowestRecall: Float? = null,
 ) {
     /** True if any cards (new, learning, or review) are buried. */
     val hasBuriedCards: Boolean get() = buriedNew > 0 || buriedLearning > 0 || buriedReview > 0

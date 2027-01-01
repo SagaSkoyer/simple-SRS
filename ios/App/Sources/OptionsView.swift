@@ -12,6 +12,7 @@ struct OptionsView: View {
     private struct Values: Equatable, Sendable {
         var usesFSRS: Bool
         var endless: Bool
+        var endlessCaps: EndlessCaps
         var showsRecall: Bool
         var showsCounts: Bool
         var showsIntervals: Bool
@@ -50,6 +51,19 @@ struct OptionsView: View {
                     }
                     Section(tr.qtMiscRwkvAdvancedOptions()) {
                         Toggle(tr.qtMiscRwkvEndlessMode(), isOn: value(\.endless))
+                        // faded while they don't apply, but they can still be set
+                        Group {
+                            EndlessCapRow(
+                                prefix: tr.qtMiscRwkvEndlessCap(),
+                                suffix: tr.qtMiscRwkvEndlessCapFirstDay(),
+                                cap: value(\.endlessCaps.firstDay))
+                            EndlessCapRow(
+                                prefix: tr.qtMiscRwkvEndlessCap(),
+                                suffix: tr.qtMiscRwkvEndlessCapLaterDays(),
+                                cap: value(\.endlessCaps.laterDays))
+                        }
+                        .padding(.leading, 20)
+                        .opacity(values?.endless == true ? 1 : 0.5)
                         Button(tr.qtMiscOnboardingRedo()) { showsOnboarding = true }
                     }
                 }
@@ -93,6 +107,7 @@ struct OptionsView: View {
                 let reviewer = try core.reviewerOptions()
                 return Values(
                     usesFSRS: try !core.rwkvOptions().allDecks, endless: try core.endlessMode(),
+                    endlessCaps: try core.endlessCaps(),
                     showsRecall: try core.showsRetrievability(),
                     showsCounts: reviewer.showsCounts, showsIntervals: reviewer.showsIntervals)
             }
@@ -111,10 +126,45 @@ struct OptionsView: View {
                     try core.save(options)
                 }
                 try core.setEndlessMode(values.endless)
+                try core.save(values.endlessCaps)
                 try core.setShowsRetrievability(values.showsRecall)
                 try core.setReviewerOptions(
                     showsCounts: values.showsCounts, showsIntervals: values.showsIntervals)
             }
+        }
+    }
+}
+
+/// "In ∞ mode, cap cards at [  ] reviews on …". The field shows ∞ while it is
+/// empty, which is no cap (0).
+private struct EndlessCapRow: View {
+    let prefix: String
+    let suffix: String
+    @Binding var cap: Int
+
+    private var number: Binding<Int?> {
+        Binding(
+            get: { cap == 0 ? nil : cap },
+            set: { new in
+                let range = EndlessCaps.range
+                cap = min(max(new ?? 0, range.lowerBound), range.upperBound)
+            })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            HStack {
+                Text(prefix)
+                TextField(
+                    "\(prefix) … \(suffix)", value: number, format: .number.grouping(.never),
+                    prompt: Text(verbatim: "∞").foregroundStyle(.primary)
+                )
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.center)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 60)
+            }
+            Text(suffix)
         }
     }
 }

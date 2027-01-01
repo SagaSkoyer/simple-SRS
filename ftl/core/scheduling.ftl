@@ -106,7 +106,10 @@ scheduling-time-budget-reviewed-below-over-target = You reviewed all cards below
 scheduling-time-budget-new-limit-reached = There are more new cards available, but the daily limit of new cards has been reached. You can increase the limit in the deck options.
 # Shown when a deck without any card to review is opened in the endless (∞) mode.
 scheduling-endless-no-reviews = There are no reviews in this deck yet.
-scheduling-endless-skips-new = ∞ mode skips new cards. To study them, turn it off in Tools > Simple SRS Options.
+scheduling-endless-skips-new = ∞ mode skips new cards. To study them, turn it off in Simple SRS Options.
+# Shown when every card was reviewed as often per day as the user allows in the endless (∞) mode.
+scheduling-endless-caps-reached = Every card in this deck has reached today's review cap.
+scheduling-endless-raise-caps = To keep reviewing, raise the ∞ mode caps in Simple SRS Options.
 
 ## Scheduler upgrade
 

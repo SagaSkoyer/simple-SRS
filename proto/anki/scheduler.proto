@@ -196,8 +196,10 @@ message CongratsInfoResponse {
   string deck_description = 9;
   // Set when the current deck is studied with an RWKV-Instant time budget.
   optional TimeBudgetCongrats time_budget = 10;
-  // The current deck is studied in the endless mode, and has no reviews.
+  // The current deck is studied in the endless mode, and has no reviews left.
   bool endless = 11;
+  // It has reviews, but all were answered as often as allowed today.
+  bool endless_caps_reached = 12;
 }
 
 message TimeBudgetCongrats {

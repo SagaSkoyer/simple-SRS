@@ -146,6 +146,12 @@ qt-misc-rwkv-advanced-options = Advanced Options
 # Checkbox: a temporary mode for studying without an end. "R%" is the predicted
 # chance of recalling a card.
 qt-misc-rwkv-endless-mode = ∞ mode: lowest R% on home page, never-ending reviews that increase R%
+# Two indented lines below the checkbox of the ∞ mode, each with a number field in
+# the middle: "In ∞ mode, cap cards at [3] reviews on first (introduced) new day".
+# The field shows ∞ if there is no cap.
+qt-misc-rwkv-endless-cap = In ∞ mode, cap cards at
+qt-misc-rwkv-endless-cap-first-day = reviews on first (introduced) new day
+qt-misc-rwkv-endless-cap-later-days = reviews on subsequent re-learn days
 # Label in front of the lowest R% of the cards in a deck.
 qt-misc-rwkv-endless-lowest = Lowest R%
 qt-misc-rwkv-endless-cards = Cards to review

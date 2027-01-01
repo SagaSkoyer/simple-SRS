@@ -33,6 +33,8 @@ SHOW_RETRIEVABILITY_KEY = "showRetrievability"
 # a switch that overrides how every deck is studied while it is on; see
 # rslib/src/scheduler/time_budget
 ENDLESS_MODE_KEY = "endlessMode"
+ENDLESS_CAPS_KEY = "endlessReviewCaps"
+MAX_ENDLESS_CAP = 99
 
 
 @dataclass
@@ -81,11 +83,38 @@ def set_endless_mode(col: Collection, on: bool) -> None:
     col.set_config(ENDLESS_MODE_KEY, on)
 
 
+@dataclass
+class EndlessCaps:
+    """How many times a card may be answered per day in the endless mode; 0 is
+    no limit. Keep the format in step with EndlessCaps in rslib."""
+
+    # the day the card was introduced
+    first_day: int = 0
+    # every day after that
+    later_days: int = 0
+
+
+def endless_caps(col: Collection) -> EndlessCaps:
+    data = col.get_config(ENDLESS_CAPS_KEY, {}) or {}
+    return EndlessCaps(
+        first_day=int(data.get("firstDay", 0)),
+        later_days=int(data.get("laterDays", 0)),
+    )
+
+
+def set_endless_caps(col: Collection, caps: EndlessCaps) -> None:
+    col.set_config(
+        ENDLESS_CAPS_KEY, {"firstDay": caps.first_day, "laterDays": caps.later_days}
+    )
+
+
 def format_recall(recall: float) -> str:
     return f"{recall * 100:.0f}%"
 
 
 class RwkvOptionsDialog(QDialog):
+    DISABLED_OPACITY = 0.5
+
     def __init__(self, mw: aqt.main.AnkiQt) -> None:
         super().__init__(mw)
         self.mw = mw
@@ -143,6 +172,16 @@ class RwkvOptionsDialog(QDialog):
         self.endless_mode = QCheckBox(tr.qt_misc_rwkv_endless_mode(), self.advanced)
         self.endless_mode.setChecked(endless_mode(col))
         advanced_layout.addWidget(self.endless_mode)
+        caps = endless_caps(col)
+        self.cap_rows: list[QWidget] = []
+        self.first_day_cap = self._add_cap_row(
+            advanced_layout, tr.qt_misc_rwkv_endless_cap_first_day(), caps.first_day
+        )
+        self.later_days_cap = self._add_cap_row(
+            advanced_layout, tr.qt_misc_rwkv_endless_cap_later_days(), caps.later_days
+        )
+        qconnect(self.endless_mode.toggled, self._update_cap_rows)
+        self._update_cap_rows(self.endless_mode.isChecked())
         layout.addWidget(self.advanced)
         self._set_advanced_visible(False)
 
@@ -155,6 +194,32 @@ class RwkvOptionsDialog(QDialog):
 
         self.setMinimumWidth(420)
         self.show()
+
+    def _add_cap_row(self, layout: QVBoxLayout, suffix: str, cap: int) -> QSpinBox:
+        prefix = tr.qt_misc_rwkv_endless_cap()
+        spin = QSpinBox(self.advanced)
+        spin.setRange(0, MAX_ENDLESS_CAP)
+        # shown for 0
+        spin.setSpecialValueText("∞")
+        spin.setValue(cap)
+        spin.setAccessibleName(f"{prefix} … {suffix}")
+        row = QWidget(self.advanced)
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(20, 0, 0, 0)
+        row_layout.addWidget(QLabel(prefix, row))
+        row_layout.addWidget(spin)
+        row_layout.addWidget(QLabel(suffix, row))
+        row_layout.addStretch()
+        layout.addWidget(row)
+        self.cap_rows.append(row)
+        return spin
+
+    def _update_cap_rows(self, endless: bool) -> None:
+        """The caps are faded while they don't apply, but can still be set."""
+        for row in self.cap_rows:
+            effect = QGraphicsOpacityEffect(row)
+            effect.setOpacity(1.0 if endless else self.DISABLED_OPACITY)
+            row.setGraphicsEffect(effect)
 
     def _set_advanced_visible(self, visible: bool) -> None:
         self.advanced.setVisible(visible)
@@ -176,6 +241,13 @@ class RwkvOptionsDialog(QDialog):
         save_options(self.mw.col, self.options_from_dialog())
         set_show_retrievability(self.mw.col, self.show_retrievability.isChecked())
         set_endless_mode(self.mw.col, self.endless_mode.isChecked())
+        set_endless_caps(
+            self.mw.col,
+            EndlessCaps(
+                first_day=self.first_day_cap.value(),
+                later_days=self.later_days_cap.value(),
+            ),
+        )
         super().accept()
         self.mw.reset()
 

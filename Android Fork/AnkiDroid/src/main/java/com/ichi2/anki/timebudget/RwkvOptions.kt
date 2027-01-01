@@ -44,6 +44,37 @@ data class RwkvOptions(
     }
 }
 
+/** A switch that overrides how every deck is studied while it is on; see rslib/src/scheduler/time_budget. */
+const val ENDLESS_MODE_KEY = "endlessMode"
+
+const val ENDLESS_CAPS_KEY = "endlessReviewCaps"
+
+/** The highest cap that can be set. */
+const val MAX_ENDLESS_CAP = 99
+
+/** How many times a card may be answered per day in the endless (∞) mode. 0 is no limit. */
+data class EndlessCaps(
+    /** On the day the card was introduced, counting its introduction. */
+    val firstDay: Int = 0,
+    /** On every day after that. */
+    val laterDays: Int = 0,
+)
+
+fun Collection.endlessMode(): Boolean = config.get<Boolean>(ENDLESS_MODE_KEY) ?: false
+
+fun Collection.setEndlessMode(on: Boolean) {
+    config.set(ENDLESS_MODE_KEY, on)
+}
+
+fun Collection.endlessCaps(): EndlessCaps {
+    val data = config.getObject(ENDLESS_CAPS_KEY, JSONObject())
+    return EndlessCaps(firstDay = data.optInt("firstDay", 0), laterDays = data.optInt("laterDays", 0))
+}
+
+fun Collection.setEndlessCaps(caps: EndlessCaps) {
+    config.set(ENDLESS_CAPS_KEY, JSONObject().put("firstDay", caps.firstDay).put("laterDays", caps.laterDays))
+}
+
 fun Collection.rwkvOptionsJson(): JSONObject = config.getObject(RWKV_OPTIONS_KEY, JSONObject())
 
 fun Collection.loadRwkvOptions(): RwkvOptions = RwkvOptions.fromJson(rwkvOptionsJson())
