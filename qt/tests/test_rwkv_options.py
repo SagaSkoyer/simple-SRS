@@ -10,7 +10,7 @@ import pytest
 
 import anki.lang
 from anki.collection import Collection
-from aqt.qt import QLabel, QWidget
+from aqt.qt import QDialogButtonBox, QWidget
 from aqt.rwkv_options import (
     EndlessCaps,
     RwkvOptions,
@@ -123,11 +123,21 @@ def test_endless_caps_are_faded_unless_the_mode_is_on(dialog_mw) -> None:
     assert opacities() == [0.5, 0.5]
 
 
-def test_redo_link_opens_the_onboarding(dialog_mw) -> None:
+def test_redo_button_opens_the_onboarding(dialog_mw) -> None:
     dialog = RwkvOptionsDialog(dialog_mw)
-    link = next(
-        label for label in dialog.findChildren(QLabel) if "href" in label.text()
-    )
-    link.linkActivated.emit("onboarding")
+    dialog.redo_onboarding.click()
     assert not dialog.isVisible()
     dialog_mw.on_onboarding.assert_called_once()
+
+
+def test_redo_button_is_left_of_ok_and_cancel(dialog_mw) -> None:
+    dialog = RwkvOptionsDialog(dialog_mw)
+    box = dialog.findChild(QDialogButtonBox)
+    redo = dialog.redo_onboarding
+    ok = box.button(QDialogButtonBox.StandardButton.Ok)
+    cancel = box.button(QDialogButtonBox.StandardButton.Cancel)
+    assert redo.x() == 0
+    assert redo.y() == ok.y() == cancel.y()
+    assert redo.geometry().right() < min(ok.x(), cancel.x())
+    # the enter key still saves
+    assert ok.isDefault()

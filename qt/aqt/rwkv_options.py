@@ -122,17 +122,6 @@ class RwkvOptionsDialog(QDialog):
         assert col is not None
 
         layout = QVBoxLayout(self)
-        redo_onboarding = QLabel(
-            f'<a href="onboarding">{tr.qt_misc_onboarding_redo()}</a>', self
-        )
-        # reachable with the keyboard as well
-        redo_onboarding.setTextInteractionFlags(
-            Qt.TextInteractionFlag.LinksAccessibleByMouse
-            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard
-        )
-        qconnect(redo_onboarding.linkActivated, self.on_redo_onboarding)
-        layout.addWidget(redo_onboarding, alignment=Qt.AlignmentFlag.AlignLeft)
-
         self.advanced_toggle = QToolButton(self)
         self.advanced_toggle.setText(tr.qt_misc_rwkv_advanced_options())
         self.advanced_toggle.setCheckable(True)
@@ -170,6 +159,12 @@ class RwkvOptionsDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
+        # this role is placed on the far left on every platform
+        self.redo_onboarding = buttons.addButton(
+            tr.qt_misc_onboarding_redo(), QDialogButtonBox.ButtonRole.ResetRole
+        )
+        assert self.redo_onboarding is not None
+        qconnect(self.redo_onboarding.clicked, self.on_redo_onboarding)
         qconnect(buttons.accepted, self.accept)
         qconnect(buttons.rejected, self.reject)
         layout.addWidget(buttons)
@@ -210,7 +205,7 @@ class RwkvOptionsDialog(QDialog):
         )
         self.adjustSize()
 
-    def on_redo_onboarding(self, _link: str) -> None:
+    def on_redo_onboarding(self) -> None:
         # closed first, as the answers replace the settings shown here
         self.reject()
         self.mw.on_onboarding()

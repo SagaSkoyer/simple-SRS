@@ -4,8 +4,6 @@ package com.ichi2.anki.timebudget
 
 import android.content.Context
 import android.text.InputFilter
-import android.text.method.LinkMovementMethod
-import android.text.style.ClickableSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -14,10 +12,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.core.text.buildSpannedString
-import androidx.core.text.inSpans
 import androidx.fragment.app.FragmentActivity
 import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.CollectionManager.withCol
@@ -26,7 +21,7 @@ import com.ichi2.anki.common.utils.dp
 import com.ichi2.anki.launchCatchingTask
 
 /**
- * The RWKV settings that are not part of a time budget, and a link to the first-use questions. The Android counterpart of
+ * The RWKV settings that are not part of a time budget, and a button for the first-use questions. The Android counterpart of
  * RwkvOptionsDialog in qt/aqt/rwkv_options.py.
  *
  * @param onSaved called after the options were saved, eg. to refresh the deck list
@@ -35,22 +30,6 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
     launchCatchingTask {
         val (endless, caps) = withCol { endlessMode() to endlessCaps() }
         val padding = 16.dp.toPx(this@showRwkvOptionsDialog)
-        lateinit var dialog: AlertDialog
-        val redoOnboarding =
-            object : ClickableSpan() {
-                override fun onClick(widget: View) {
-                    // closed first, as the answers replace the settings shown here
-                    dialog.dismiss()
-                    OnboardingDialog.show(this@showRwkvOptionsDialog)
-                }
-            }
-        val link =
-            TextView(this@showRwkvOptionsDialog).apply {
-                text = buildSpannedString { inSpans(redoOnboarding) { append(getString(R.string.onboarding_redo)) } }
-                movementMethod = LinkMovementMethod.getInstance()
-                gravity = Gravity.CENTER_VERTICAL
-                minHeight = 48.dp.toPx(this@showRwkvOptionsDialog)
-            }
         val endlessMode =
             CheckBox(this@showRwkvOptionsDialog).apply {
                 text = TR.qtMiscRwkvEndlessMode()
@@ -76,27 +55,27 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
             LinearLayout(this@showRwkvOptionsDialog).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(padding, padding / 2, padding, 0)
-                addView(link, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(endlessMode, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(capLines, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
-        dialog =
-            AlertDialog
-                .Builder(this@showRwkvOptionsDialog)
-                .setTitle(R.string.rwkv_options_title)
-                .setView(ScrollView(this@showRwkvOptionsDialog).apply { addView(content) })
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    val newEndless = endlessMode.isChecked
-                    val newCaps = EndlessCaps(firstDay = firstDayCap.cap(), laterDays = laterDaysCap.cap())
-                    launchCatchingTask {
-                        withCol {
-                            setEndlessMode(newEndless)
-                            setEndlessCaps(newCaps)
-                        }
-                        onSaved()
+        AlertDialog
+            .Builder(this@showRwkvOptionsDialog)
+            .setTitle(R.string.rwkv_options_title)
+            .setView(ScrollView(this@showRwkvOptionsDialog).apply { addView(content) })
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val newEndless = endlessMode.isChecked
+                val newCaps = EndlessCaps(firstDay = firstDayCap.cap(), laterDays = laterDaysCap.cap())
+                launchCatchingTask {
+                    withCol {
+                        setEndlessMode(newEndless)
+                        setEndlessCaps(newCaps)
                     }
-                }.setNegativeButton(android.R.string.cancel, null)
-                .show()
+                    onSaved()
+                }
+            }.setNegativeButton(android.R.string.cancel, null)
+            // placed on the far left. The dialog closes first, as the answers replace the settings shown here
+            .setNeutralButton(R.string.onboarding_redo) { _, _ -> OnboardingDialog.show(this@showRwkvOptionsDialog) }
+            .show()
     }
 }
 

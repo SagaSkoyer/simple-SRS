@@ -155,8 +155,8 @@ qt-misc-rwkv-retrievability-new = new
 ## Questions asked the first time Simple SRS is used
 
 qt-misc-onboarding-title = Welcome to Simple SRS
-# Link in Simple SRS Options that asks the first-use questions again.
-qt-misc-onboarding-redo = Redo Onboarding Selections
+# Button in Simple SRS Options that asks the first-use questions again.
+qt-misc-onboarding-redo = Redo Onboarding
 qt-misc-onboarding-step = { $current } of { $last }
 qt-misc-onboarding-back = Back
 qt-misc-onboarding-continue = Continue

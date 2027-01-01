@@ -4,7 +4,7 @@
 <!-- The first-use questions (anki-time-fork). English only, matching ftl/qt/qt-misc.ftl in the
      desktop fork. -->
 <resources>
-    <string name="onboarding_redo">Redo Onboarding Selections</string>
+    <string name="onboarding_redo">Redo Onboarding</string>
     <string name="onboarding_step">%1$d of %2$d</string>
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_finish">Finish</string>
