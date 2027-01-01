@@ -230,8 +230,6 @@ def test_relearn_no_steps():
 
 def test_learn_collapsed():
     col = getEmptyCol()
-    # a card that was passed comes back
-    col.set_config("rwkvTimeBudget", {"maxPassesPerCard": 2})
     # add 2 notes
     note = col.newNote()
     note["Front"] = "1"

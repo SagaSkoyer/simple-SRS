@@ -160,7 +160,7 @@ private class TimeBudgetDialog(
 
         advanced = context.column()
         advanced.addView(context.paragraph(context.getString(R.string.time_budget_advanced_intro)))
-        maxReviews = context.numberField(settings.maxPassesPerCard)
+        maxReviews = context.reviewCapField(settings.maxPassesPerCard)
         minDr = context.numberField(settings.minDr)
         maxDr = context.numberField(settings.maxDr)
         advanced.addView(
@@ -434,7 +434,7 @@ private class TimeBudgetDialog(
      */
     private fun sharedFromDialog() =
         TimeBudgetSettings(
-            maxPassesPerCard = maxReviews.intOr(settings.maxPassesPerCard, 1, MAX_REVIEWS_LIMIT),
+            maxPassesPerCard = maxReviews.intOr(NO_REVIEW_CAP, 1, MAX_REVIEWS_LIMIT),
             minDr = minDr.intOr(settings.minDr, 1, MIN_DR_LIMIT),
             maxDr = maxDr.intOr(settings.maxDr, 1, MAX_DR_LIMIT),
             idealMin = idealMin.intOr(settings.idealMin, 1, IDEAL_MIN_LIMIT),
@@ -508,7 +508,11 @@ private class TimeBudgetDialog(
             if (value == null) setAdvancedVisible(true)
             return value
         }
-        val maxReviewsValue = advancedField(maxReviews, R.string.time_budget_max_reviews, 1, MAX_REVIEWS_LIMIT) ?: return null
+        val maxReviewsValue = maxReviews.reviewCap(context.getString(R.string.time_budget_max_reviews))
+        if (maxReviewsValue == null) {
+            setAdvancedVisible(true)
+            return null
+        }
         val minDrValue = advancedField(minDr, R.string.time_budget_min_dr, 1, MIN_DR_LIMIT) ?: return null
         val maxDrValue = advancedField(maxDr, R.string.time_budget_max_dr, 1, MAX_DR_LIMIT) ?: return null
         val idealMinValue = advancedField(idealMin, R.string.time_budget_ideal_min, 1, IDEAL_MIN_LIMIT) ?: return null

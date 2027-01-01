@@ -19,7 +19,9 @@ import org.json.JSONObject
 const val CONFIG_KEY = "rwkvTimeBudget"
 
 const val DEFAULT_MINUTES = 30
-const val DEFAULT_MAX_PASSES_PER_CARD = 1
+/** Stored for no limit on the passes of a card, which is shown as ∞. */
+const val NO_REVIEW_CAP = 9999
+const val DEFAULT_MAX_PASSES_PER_CARD = NO_REVIEW_CAP
 const val DEFAULT_MIN_DR = 60
 const val DEFAULT_MAX_DR = 95
 const val DEFAULT_IDEAL_MIN = 80
@@ -32,7 +34,7 @@ const val WEEKDAYS = 7
 // except a weekday's minutes, which can be 0 to skip the deck that day.
 const val MIN_WEEKDAY_MINUTES = 0
 const val MAX_MINUTES = 24 * 60
-const val MAX_REVIEWS_LIMIT = 99
+const val MAX_REVIEWS_LIMIT = NO_REVIEW_CAP - 1
 const val MIN_DR_LIMIT = 99
 const val MAX_DR_LIMIT = 100
 const val IDEAL_MIN_LIMIT = 99

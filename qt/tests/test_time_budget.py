@@ -40,14 +40,14 @@ def test_settings_round_trip_with_shared_limits() -> None:
         )
         assert load_settings(col) == TimeBudgetSettings(
             decks={parent: DeckBudget(enabled=True, minutes=65)},
-            max_passes_per_card=1,
+            max_passes_per_card=9999,
             max_total_reviews_per_card=9999,
             min_dr=70,
             max_dr=95,
         )
         assert col.get_config("rwkvTimeBudget") == {
             "decks": {str(parent): {"enabled": True, "minutes": 65}},
-            "maxPassesPerCard": 1,
+            "maxPassesPerCard": 9999,
             "maxTotalReviewsPerCard": 9999,
             "minDr": 70,
             "maxDr": 95,
@@ -462,12 +462,26 @@ def test_the_configuration_shows_the_time_or_the_desired_retention(dialog) -> No
     assert _plain(parent.minutes_range.text()) == "0-3 mins"
 
 
-def test_no_cap_on_total_reviews_is_shown_as_infinity(dialog) -> None:
-    cap = dialog.max_total_reviews
-    assert cap.text() == "∞"
-    assert dialog.settings_from_dialog().max_total_reviews_per_card == 9999
-    cap.setValue(4)
-    assert dialog.settings_from_dialog().max_total_reviews_per_card == 4
+def test_no_limit_on_reviews_is_shown_as_infinity(dialog) -> None:
+    def limits() -> tuple[int, int]:
+        settings = dialog.settings_from_dialog()
+        return (settings.max_passes_per_card, settings.max_total_reviews_per_card)
+
+    assert dialog.max_reviews.text() == dialog.max_total_reviews.text() == "∞"
+    assert limits() == (9999, 9999)
+    dialog.max_reviews.setValue(2)
+    dialog.max_total_reviews.setValue(4)
+    assert limits() == (2, 4)
+
+
+def test_a_deck_can_lift_the_shared_limit_on_passes(dialog) -> None:
+    dialog.max_reviews.setValue(2)
+    dialog._show_overrides(0)
+    page = dialog.stack.currentWidget()
+    assert page.max_reviews.text() == "2"
+    page.override_max_reviews.setChecked(True)
+    page.max_reviews.setValue(0)
+    assert page.overrides_from_page().max_passes_per_card == 9999
 
 
 def test_a_decks_own_retention_replaces_its_presets() -> None:

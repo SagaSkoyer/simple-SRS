@@ -179,6 +179,32 @@ private struct NumberRow: View {
     }
 }
 
+/// A limit on a card's reviews. The field shows ∞ while it is empty, which is
+/// no limit.
+private struct ReviewCapRow: View {
+    let title: String
+    @Binding var cap: Int
+
+    private var number: Binding<Int?> {
+        Binding(
+            get: { cap < TimeBudgetSettings.noReviewCap ? cap : nil },
+            set: { cap = min(max($0 ?? TimeBudgetSettings.noReviewCap, 1), TimeBudgetSettings.noReviewCap) })
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            TextField(
+                title, value: number, format: .number.grouping(.never),
+                prompt: Text(verbatim: "∞").foregroundStyle(.primary)
+            )
+            .keyboardType(.numberPad)
+            .multilineTextAlignment(.trailing)
+            .frame(minWidth: 44, maxWidth: 72)
+            .accessibilityLabel(title)
+        }
+    }
+}
+
 private struct SharedSettings: View {
     @Environment(AppModel.self) private var model
     @Binding var settings: TimeBudgetSettings
@@ -186,8 +212,7 @@ private struct SharedSettings: View {
     var body: some View {
         let tr = model.tr
         Helped(tr.qtMiscTimeBudgetHelpMaxReviews()) {
-            NumberRow(
-                title: tr.qtMiscTimeBudgetMaxReviews(), value: $settings.maxPassesPerCard, range: 1...99)
+            ReviewCapRow(title: tr.qtMiscTimeBudgetMaxReviews(), cap: $settings.maxPassesPerCard)
         }
         Helped(tr.qtMiscTimeBudgetHelpMinDr()) {
             NumberRow(title: tr.qtMiscTimeBudgetMinDr(), value: $settings.minDR, range: 0...100)
@@ -288,7 +313,9 @@ private struct DeckBudgetView: View {
                     Text(tr.qtMiscTimeBudgetHelpWeekdayMinutes())
                 }
                 Section {
-                    number(tr.qtMiscTimeBudgetMaxReviews(), \.maxPassesPerCard, settings.maxPassesPerCard, 1...99)
+                    override(tr.qtMiscTimeBudgetMaxReviews(), \.maxPassesPerCard, settings.maxPassesPerCard) {
+                        ReviewCapRow(title: tr.qtMiscTimeBudgetMaxReviews(), cap: $0)
+                    }
                     number(tr.qtMiscTimeBudgetMinDr(), \.minDR, settings.minDR, 0...100)
                     number(tr.qtMiscTimeBudgetMaxDr(), \.maxDR, settings.maxDR, 0...100)
                     number(tr.qtMiscTimeBudgetIdealMin(), \.idealMin, settings.idealMin, 0...100)

@@ -105,12 +105,12 @@ qt-misc-time-budget-new-limit-use-preset = Use preset ({ $limit })
 qt-misc-time-budget-new-limit-capped = Capped at { $limit } by { $deck }
 qt-misc-time-budget-new-limit-today = Today only: { $limit }
 qt-misc-time-budget-toggle-subdecks = Show or hide the subdecks of { $deck }
+# The number fields of the next two settings show ∞ if there is no limit.
 qt-misc-time-budget-max-reviews = Max correct reviews per card per day (pass count)
-# The number field shows ∞ if there is no cap.
 qt-misc-time-budget-max-total-reviews = Cap total reviews per card per day (including fails)
 qt-misc-time-budget-min-dr = Minimum DR %
 qt-misc-time-budget-max-dr = Maximum DR %
-qt-misc-time-budget-help-max-reviews = A card passed this many times today (any answer but Again) is not shown again today.
+qt-misc-time-budget-help-max-reviews = A card passed this many times today (any answer but Again) is not shown again today. ∞ is no limit.
 qt-misc-time-budget-help-max-total-reviews = A card answered this many times today, passed or failed, is not shown again today. ∞ is no cap.
 qt-misc-time-budget-help-min-dr = Cards below this predicted recall are shown even after the time is used up.
 qt-misc-time-budget-help-max-dr = Only cards below this predicted recall are shown. The session ends early when none are left.

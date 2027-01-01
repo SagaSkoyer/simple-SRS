@@ -10,7 +10,6 @@ from tests.shared import getEmptyCol
 
 def test_stats():
     col = getEmptyCol()
-    col.set_config("rwkvTimeBudget", {"maxPassesPerCard": 2})
     note = col.newNote()
     note["Front"] = "foo"
     col.addNote(note)

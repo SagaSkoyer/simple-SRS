@@ -117,11 +117,14 @@ public struct TimeBudgetSettings: Equatable, Sendable {
     public static let defaultMinutes = 30
     public static let maxMinutes = 24 * 60
     public static let maxNewPerDay = 9999
+    /// Stored for no limit on the passes or the total reviews of a card, which
+    /// is shown as ∞.
+    public static let noReviewCap = 9999
 
     public var decks: [Int64: DeckBudget] = [:]
-    public var maxPassesPerCard = 1
-    /// Only set on desktop, and kept when saving here. 9999 is no cap.
-    public var maxTotalReviewsPerCard = 9999
+    public var maxPassesPerCard = noReviewCap
+    /// Only set on desktop, and kept when saving here.
+    public var maxTotalReviewsPerCard = noReviewCap
     public var minDR = 60
     public var maxDR = 95
     public var idealMin = 80

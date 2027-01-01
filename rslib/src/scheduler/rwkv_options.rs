@@ -42,11 +42,6 @@ pub(crate) const RWKV_OPTIONS_KEY: &str = "rwkvOptions";
 /// that new answers apply straight away.
 pub(crate) const PULLED_TODAY_KEY: &str = "rwkvPulledToday";
 
-/// How often a card may be passed in a day before it is no longer pulled,
-/// if the shared time budget setting has no limit: a card that stays below
-/// the desired retention would otherwise never leave the queue.
-const DEFAULT_MAX_PASSES_PER_CARD: u32 = 1;
-
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct RwkvOptions {
@@ -59,7 +54,7 @@ pub(crate) struct RwkvOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RecallPull {
     pub once_per_day: bool,
-    /// How often a card may be passed in a day.
+    /// How often a card may be passed in a day. 0 is no limit.
     max_passes: u32,
     /// How often a card may be answered in a day, passed or failed.
     /// 0 is no limit.
@@ -124,10 +119,7 @@ impl Collection {
             let limits = self.time_budget_config();
             RecallPull {
                 once_per_day: self.rwkv_options().once_per_day,
-                max_passes: match limits.max_passes_per_card {
-                    0 => DEFAULT_MAX_PASSES_PER_CARD,
-                    max => max,
-                },
+                max_passes: limits.max_passes_per_card,
                 max_total_reviews: limits.max_total_reviews_per_card,
             }
         })
@@ -343,7 +335,7 @@ impl Collection {
                             answers.total == 0
                                 && picked.as_ref().map_or(true, |picked| picked.contains(&id))
                         } else {
-                            answers.passes < pull.max_passes
+                            (pull.max_passes == 0 || answers.passes < pull.max_passes)
                                 && (pull.max_total_reviews == 0
                                     || answers.total < pull.max_total_reviews)
                         };
@@ -394,6 +386,7 @@ mod test {
     use crate::decks::NativeDeckName;
     use crate::revlog::RevlogEntry;
     use crate::revlog::RevlogReviewKind;
+    use crate::scheduler::time_budget::TIME_BUDGET_CONFIG_KEY;
     use crate::tests::CardAdder;
     use crate::tests::DeckAdder;
 
@@ -765,10 +758,14 @@ mod test {
     }
 
     #[test]
-    fn a_card_is_not_pulled_without_end() -> Result<()> {
+    fn a_card_is_pulled_until_it_was_passed_often_enough() -> Result<()> {
         let mut col = Collection::new();
         let deck = deck(&mut col, "Plain");
         review_card(&mut col, deck.id, 0, WEAK);
+        col.set_config(
+            TIME_BUDGET_CONFIG_KEY,
+            &serde_json::json!({"maxPassesPerCard": 3}),
+        )?;
         // nothing ever gets there
         set_retention(&mut col, deck.id, 1.0);
         set_options(&mut col, LIVE);
@@ -778,7 +775,7 @@ mod test {
             answers += 1;
             assert!(answers < 10);
         }
-        assert_eq!(answers, DEFAULT_MAX_PASSES_PER_CARD);
+        assert_eq!(answers, 3);
         assert_eq!(deck_counts(&mut col, deck.id), (0, 0));
         Ok(())
     }

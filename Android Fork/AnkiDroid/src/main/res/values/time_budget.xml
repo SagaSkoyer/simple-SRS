@@ -18,7 +18,7 @@
     <string name="time_budget_max_reviews">Max correct reviews per card per day (pass count)</string>
     <string name="time_budget_min_dr">Minimum DR %</string>
     <string name="time_budget_max_dr">Maximum DR %</string>
-    <string name="time_budget_help_max_reviews">A card passed this many times today (any answer but Again) is not shown again today.</string>
+    <string name="time_budget_help_max_reviews">A card passed this many times today (any answer but Again) is not shown again today. ∞ is no limit.</string>
     <string name="time_budget_help_min_dr">Cards below this predicted recall are shown even after the time is used up.</string>
     <string name="time_budget_help_max_dr">Only cards below this predicted recall are shown. The session ends early when none are left.</string>
     <string name="time_budget_min_above_max">The minimum DR can\'t be higher than the maximum DR.</string>

@@ -103,7 +103,7 @@ private class DeckOverridesPage(
                 R.string.time_budget_help_max_reviews,
                 overrides.maxPassesPerCard,
                 shared.maxPassesPerCard,
-                MAX_REVIEWS_LIMIT,
+                max = null,
             )
         minDr =
             numberRow(
@@ -194,23 +194,25 @@ private class DeckOverridesPage(
         }
     }
 
-    /** A setting the deck may override, shown with the shared value until it does. */
+    /**
+     * A setting the deck may override, shown with the shared value until it does. Without a
+     * [max] it is a limit on a card's reviews, which may be ∞.
+     */
     private fun numberRow(
         @StringRes label: Int,
         @StringRes help: Int,
         value: Int?,
         sharedValue: Int,
-        max: Int,
+        max: Int?,
     ): OverrideRow {
         val override =
             CheckBox(context).apply {
                 setText(label)
                 isChecked = value != null
             }
-        val field =
-            context.numberField((value ?: sharedValue).coerceIn(1, max)).apply {
-                contentDescription = context.getString(label)
-            }
+        val shown = value ?: sharedValue
+        val field = if (max == null) context.reviewCapField(shown) else context.numberField(shown.coerceIn(1, max))
+        field.contentDescription = context.getString(label)
         val column = context.column()
         val row = context.row()
         row.addView(override, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -249,7 +251,7 @@ private class DeckOverridesPage(
 
     /** The chosen overrides, or null after flagging a field that does not hold a valid value. */
     fun overridesFromPage(): DeckOverrides? {
-        val maxReviewsValue = validate(maxReviews, R.string.time_budget_max_reviews, MAX_REVIEWS_LIMIT) ?: return null
+        val maxReviewsValue = validate(maxReviews, R.string.time_budget_max_reviews, max = null) ?: return null
         val minDrValue = validate(minDr, R.string.time_budget_min_dr, MIN_DR_LIMIT) ?: return null
         val maxDrValue = validate(maxDr, R.string.time_budget_max_dr, MAX_DR_LIMIT) ?: return null
         val idealMinValue = validate(idealMin, R.string.time_budget_ideal_min, IDEAL_MIN_LIMIT) ?: return null
@@ -291,10 +293,11 @@ private class DeckOverridesPage(
     private fun validate(
         setting: OverrideRow,
         @StringRes label: Int,
-        max: Int,
+        max: Int?,
     ): Validated? {
         if (!setting.override.isChecked) return Validated(null)
-        val value = setting.field.intIn(context.getString(label), 1, max) ?: return null
-        return Validated(value)
+        val name = context.getString(label)
+        val value = if (max == null) setting.field.reviewCap(name) else setting.field.intIn(name, 1, max)
+        return value?.let { Validated(it) }
     }
 }

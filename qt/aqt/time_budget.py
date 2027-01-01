@@ -36,8 +36,8 @@ STUDY_SETUP_KEY = "studySetup"
 
 DEFAULT_MINUTES = 30
 MAX_MINUTES = 24 * 60
-DEFAULT_MAX_PASSES_PER_CARD = 1
-# stored for no cap on the total reviews of a card, which is shown as ∞
+# stored for no limit on the passes or the total reviews of a card, which is
+# shown as ∞
 NO_REVIEW_CAP = 9999
 DEFAULT_MIN_DR = 60
 DEFAULT_MAX_DR = 95
@@ -190,7 +190,7 @@ class TimeBudgetSettings:
 
     decks: dict[DeckId, DeckBudget] = field(default_factory=dict)
     # a card passed this often today is not shown again today
-    max_passes_per_card: int = DEFAULT_MAX_PASSES_PER_CARD
+    max_passes_per_card: int = NO_REVIEW_CAP
     # as is one answered this often today, whether passed or failed
     max_total_reviews_per_card: int = NO_REVIEW_CAP
     min_dr: int = DEFAULT_MIN_DR
@@ -462,7 +462,7 @@ class LimitSpinBox(QSpinBox):
 
 
 class ReviewCapSpinBox(QSpinBox):
-    """A cap on a card's reviews per day. Below 1 it shows ∞, which is no cap."""
+    """A limit on a card's reviews per day. Below 1 it shows ∞, which is none."""
 
     def __init__(self, cap: int) -> None:
         super().__init__()
@@ -691,21 +691,8 @@ class TimeBudgetDialog(QDialog):
 
         parent_names = {name for deck in self.limits for name in deck.parent_names}
 
-        self.max_reviews = self._spin(1, 99, self.settings.max_passes_per_card)
-        max_reviews_label = QLabel(tr.qt_misc_time_budget_max_reviews())
-        for widget in (max_reviews_label, self.max_reviews):
-            widget.setToolTip(tr.qt_misc_time_budget_help_max_reviews())
         top = QFormLayout()
         top.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
-        top.addRow(max_reviews_label, self.max_reviews)
-        self.max_total_reviews = ReviewCapSpinBox(
-            self.settings.max_total_reviews_per_card
-        )
-        max_total_label = QLabel(tr.qt_misc_time_budget_max_total_reviews())
-        for widget in (max_total_label, self.max_total_reviews):
-            widget.setToolTip(tr.qt_misc_time_budget_help_max_total_reviews())
-        top.addRow(max_total_label, self.max_total_reviews)
-
         # card order: drag to reorder
         self.order = QListWidget(self)
         self.order.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
@@ -796,6 +783,27 @@ class TimeBudgetDialog(QDialog):
         self.advanced = QWidget(self)
         form = QFormLayout(self.advanced)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        # these two apply to every deck, whatever its method
+        self.max_reviews = ReviewCapSpinBox(self.settings.max_passes_per_card)
+        self.max_total_reviews = ReviewCapSpinBox(
+            self.settings.max_total_reviews_per_card
+        )
+        for text, cap, tip in (
+            (
+                tr.qt_misc_time_budget_max_reviews(),
+                self.max_reviews,
+                tr.qt_misc_time_budget_help_max_reviews(),
+            ),
+            (
+                tr.qt_misc_time_budget_max_total_reviews(),
+                self.max_total_reviews,
+                tr.qt_misc_time_budget_help_max_total_reviews(),
+            ),
+        ):
+            cap_label = QLabel(text)
+            for widget in (cap_label, cap):
+                widget.setToolTip(tip)
+            form.addRow(cap_label, cap)
         note = QLabel(tr.qt_misc_time_budget_advanced_intro())
         note.setWordWrap(True)
         form.addRow(note)
@@ -1055,7 +1063,7 @@ class TimeBudgetDialog(QDialog):
         """The shared settings as they stand, which the decks that do not
         override them follow."""
         return TimeBudgetSettings(
-            max_passes_per_card=self.max_reviews.value(),
+            max_passes_per_card=self.max_reviews.cap(),
             max_total_reviews_per_card=self.max_total_reviews.cap(),
             min_dr=self.min_dr.value(),
             max_dr=self.max_dr.value(),
@@ -1163,7 +1171,7 @@ class TimeBudgetDialog(QDialog):
             decks[row.deck_id] = budget
         return TimeBudgetSettings(
             decks=decks,
-            max_passes_per_card=self.max_reviews.value(),
+            max_passes_per_card=self.max_reviews.cap(),
             max_total_reviews_per_card=self.max_total_reviews.cap(),
             min_dr=self.min_dr.value(),
             max_dr=self.max_dr.value(),
@@ -1231,14 +1239,16 @@ class DeckOverridesPage(QWidget):
 
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
-        self.override_max_reviews, self.max_reviews = self._number(
+        max_passes = overrides.max_passes_per_card
+        self.max_reviews = ReviewCapSpinBox(
+            shared.max_passes_per_card if max_passes is None else max_passes
+        )
+        self.override_max_reviews = self._override_row(
             form,
             tr.qt_misc_time_budget_max_reviews(),
             tr.qt_misc_time_budget_help_max_reviews(),
-            overrides.max_passes_per_card,
-            shared.max_passes_per_card,
-            1,
-            99,
+            max_passes is not None,
+            self.max_reviews,
         )
         self.override_min_dr, self.min_dr = self._number(
             form,
@@ -1362,8 +1372,6 @@ class DeckOverridesPage(QWidget):
     ) -> tuple[QCheckBox, QSpinBox]:
         """A setting the deck may override, shown with the shared value
         until it does."""
-        box = QCheckBox(label, self)
-        box.setChecked(value is not None)
         spin = QSpinBox(self)
         spin.setRange(minimum, maximum)
         spin.setValue(
@@ -1371,12 +1379,25 @@ class DeckOverridesPage(QWidget):
         )
         if suffix:
             spin.setSuffix(suffix)
-        spin.setEnabled(box.isChecked())
+        box = self._override_row(form, label, help_text, value is not None, spin)
+        return (box, spin)
+
+    def _override_row(
+        self,
+        form: QFormLayout,
+        label: str,
+        help_text: str,
+        overridden: bool,
+        spin: QSpinBox,
+    ) -> QCheckBox:
+        box = QCheckBox(label, self)
+        box.setChecked(overridden)
+        spin.setEnabled(overridden)
         qconnect(box.toggled, spin.setEnabled)
         for widget in (box, spin):
             widget.setToolTip(help_text)
         form.addRow(box, spin)
-        return (box, spin)
+        return box
 
     def selected_order(self) -> list[str]:
         return complete_order(
@@ -1412,7 +1433,7 @@ class DeckOverridesPage(QWidget):
                 return None
         return DeckOverrides(
             max_passes_per_card=(
-                self.max_reviews.value()
+                self.max_reviews.cap()
                 if self.override_max_reviews.isChecked()
                 else None
             ),

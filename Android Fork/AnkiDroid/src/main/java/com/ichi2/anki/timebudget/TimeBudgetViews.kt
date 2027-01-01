@@ -109,6 +109,22 @@ internal fun EditText.intOr(
         .toIntOrNull()
         ?.coerceIn(min, max) ?: fallback
 
+/** A limit on a card's reviews, which shows ∞ while it is empty: no limit. */
+internal fun Context.reviewCapField(cap: Int): EditText =
+    numberField(cap).apply {
+        if (cap !in 1..MAX_REVIEWS_LIMIT) setText("")
+        hint = "∞"
+        // ∞ is a value here, so it is not faded as hints are
+        setHintTextColor(currentTextColor)
+    }
+
+/** The limit in a [reviewCapField], or null after flagging the field. */
+internal fun EditText.reviewCap(label: String): Int? {
+    if (text.isNotBlank()) return intIn(label, 1, MAX_REVIEWS_LIMIT)
+    error = null
+    return NO_REVIEW_CAP
+}
+
 /** A number in [[min], [max]], or null after flagging the field. */
 internal fun EditText.intIn(
     label: String,

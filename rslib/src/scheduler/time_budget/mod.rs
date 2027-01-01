@@ -101,7 +101,7 @@ impl Default for EndlessCaps {
     }
 }
 
-/// The cap that is stored for no limit (∞) on the total reviews of a card.
+/// Stored for no limit (∞) on the passes or the total reviews of a card.
 const NO_REVIEW_CAP: u32 = 9_999;
 
 /// How often a card was answered today.
@@ -138,6 +138,7 @@ pub(crate) struct TimeBudgetConfig {
     /// Keyed by deck id.
     pub decks: HashMap<String, DeckBudgetEntry>,
     /// A card passed this many times today is not shown again today.
+    /// [NO_REVIEW_CAP] is no limit.
     pub max_passes_per_card: u32,
     /// A card answered this many times today, passed or failed, is not shown
     /// again today. [NO_REVIEW_CAP] is no limit.
@@ -341,7 +342,7 @@ impl Default for DeckTimeBudget {
         Self {
             enabled: true,
             minutes: 30,
-            max_passes_per_card: 1,
+            max_passes_per_card: NO_REVIEW_CAP,
             max_total_reviews_per_card: NO_REVIEW_CAP,
             max_reviews_first_day: None,
             min_dr: 60,
@@ -2331,8 +2332,6 @@ mod test {
             minutes: 1,
             max_dr: 100,
             min_dr: 0,
-            // the card is passed once below
-            max_passes_per_card: 2,
             ..Default::default()
         };
         set_budget(&mut col, deck.id, budget.clone());
