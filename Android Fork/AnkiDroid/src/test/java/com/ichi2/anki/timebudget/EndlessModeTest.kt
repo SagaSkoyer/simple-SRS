@@ -8,6 +8,8 @@ import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.allViews
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import anki.scheduler.CardAnswer.Rating
+import anki.scheduler.copy
 import com.ichi2.anki.DeckPicker
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.anki.withDeckPicker
@@ -88,10 +90,15 @@ class EndlessModeTest : RobolectricTest() {
         note.firstCard().update { this.did = did }
         col.decks.select(did)
         val card = col.sched.card!!
-        col.sched.answerCard(card, anki.scheduler.CardAnswer.Rating.GOOD)
+        val answer = col.sched.buildAnswer(card, col.backend.getSchedulingStates(card.id), Rating.GOOD)
+        // the backend goes by the real time, which is mocked here
+        col.sched.answerCard(answer.copy { answeredAtMillis = System.currentTimeMillis() })
         col.setEndlessMode(true)
 
-        fun badge(checkDone: Boolean) = col.sched.deckDueTree().timeBudgetBadges(col.timeBudgetStatus(checkDone)).getValue(did)
+        fun badge(checkDone: Boolean): TimeBudgetBadge {
+            val tree = col.sched.deckDueTree()
+            return tree.timeBudgetBadges(col.timeBudgetStatus(checkDone)).getValue(did)
+        }
 
         val badge = badge(checkDone = true)
         assertTrue(badge.endless && badge.hasStatus)
