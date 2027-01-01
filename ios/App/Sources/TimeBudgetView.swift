@@ -187,7 +187,7 @@ private struct SharedSettings: View {
         let tr = model.tr
         Helped(tr.qtMiscTimeBudgetHelpMaxReviews()) {
             NumberRow(
-                title: tr.qtMiscTimeBudgetMaxReviews(), value: $settings.maxReviewsPerCard, range: 1...99)
+                title: tr.qtMiscTimeBudgetMaxReviews(), value: $settings.maxPassesPerCard, range: 1...99)
         }
         Helped(tr.qtMiscTimeBudgetHelpMinDr()) {
             NumberRow(title: tr.qtMiscTimeBudgetMinDr(), value: $settings.minDR, range: 0...100)
@@ -291,7 +291,7 @@ private struct DeckBudgetView: View {
                     Text(tr.qtMiscTimeBudgetHelpWeekdayMinutes())
                 }
                 Section {
-                    number(tr.qtMiscTimeBudgetMaxReviews(), \.maxReviewsPerCard, settings.maxReviewsPerCard, 1...99)
+                    number(tr.qtMiscTimeBudgetMaxReviews(), \.maxPassesPerCard, settings.maxPassesPerCard, 1...99)
                     number(tr.qtMiscTimeBudgetMinDr(), \.minDR, settings.minDR, 0...100)
                     number(tr.qtMiscTimeBudgetMaxDr(), \.maxDR, settings.maxDR, 0...100)
                     number(tr.qtMiscTimeBudgetIdealMin(), \.idealMin, settings.idealMin, 0...100)

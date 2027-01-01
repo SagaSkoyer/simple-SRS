@@ -42,10 +42,10 @@ pub(crate) const RWKV_OPTIONS_KEY: &str = "rwkvOptions";
 /// that new answers apply straight away.
 pub(crate) const PULLED_TODAY_KEY: &str = "rwkvPulledToday";
 
-/// How often a card may be answered in a day before it is no longer pulled,
+/// How often a card may be passed in a day before it is no longer pulled,
 /// if the shared time budget setting has no limit: a card that stays below
 /// the desired retention would otherwise never leave the queue.
-const DEFAULT_MAX_REVIEWS_PER_CARD: u32 = 3;
+const DEFAULT_MAX_PASSES_PER_CARD: u32 = 2;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
@@ -302,8 +302,10 @@ impl Collection {
         } else {
             None
         };
-        let max_answers = match self.time_budget_config().max_reviews_per_card {
-            0 => DEFAULT_MAX_REVIEWS_PER_CARD,
+        let config = self.time_budget_config();
+        let max_total = config.max_total_reviews_per_card;
+        let max_passes = match config.max_passes_per_card {
+            0 => DEFAULT_MAX_PASSES_PER_CARD,
             max => max,
         };
         let answers_today = self.answers_today_by_card()?;
@@ -329,12 +331,13 @@ impl Collection {
             .filter_map(
                 |row: rusqlite::Result<(CardId, bool, bool)>| match row {
                     Ok((id, filtered, same_day)) => {
-                        let answers = answers_today.get(&id).copied().unwrap_or(0);
+                        let answers = answers_today.get(&id).copied().unwrap_or_default();
                         let wanted = if pull.once_per_day && !same_day {
-                            answers == 0
+                            answers.total == 0
                                 && picked.as_ref().map_or(true, |picked| picked.contains(&id))
                         } else {
-                            answers < max_answers
+                            answers.passes < max_passes
+                                && (max_total == 0 || answers.total < max_total)
                         };
                         (filtered || wanted).then_some(Ok(id))
                     }
@@ -767,7 +770,7 @@ mod test {
             answers += 1;
             assert!(answers < 10);
         }
-        assert_eq!(answers, 3);
+        assert_eq!(answers, DEFAULT_MAX_PASSES_PER_CARD);
         assert_eq!(deck_counts(&mut col, deck.id), (0, 0));
         Ok(())
     }

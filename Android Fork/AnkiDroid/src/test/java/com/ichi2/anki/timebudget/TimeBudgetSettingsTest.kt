@@ -61,7 +61,7 @@ class TimeBudgetSettingsTest {
     fun `overrides survive a round trip`() {
         val overrides =
             DeckOverrides(
-                maxReviewsPerCard = 5,
+                maxPassesPerCard = 5,
                 minDr = 50,
                 maxDr = 90,
                 idealMin = 75,

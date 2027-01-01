@@ -171,7 +171,7 @@ private class TimeBudgetDialog(
 
         advanced = context.column()
         advanced.addView(context.paragraph(context.getString(R.string.time_budget_advanced_intro)))
-        maxReviews = context.numberField(settings.maxReviewsPerCard)
+        maxReviews = context.numberField(settings.maxPassesPerCard)
         minDr = context.numberField(settings.minDr)
         maxDr = context.numberField(settings.maxDr)
         advanced.addView(
@@ -454,7 +454,7 @@ private class TimeBudgetDialog(
      */
     private fun sharedFromDialog() =
         TimeBudgetSettings(
-            maxReviewsPerCard = maxReviews.intOr(settings.maxReviewsPerCard, 1, MAX_REVIEWS_LIMIT),
+            maxPassesPerCard = maxReviews.intOr(settings.maxPassesPerCard, 1, MAX_REVIEWS_LIMIT),
             minDr = minDr.intOr(settings.minDr, 1, MIN_DR_LIMIT),
             maxDr = maxDr.intOr(settings.maxDr, 1, MAX_DR_LIMIT),
             idealMin = idealMin.intOr(settings.idealMin, 1, IDEAL_MIN_LIMIT),
@@ -571,7 +571,7 @@ private class TimeBudgetDialog(
         }
         return TimeBudgetSettings(
             decks = updatedDecks,
-            maxReviewsPerCard = maxReviewsValue,
+            maxPassesPerCard = maxReviewsValue,
             minDr = minDrValue,
             maxDr = maxDrValue,
             idealMin = idealMinValue,

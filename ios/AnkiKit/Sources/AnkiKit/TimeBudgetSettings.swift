@@ -41,7 +41,7 @@ public enum CardGroup: String, CaseIterable, Sendable, Identifiable {
 /// What one deck uses in place of the shared settings. What is nil follows
 /// them.
 public struct DeckOverrides: Equatable, Sendable {
-    public var maxReviewsPerCard: Int?
+    public var maxPassesPerCard: Int?
     public var minDR: Int?
     public var maxDR: Int?
     public var idealMin: Int?
@@ -61,7 +61,7 @@ public struct DeckOverrides: Equatable, Sendable {
             let value = object.removeValue(forKey: key)
             return value == .null ? nil : value
         }
-        maxReviewsPerCard = take("maxReviewsPerCard")?.int
+        maxPassesPerCard = take("maxPassesPerCard")?.int
         minDR = take("minDr")?.int
         maxDR = take("maxDr")?.int
         idealMin = take("idealMin")?.int
@@ -77,7 +77,7 @@ public struct DeckOverrides: Equatable, Sendable {
 
     var json: [String: JSONValue] {
         var out = unknown
-        out["maxReviewsPerCard"] = maxReviewsPerCard.map { JSONValue($0) }
+        out["maxPassesPerCard"] = maxPassesPerCard.map { JSONValue($0) }
         out["minDr"] = minDR.map { JSONValue($0) }
         out["maxDr"] = maxDR.map { JSONValue($0) }
         out["idealMin"] = idealMin.map { JSONValue($0) }
@@ -122,7 +122,9 @@ public struct TimeBudgetSettings: Equatable, Sendable {
     public static let maxNewPerDay = 9999
 
     public var decks: [Int64: DeckBudget] = [:]
-    public var maxReviewsPerCard = 3
+    public var maxPassesPerCard = 2
+    /// Only set on desktop, and kept when saving here. 9999 is no cap.
+    public var maxTotalReviewsPerCard = 9999
     public var minDR = 60
     public var maxDR = 95
     public var idealMin = 80
@@ -141,7 +143,8 @@ public struct TimeBudgetSettings: Equatable, Sendable {
                 minutes: deck["minutes"]?.int ?? Self.defaultMinutes,
                 overrides: DeckOverrides(json: deck["overrides"]))
         }
-        maxReviewsPerCard = json["maxReviewsPerCard"]?.int ?? maxReviewsPerCard
+        maxPassesPerCard = json["maxPassesPerCard"]?.int ?? maxPassesPerCard
+        maxTotalReviewsPerCard = json["maxTotalReviewsPerCard"]?.int ?? maxTotalReviewsPerCard
         minDR = json["minDr"]?.int ?? minDR
         maxDR = json["maxDr"]?.int ?? maxDR
         idealMin = json["idealMin"]?.int ?? idealMin
@@ -163,7 +166,8 @@ public struct TimeBudgetSettings: Equatable, Sendable {
         }
         return .object([
             "decks": .object(Dictionary(uniqueKeysWithValues: decks)),
-            "maxReviewsPerCard": JSONValue(maxReviewsPerCard),
+            "maxPassesPerCard": JSONValue(maxPassesPerCard),
+            "maxTotalReviewsPerCard": JSONValue(maxTotalReviewsPerCard),
             "minDr": JSONValue(minDR),
             "maxDr": JSONValue(maxDR),
             "idealMin": JSONValue(idealMin),

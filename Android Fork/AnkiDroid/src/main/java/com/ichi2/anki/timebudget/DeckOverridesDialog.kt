@@ -103,8 +103,8 @@ private class DeckOverridesPage(
             numberRow(
                 R.string.time_budget_max_reviews,
                 R.string.time_budget_help_max_reviews,
-                overrides.maxReviewsPerCard,
-                shared.maxReviewsPerCard,
+                overrides.maxPassesPerCard,
+                shared.maxPassesPerCard,
                 MAX_REVIEWS_LIMIT,
             )
         minDr =
@@ -292,7 +292,7 @@ private class DeckOverridesPage(
             week = times
         }
         return DeckOverrides(
-            maxReviewsPerCard = maxReviewsValue.value,
+            maxPassesPerCard = maxReviewsValue.value,
             minDr = minDrValue.value,
             maxDr = maxDrValue.value,
             idealMin = idealMinValue.value,

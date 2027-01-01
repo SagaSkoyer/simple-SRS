@@ -19,7 +19,7 @@ import org.json.JSONObject
 const val CONFIG_KEY = "rwkvTimeBudget"
 
 const val DEFAULT_MINUTES = 30
-const val DEFAULT_MAX_REVIEWS_PER_CARD = 3
+const val DEFAULT_MAX_PASSES_PER_CARD = 2
 const val DEFAULT_MIN_DR = 60
 const val DEFAULT_MAX_DR = 95
 const val DEFAULT_IDEAL_MIN = 80
@@ -67,7 +67,7 @@ enum class CardGroup(
  *   verbatim so saving here does not drop them
  */
 data class DeckOverrides(
-    val maxReviewsPerCard: Int? = null,
+    val maxPassesPerCard: Int? = null,
     val minDr: Int? = null,
     val maxDr: Int? = null,
     val idealMin: Int? = null,
@@ -84,7 +84,7 @@ data class DeckOverrides(
 ) {
     /** Whether the deck replaces any of the shared settings. */
     fun anySet(): Boolean =
-        maxReviewsPerCard != null ||
+        maxPassesPerCard != null ||
             minDr != null ||
             maxDr != null ||
             idealMin != null ||
@@ -108,7 +108,7 @@ data class DeckOverrides(
      */
     fun toJson(): JSONObject {
         val out = unknown?.let { JSONObject(it) } ?: JSONObject()
-        maxReviewsPerCard?.let { out.put("maxReviewsPerCard", it) }
+        maxPassesPerCard?.let { out.put("maxPassesPerCard", it) }
         minDr?.let { out.put("minDr", it) }
         maxDr?.let { out.put("maxDr", it) }
         idealMin?.let { out.put("idealMin", it) }
@@ -122,7 +122,7 @@ data class DeckOverrides(
     companion object {
         private val KNOWN_KEYS =
             listOf(
-                "maxReviewsPerCard",
+                "maxPassesPerCard",
                 "minDr",
                 "maxDr",
                 "idealMin",
@@ -138,7 +138,7 @@ data class DeckOverrides(
                 unknown.remove(key)
             }
             return DeckOverrides(
-                maxReviewsPerCard = data.optIntOrNull("maxReviewsPerCard"),
+                maxPassesPerCard = data.optIntOrNull("maxPassesPerCard"),
                 minDr = data.optIntOrNull("minDr"),
                 maxDr = data.optIntOrNull("maxDr"),
                 idealMin = data.optIntOrNull("idealMin"),
@@ -189,7 +189,7 @@ data class DeckBudget(
 /** The time per deck, and the limits shared by all enabled decks. */
 data class TimeBudgetSettings(
     val decks: Map<DeckId, DeckBudget> = emptyMap(),
-    val maxReviewsPerCard: Int = DEFAULT_MAX_REVIEWS_PER_CARD,
+    val maxPassesPerCard: Int = DEFAULT_MAX_PASSES_PER_CARD,
     val minDr: Int = DEFAULT_MIN_DR,
     val maxDr: Int = DEFAULT_MAX_DR,
     /**
@@ -218,7 +218,7 @@ data class TimeBudgetSettings(
         }
         return JSONObject(original.toString())
             .put("decks", decksJson)
-            .put("maxReviewsPerCard", maxReviewsPerCard)
+            .put("maxPassesPerCard", maxPassesPerCard)
             .put("minDr", minDr)
             .put("maxDr", maxDr)
             .put("idealMin", idealMin)
@@ -248,7 +248,7 @@ data class TimeBudgetSettings(
                 } ?: emptyList()
             return TimeBudgetSettings(
                 decks = decks,
-                maxReviewsPerCard = data.optInt("maxReviewsPerCard", DEFAULT_MAX_REVIEWS_PER_CARD),
+                maxPassesPerCard = data.optInt("maxPassesPerCard", DEFAULT_MAX_PASSES_PER_CARD),
                 minDr = data.optInt("minDr", DEFAULT_MIN_DR),
                 maxDr = data.optInt("maxDr", DEFAULT_MAX_DR),
                 idealMin = data.optInt("idealMin", DEFAULT_IDEAL_MIN),

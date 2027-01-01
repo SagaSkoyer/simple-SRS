@@ -36,7 +36,9 @@ STUDY_SETUP_KEY = "studySetup"
 
 DEFAULT_MINUTES = 30
 MAX_MINUTES = 24 * 60
-DEFAULT_MAX_REVIEWS_PER_CARD = 3
+DEFAULT_MAX_PASSES_PER_CARD = 2
+# stored for no cap on the total reviews of a card, which is shown as ∞
+NO_REVIEW_CAP = 9999
 DEFAULT_MIN_DR = 60
 DEFAULT_MAX_DR = 95
 DEFAULT_IDEAL_MIN = 80
@@ -81,7 +83,7 @@ class DeckOverrides:
     # the keys this version reads; anything else is kept in `unknown`
     KNOWN_KEYS: ClassVar[frozenset[str]] = frozenset(
         {
-            "maxReviewsPerCard",
+            "maxPassesPerCard",
             "minDr",
             "maxDr",
             "idealMin",
@@ -92,7 +94,7 @@ class DeckOverrides:
         }
     )
 
-    max_reviews_per_card: int | None = None
+    max_passes_per_card: int | None = None
     min_dr: int | None = None
     max_dr: int | None = None
     ideal_min: int | None = None
@@ -113,7 +115,7 @@ class DeckOverrides:
         return any(
             value is not None
             for value in (
-                self.max_reviews_per_card,
+                self.max_passes_per_card,
                 self.min_dr,
                 self.max_dr,
                 self.ideal_min,
@@ -142,7 +144,7 @@ class DeckOverrides:
         limit = data.get("limitNewCards")
         order = data.get("order")
         return cls(
-            max_reviews_per_card=number("maxReviewsPerCard"),
+            max_passes_per_card=number("maxPassesPerCard"),
             min_dr=number("minDr"),
             max_dr=number("maxDr"),
             ideal_min=number("idealMin"),
@@ -161,7 +163,7 @@ class DeckOverrides:
         follows every shared setting and kept no unknown keys."""
         out: dict[str, Any] = dict(self.unknown)
         for key, value in (
-            ("maxReviewsPerCard", self.max_reviews_per_card),
+            ("maxPassesPerCard", self.max_passes_per_card),
             ("minDr", self.min_dr),
             ("maxDr", self.max_dr),
             ("idealMin", self.ideal_min),
@@ -193,7 +195,10 @@ class TimeBudgetSettings:
     """The time per deck, and the limits shared by all enabled decks."""
 
     decks: dict[DeckId, DeckBudget] = field(default_factory=dict)
-    max_reviews_per_card: int = DEFAULT_MAX_REVIEWS_PER_CARD
+    # a card passed this often today is not shown again today
+    max_passes_per_card: int = DEFAULT_MAX_PASSES_PER_CARD
+    # as is one answered this often today, whether passed or failed
+    max_total_reviews_per_card: int = NO_REVIEW_CAP
     min_dr: int = DEFAULT_MIN_DR
     max_dr: int = DEFAULT_MAX_DR
     # the band inside [min_dr, max_dr] that retention is meant to sit in,
@@ -219,8 +224,11 @@ class TimeBudgetSettings:
                 continue
         return cls(
             decks=decks,
-            max_reviews_per_card=int(
-                data.get("maxReviewsPerCard", default.max_reviews_per_card)
+            max_passes_per_card=int(
+                data.get("maxPassesPerCard", default.max_passes_per_card)
+            ),
+            max_total_reviews_per_card=int(
+                data.get("maxTotalReviewsPerCard", default.max_total_reviews_per_card)
             ),
             min_dr=int(data.get("minDr", default.min_dr)),
             max_dr=int(data.get("maxDr", default.max_dr)),
@@ -240,7 +248,8 @@ class TimeBudgetSettings:
 
         return {
             "decks": {str(did): deck_json(deck) for did, deck in self.decks.items()},
-            "maxReviewsPerCard": self.max_reviews_per_card,
+            "maxPassesPerCard": self.max_passes_per_card,
+            "maxTotalReviewsPerCard": self.max_total_reviews_per_card,
             "minDr": self.min_dr,
             "maxDr": self.max_dr,
             "idealMin": self.ideal_min,
@@ -462,6 +471,19 @@ class LimitSpinBox(QSpinBox):
             super().keyPressEvent(event)
 
 
+class ReviewCapSpinBox(QSpinBox):
+    """A cap on a card's reviews per day. Below 1 it shows ∞, which is no cap."""
+
+    def __init__(self, cap: int) -> None:
+        super().__init__()
+        self.setRange(0, NO_REVIEW_CAP - 1)
+        self.setSpecialValueText("∞")
+        self.setValue(cap if 0 < cap < NO_REVIEW_CAP else 0)
+
+    def cap(self) -> int:
+        return self.value() or NO_REVIEW_CAP
+
+
 class MethodComboBox(QComboBox):
     """Whether a deck is studied for a time or by its desired retention."""
 
@@ -679,13 +701,20 @@ class TimeBudgetDialog(QDialog):
 
         parent_names = {name for deck in self.limits for name in deck.parent_names}
 
-        self.max_reviews = self._spin(1, 99, self.settings.max_reviews_per_card)
+        self.max_reviews = self._spin(1, 99, self.settings.max_passes_per_card)
         max_reviews_label = QLabel(tr.qt_misc_time_budget_max_reviews())
         for widget in (max_reviews_label, self.max_reviews):
             widget.setToolTip(tr.qt_misc_time_budget_help_max_reviews())
         top = QFormLayout()
         top.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
         top.addRow(max_reviews_label, self.max_reviews)
+        self.max_total_reviews = ReviewCapSpinBox(
+            self.settings.max_total_reviews_per_card
+        )
+        max_total_label = QLabel(tr.qt_misc_time_budget_max_total_reviews())
+        for widget in (max_total_label, self.max_total_reviews):
+            widget.setToolTip(tr.qt_misc_time_budget_help_max_total_reviews())
+        top.addRow(max_total_label, self.max_total_reviews)
 
         # card order: drag to reorder
         self.order = QListWidget(self)
@@ -701,10 +730,16 @@ class TimeBudgetDialog(QDialog):
         self.order.setFixedWidth(self.order.sizeHintForColumn(0) + 40)
         order_label = QLabel(tr.qt_misc_time_budget_order())
         order_label.setToolTip(tr.qt_misc_time_budget_order_help())
-        top.addRow(order_label, self.order)
         hint = QLabel(tr.qt_misc_time_budget_order_drag())
         hint.setEnabled(False)
-        top.addRow("", hint)
+        order_labels = QVBoxLayout()
+        order_labels.addWidget(order_label)
+        order_labels.addWidget(hint)
+        order_labels.addStretch(1)
+        order_row = QWidget()
+        order_row.setLayout(order_labels)
+        order_labels.setContentsMargins(0, 0, 0, 0)
+        top.addRow(order_row, self.order)
         layout.addLayout(top)
 
         self.table = QTableWidget(len(self.limits), 5, self)
@@ -1046,7 +1081,8 @@ class TimeBudgetDialog(QDialog):
         """The shared settings as they stand, which the decks that do not
         override them follow."""
         return TimeBudgetSettings(
-            max_reviews_per_card=self.max_reviews.value(),
+            max_passes_per_card=self.max_reviews.value(),
+            max_total_reviews_per_card=self.max_total_reviews.cap(),
             min_dr=self.min_dr.value(),
             max_dr=self.max_dr.value(),
             ideal_min=self.ideal_min.value(),
@@ -1154,7 +1190,8 @@ class TimeBudgetDialog(QDialog):
             decks[row.deck_id] = budget
         return TimeBudgetSettings(
             decks=decks,
-            max_reviews_per_card=self.max_reviews.value(),
+            max_passes_per_card=self.max_reviews.value(),
+            max_total_reviews_per_card=self.max_total_reviews.cap(),
             min_dr=self.min_dr.value(),
             max_dr=self.max_dr.value(),
             ideal_min=self.ideal_min.value(),
@@ -1226,8 +1263,8 @@ class DeckOverridesPage(QWidget):
             form,
             tr.qt_misc_time_budget_max_reviews(),
             tr.qt_misc_time_budget_help_max_reviews(),
-            overrides.max_reviews_per_card,
-            shared.max_reviews_per_card,
+            overrides.max_passes_per_card,
+            shared.max_passes_per_card,
             1,
             99,
         )
@@ -1418,7 +1455,7 @@ class DeckOverridesPage(QWidget):
                 showWarning(message, parent=self)
                 return None
         return DeckOverrides(
-            max_reviews_per_card=(
+            max_passes_per_card=(
                 self.max_reviews.value()
                 if self.override_max_reviews.isChecked()
                 else None

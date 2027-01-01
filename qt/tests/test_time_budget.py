@@ -40,13 +40,15 @@ def test_settings_round_trip_with_shared_limits() -> None:
         )
         assert load_settings(col) == TimeBudgetSettings(
             decks={parent: DeckBudget(enabled=True, minutes=65)},
-            max_reviews_per_card=3,
+            max_passes_per_card=2,
+            max_total_reviews_per_card=9999,
             min_dr=70,
             max_dr=95,
         )
         assert col.get_config("rwkvTimeBudget") == {
             "decks": {str(parent): {"enabled": True, "minutes": 65}},
-            "maxReviewsPerCard": 3,
+            "maxPassesPerCard": 2,
+            "maxTotalReviewsPerCard": 9999,
             "minDr": 70,
             "maxDr": 95,
             "idealMin": 80,
@@ -463,6 +465,14 @@ def test_the_configuration_shows_the_time_or_the_desired_retention(dialog) -> No
     dialog.overrides[parent.deck_id] = DeckOverrides(weekday_minutes=week)
     dialog._update_row(0)
     assert _plain(parent.minutes_range.text()) == "0-3 mins"
+
+
+def test_no_cap_on_total_reviews_is_shown_as_infinity(dialog) -> None:
+    cap = dialog.max_total_reviews
+    assert cap.text() == "∞"
+    assert dialog.settings_from_dialog().max_total_reviews_per_card == 9999
+    cap.setValue(4)
+    assert dialog.settings_from_dialog().max_total_reviews_per_card == 4
 
 
 def test_a_decks_own_retention_replaces_its_presets() -> None:

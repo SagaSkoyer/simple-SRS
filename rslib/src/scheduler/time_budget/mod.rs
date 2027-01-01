@@ -18,7 +18,7 @@
 //!
 //! So a session ends early when no card is below the maximum, and runs over
 //! the budget until every card is at or above the minimum. Cards answered
-//! the configured number of times today are not shown again.
+//! or passed the configured number of times today are not shown again.
 //!
 //! A day with 0 minutes skips the deck: it keeps its (empty) budget, and no
 //! card is shown, whatever its recall, unless the user continues.
@@ -103,6 +103,18 @@ impl Default for EndlessCaps {
     }
 }
 
+/// The cap that is stored for no limit (∞) on the total reviews of a card.
+const NO_REVIEW_CAP: u32 = 9_999;
+
+/// How often a card was answered today.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct AnswersToday {
+    /// Whether passed or failed.
+    pub total: u32,
+    /// Any answer but Again.
+    pub passes: u32,
+}
+
 /// What was chosen in the onboarding; see qt/aqt/onboarding.py.
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -127,7 +139,11 @@ const STUDIED_CONDITION: &str =
 pub(crate) struct TimeBudgetConfig {
     /// Keyed by deck id.
     pub decks: HashMap<String, DeckBudgetEntry>,
-    pub max_reviews_per_card: u32,
+    /// A card passed this many times today is not shown again today.
+    pub max_passes_per_card: u32,
+    /// A card answered this many times today, passed or failed, is not shown
+    /// again today. [NO_REVIEW_CAP] is no limit.
+    pub max_total_reviews_per_card: u32,
     pub min_dr: u32,
     pub max_dr: u32,
     pub ideal_min: u32,
@@ -174,7 +190,8 @@ impl Default for TimeBudgetConfig {
         let defaults = DeckTimeBudget::default();
         Self {
             decks: HashMap::new(),
-            max_reviews_per_card: defaults.max_reviews_per_card,
+            max_passes_per_card: defaults.max_passes_per_card,
+            max_total_reviews_per_card: defaults.max_total_reviews_per_card,
             min_dr: defaults.min_dr,
             max_dr: defaults.max_dr,
             ideal_min: defaults.ideal_min,
@@ -216,7 +233,7 @@ impl Default for DeckBudgetEntry {
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct DeckOverrides {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_reviews_per_card: Option<u32>,
+    pub max_passes_per_card: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_dr: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -275,9 +292,10 @@ impl TimeBudgetConfig {
         Some(DeckTimeBudget {
             enabled: entry.enabled,
             minutes: overrides.minutes_for(weekday).unwrap_or(entry.minutes),
-            max_reviews_per_card: overrides
-                .max_reviews_per_card
-                .unwrap_or(self.max_reviews_per_card),
+            max_passes_per_card: overrides
+                .max_passes_per_card
+                .unwrap_or(self.max_passes_per_card),
+            max_total_reviews_per_card: self.max_total_reviews_per_card,
             min_dr: overrides.min_dr.unwrap_or(self.min_dr),
             max_dr: overrides.max_dr.unwrap_or(self.max_dr),
             ideal_min: overrides.ideal_min.unwrap_or(self.ideal_min),
@@ -304,10 +322,14 @@ pub(crate) struct DeckTimeBudget {
     pub enabled: bool,
     /// Desired study time per day. 0 skips the deck that day.
     pub minutes: u32,
-    /// A card answered this many times today is not shown again today. 0 is no
+    /// A card passed this many times today is not shown again today. 0 is no
     /// limit.
-    pub max_reviews_per_card: u32,
-    /// Used in place of `max_reviews_per_card` for cards introduced today.
+    pub max_passes_per_card: u32,
+    /// A card answered this many times today, passed or failed, is not shown
+    /// again today. 0 is no limit.
+    pub max_total_reviews_per_card: u32,
+    /// Used in place of `max_total_reviews_per_card` for cards introduced
+    /// today.
     pub max_reviews_first_day: Option<u32>,
     /// Percent. Cards below this are shown even once the budget is used up.
     pub min_dr: u32,
@@ -330,7 +352,8 @@ impl Default for DeckTimeBudget {
         Self {
             enabled: true,
             minutes: 30,
-            max_reviews_per_card: 3,
+            max_passes_per_card: 2,
+            max_total_reviews_per_card: NO_REVIEW_CAP,
             max_reviews_first_day: None,
             min_dr: 60,
             max_dr: 95,
@@ -348,7 +371,8 @@ impl DeckTimeBudget {
     fn endless(caps: EndlessCaps) -> Self {
         Self {
             minutes: 0,
-            max_reviews_per_card: caps.later_days,
+            max_passes_per_card: 0,
+            max_total_reviews_per_card: caps.later_days,
             max_reviews_first_day: Some(caps.first_day),
             endless: true,
             ..Default::default()
@@ -1232,7 +1256,7 @@ impl Collection {
         &mut self,
         active: &ActiveTimeBudget,
         study_deck: DeckId,
-    ) -> Result<(Vec<Card>, HashMap<CardId, u32>)> {
+    ) -> Result<(Vec<Card>, HashMap<CardId, AnswersToday>)> {
         let study_deck = self
             .storage
             .get_deck(study_deck)?
@@ -1243,15 +1267,15 @@ impl Collection {
         Ok((cards, answers_today))
     }
 
-    /// Removes the cards that were answered as often as the budget allows
+    /// Removes the cards that were answered or passed as often as the budget allows
     /// today, and returns how often each card was answered today.
     fn drop_cards_at_cap(
         &mut self,
         cards: &mut Vec<Card>,
         budget: &DeckTimeBudget,
-    ) -> Result<HashMap<CardId, u32>> {
+    ) -> Result<HashMap<CardId, AnswersToday>> {
         let answers_today = self.answers_today_by_card()?;
-        let later_days = budget.max_reviews_per_card;
+        let later_days = budget.max_total_reviews_per_card;
         let first_day = budget.max_reviews_first_day.unwrap_or(later_days);
         let introduced_today = if first_day == later_days {
             HashSet::new()
@@ -1264,7 +1288,9 @@ impl Collection {
             } else {
                 later_days
             };
-            max_reviews == 0 || answers_today.get(&card.id).copied().unwrap_or(0) < max_reviews
+            let answers = answers_today.get(&card.id).copied().unwrap_or_default();
+            (max_reviews == 0 || answers.total < max_reviews)
+                && (budget.max_passes_per_card == 0 || answers.passes < budget.max_passes_per_card)
         });
         Ok(answers_today)
     }
@@ -1416,14 +1442,21 @@ impl Collection {
         Ok(NewLimits { remaining, chains })
     }
 
-    pub(crate) fn answers_today_by_card(&mut self) -> Result<HashMap<CardId, u32>> {
+    pub(crate) fn answers_today_by_card(&mut self) -> Result<HashMap<CardId, AnswersToday>> {
         let day_start = self.day_start_millis()?;
         self.storage
             .db
             .prepare(&format!(
-                "select r.cid, count() from revlog r where r.id >= ? and {STUDIED_CONDITION} group by r.cid"
+                "select r.cid, count(), sum(r.ease > 1) from revlog r
+                 where r.id >= ? and {STUDIED_CONDITION} group by r.cid"
             ))?
-            .query_map([day_start], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .query_map([day_start], |row| {
+                let answers = AnswersToday {
+                    total: row.get(1)?,
+                    passes: row.get(2)?,
+                };
+                Ok((row.get(0)?, answers))
+            })?
             .collect::<std::result::Result<_, _>>()
             .map_err(Into::into)
     }
@@ -1505,7 +1538,8 @@ mod test {
                 },
             )]
             .into(),
-            max_reviews_per_card: budget.max_reviews_per_card,
+            max_passes_per_card: budget.max_passes_per_card,
+            max_total_reviews_per_card: budget.max_total_reviews_per_card,
             min_dr: budget.min_dr,
             max_dr: budget.max_dr,
             ideal_min: budget.ideal_min,
@@ -1756,7 +1790,7 @@ mod test {
             parent.id,
             DeckTimeBudget {
                 max_dr: 100,
-                max_reviews_per_card: 1,
+                max_passes_per_card: 1,
                 ..Default::default()
             },
         );
@@ -1768,10 +1802,41 @@ mod test {
     }
 
     #[test]
+    fn fails_count_towards_the_total_cap_but_not_the_passes() -> Result<()> {
+        use RevlogReviewKind::*;
+        // the cards left once one has been failed and then passed today
+        let left = |max_passes_per_card, max_total_reviews_per_card| -> Result<usize> {
+            let mut col = Collection::new();
+            let deck = DeckAdder::new("Passes").add(&mut col);
+            let card = review_card(
+                &mut col,
+                deck.id,
+                &[(30, 3, Learning), (0, 1, Review), (0, 3, Relearning)],
+            );
+            let answers = col.answers_today_by_card()?[&card];
+            assert_eq!((answers.total, answers.passes), (2, 1));
+            let budget = DeckTimeBudget {
+                max_passes_per_card,
+                max_total_reviews_per_card,
+                ..Default::default()
+            };
+            let mut cards = col.cards_in_queues(&[deck.id], &REVIEW_QUEUES)?;
+            assert_eq!(cards.len(), 1);
+            col.drop_cards_at_cap(&mut cards, &budget)?;
+            Ok(cards.len())
+        };
+        assert_eq!(left(2, NO_REVIEW_CAP)?, 1);
+        assert_eq!(left(1, NO_REVIEW_CAP)?, 0);
+        assert_eq!(left(2, 3)?, 1);
+        assert_eq!(left(2, 2)?, 0);
+        Ok(())
+    }
+
+    #[test]
     fn limits_are_shared_by_all_decks() {
         let config: TimeBudgetConfig = serde_json::from_str(
             r#"{"decks": {"1": {"minutes": 65, "minDr": 10}, "2": {"enabled": false}},
-                "maxReviewsPerCard": 2, "maxDr": 90}"#,
+                "maxPassesPerCard": 2, "maxTotalReviewsPerCard": 4, "maxDr": 90}"#,
         )
         .unwrap();
         let budget = config.budget_for(DeckId(1), 0).unwrap();
@@ -1780,7 +1845,8 @@ mod test {
             DeckTimeBudget {
                 enabled: true,
                 minutes: 65,
-                max_reviews_per_card: 2,
+                max_passes_per_card: 2,
+                max_total_reviews_per_card: 4,
                 max_reviews_first_day: None,
                 // unset shared values use the defaults; older per-deck values
                 // are ignored
@@ -1805,12 +1871,12 @@ mod test {
         let config: TimeBudgetConfig = serde_json::from_str(
             r#"{"decks": {
                   "1": {"minutes": 30, "overrides": {
-                          "maxReviewsPerCard": 1, "minDr": 50, "idealMax": 85,
+                          "maxPassesPerCard": 1, "minDr": 50, "idealMax": 85,
                           "limitNewCards": false,
                           "order": ["new", "reReview"],
                           "weekdayMinutes": [13, 20, 20, 20, 20, 30, 30]}},
                   "2": {"minutes": 30}},
-                "maxReviewsPerCard": 2, "minDr": 60, "maxDr": 90}"#,
+                "maxPassesPerCard": 2, "minDr": 60, "maxDr": 90}"#,
         )
         .unwrap();
         // Monday: the deck's own limits, and Monday's time
@@ -1820,7 +1886,8 @@ mod test {
             DeckTimeBudget {
                 enabled: true,
                 minutes: 13,
-                max_reviews_per_card: 1,
+                max_passes_per_card: 1,
+                max_total_reviews_per_card: NO_REVIEW_CAP,
                 max_reviews_first_day: None,
                 min_dr: 50,
                 // unset: the shared maximum still applies
@@ -1839,7 +1906,7 @@ mod test {
         // a deck without overrides is unaffected
         let plain = config.budget_for(DeckId(2), 0).unwrap();
         assert_eq!(
-            (plain.minutes, plain.max_reviews_per_card, plain.min_dr),
+            (plain.minutes, plain.max_passes_per_card, plain.min_dr),
             (30, 2, 60)
         );
         assert_eq!(plain.ideal_band(), (80, 90));
@@ -1889,7 +1956,7 @@ mod test {
     fn overrides_are_kept_when_the_settings_are_written_back() {
         let json = r#"{"decks": {"1": {"enabled": true, "minutes": 30,
                        "overrides": {"minDr": 50, "weekdayMinutes": [13, 30]}}},
-                       "maxReviewsPerCard": 3, "minDr": 60, "maxDr": 95,
+                       "maxPassesPerCard": 3, "minDr": 60, "maxDr": 95,
                        "order": ["firstReview", "new", "reReview"],
                        "limitNewCards": true}"#;
         let config: TimeBudgetConfig = serde_json::from_str(json).unwrap();
@@ -1940,7 +2007,7 @@ mod test {
             deck.id,
             DeckTimeBudget {
                 max_dr: 100,
-                max_reviews_per_card: 1,
+                max_passes_per_card: 1,
                 ..Default::default()
             },
         );
