@@ -192,7 +192,7 @@ qt-misc-onboarding-minutes-later = You can change this per deck later.
 # Asked if no study time is set.
 qt-misc-onboarding-pull = How do you want due cards to be calculated with the neural net?
 qt-misc-onboarding-pull-once = Once, at the first session of the day
-qt-misc-onboarding-pull-once-help = Less accurate, but more predictable
+qt-misc-onboarding-pull-once-help = Less accurate but more predictable workload
 qt-misc-onboarding-pull-live = Update the due cards as I review within the day
 qt-misc-onboarding-pull-live-help = More accurate, but will change remaining card count within the day unpredictably
 # Asked after qt-misc-onboarding-pull, above a list of decks, each with a percentage.
