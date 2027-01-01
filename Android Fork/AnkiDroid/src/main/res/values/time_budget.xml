@@ -46,8 +46,8 @@
     <string name="time_budget_move_up">Move up</string>
     <string name="time_budget_move_down">Move down</string>
     <string name="time_budget_first_review">First daily review</string>
-    <string name="time_budget_new_cards">New cards</string>
-    <string name="time_budget_re_review">Re-reviews</string>
+    <string name="time_budget_new_cards">New cards (until max)</string>
+    <string name="time_budget_re_review">Re-review failed cards</string>
     <string name="time_budget_minutes_left">%d min</string>
     <string name="time_budget_time_left">Time left</string>
     <string name="time_budget_cards_below_target">Cards to study</string>

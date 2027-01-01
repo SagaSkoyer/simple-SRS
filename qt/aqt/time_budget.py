@@ -657,6 +657,34 @@ class TimeBudgetDialog(QDialog):
 
         parent_names = {name for deck in self.limits for name in deck.parent_names}
 
+        self.max_reviews = self._spin(1, 99, self.settings.max_reviews_per_card)
+        max_reviews_label = QLabel(tr.qt_misc_time_budget_max_reviews())
+        for widget in (max_reviews_label, self.max_reviews):
+            widget.setToolTip(tr.qt_misc_time_budget_help_max_reviews())
+        top = QFormLayout()
+        top.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        top.addRow(max_reviews_label, self.max_reviews)
+
+        # card order: drag to reorder
+        self.order = QListWidget(self)
+        self.order.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.order.setDefaultDropAction(Qt.DropAction.MoveAction)
+        for group in complete_order(self.settings.order):
+            item = QListWidgetItem(group_label(group))
+            item.setData(Qt.ItemDataRole.UserRole, group)
+            self.order.addItem(item)
+        self.order.setToolTip(tr.qt_misc_time_budget_order_help())
+        row_height = self.order.sizeHintForRow(0)
+        self.order.setFixedHeight(row_height * self.order.count() + 6)
+        self.order.setFixedWidth(self.order.sizeHintForColumn(0) + 40)
+        order_label = QLabel(tr.qt_misc_time_budget_order())
+        order_label.setToolTip(tr.qt_misc_time_budget_order_help())
+        top.addRow(order_label, self.order)
+        hint = QLabel(tr.qt_misc_time_budget_order_drag())
+        hint.setEnabled(False)
+        top.addRow("", hint)
+        layout.addLayout(top)
+
         self.table = QTableWidget(len(self.limits), 5, self)
         self.table.setHorizontalHeaderLabels(
             [
@@ -732,17 +760,11 @@ class TimeBudgetDialog(QDialog):
         note = QLabel(tr.qt_misc_time_budget_advanced_intro())
         note.setWordWrap(True)
         form.addRow(note)
-        self.max_reviews = self._spin(1, 99, self.settings.max_reviews_per_card)
         self.min_dr = self._spin(1, 99, self.settings.min_dr, "%")
         self.max_dr = self._spin(1, 100, self.settings.max_dr, "%")
         self.ideal_min = self._spin(1, 99, self.settings.ideal_min, "%")
         self.ideal_max = self._spin(1, 100, self.settings.ideal_max, "%")
         for label, spin, tip in (
-            (
-                tr.qt_misc_time_budget_max_reviews(),
-                self.max_reviews,
-                tr.qt_misc_time_budget_help_max_reviews(),
-            ),
             (
                 tr.qt_misc_time_budget_min_dr(),
                 self.min_dr,
@@ -775,25 +797,6 @@ class TimeBudgetDialog(QDialog):
             lambda checked: self.limits_off.setVisible(not checked),
         )
         form.addRow(self.limit_new_cards)
-
-        # card order: drag to reorder
-        self.order = QListWidget(self)
-        self.order.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
-        self.order.setDefaultDropAction(Qt.DropAction.MoveAction)
-        for group in complete_order(self.settings.order):
-            item = QListWidgetItem(group_label(group))
-            item.setData(Qt.ItemDataRole.UserRole, group)
-            self.order.addItem(item)
-        self.order.setToolTip(tr.qt_misc_time_budget_order_help())
-        row_height = self.order.sizeHintForRow(0)
-        self.order.setFixedHeight(row_height * self.order.count() + 6)
-        self.order.setFixedWidth(self.order.sizeHintForColumn(0) + 40)
-        order_label = QLabel(tr.qt_misc_time_budget_order())
-        order_label.setToolTip(tr.qt_misc_time_budget_order_help())
-        form.addRow(order_label, self.order)
-        hint = QLabel(tr.qt_misc_time_budget_order_drag())
-        hint.setEnabled(False)
-        form.addRow("", hint)
         layout.addWidget(self.advanced)
         self._set_advanced_visible(False)
 
