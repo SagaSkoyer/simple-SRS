@@ -40,24 +40,21 @@ def test_settings_round_trip_with_shared_limits() -> None:
         )
         assert load_settings(col) == TimeBudgetSettings(
             decks={parent: DeckBudget(enabled=True, minutes=65)},
-            max_passes_per_card=2,
+            max_passes_per_card=1,
             max_total_reviews_per_card=9999,
             min_dr=70,
             max_dr=95,
         )
         assert col.get_config("rwkvTimeBudget") == {
             "decks": {str(parent): {"enabled": True, "minutes": 65}},
-            "maxPassesPerCard": 2,
+            "maxPassesPerCard": 1,
             "maxTotalReviewsPerCard": 9999,
             "minDr": 70,
             "maxDr": 95,
             "idealMin": 80,
             "idealMax": 90,
             "order": ["firstReview", "new", "reReview"],
-            "limitNewCards": True,
         }
-        save_settings(col, TimeBudgetSettings(limit_new_cards=False))
-        assert not load_settings(col).limit_new_cards
     finally:
         col.close()
 
@@ -74,7 +71,6 @@ def test_deck_overrides_round_trip() -> None:
         overrides = DeckOverrides(
             min_dr=50,
             ideal_max=85,
-            limit_new_cards=False,
             order=["new", "reReview", "firstReview"],
             weekday_minutes=[13, 20, 20, 20, 20, 30, 30],
         )
@@ -85,7 +81,6 @@ def test_deck_overrides_round_trip() -> None:
         assert col.get_config("rwkvTimeBudget")["decks"][str(parent)]["overrides"] == {
             "minDr": 50,
             "idealMax": 85,
-            "limitNewCards": False,
             "order": ["new", "reReview", "firstReview"],
             "weekdayMinutes": [13, 20, 20, 20, 20, 30, 30],
         }

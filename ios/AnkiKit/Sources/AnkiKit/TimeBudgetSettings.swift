@@ -46,7 +46,6 @@ public struct DeckOverrides: Equatable, Sendable {
     public var maxDR: Int?
     public var idealMin: Int?
     public var idealMax: Int?
-    public var limitNewCards: Bool?
     public var order: [CardGroup]?
     /// Minutes for each day of the week, Monday first.
     public var weekdayMinutes: [Int]?
@@ -66,7 +65,6 @@ public struct DeckOverrides: Equatable, Sendable {
         maxDR = take("maxDr")?.int
         idealMin = take("idealMin")?.int
         idealMax = take("idealMax")?.int
-        limitNewCards = take("limitNewCards")?.bool
         order = CardGroup.order(from: take("order"))
         if let days = take("weekdayMinutes")?.array?.prefix(7) {
             let minutes = days.compactMap(\.int)
@@ -82,7 +80,6 @@ public struct DeckOverrides: Equatable, Sendable {
         out["maxDr"] = maxDR.map { JSONValue($0) }
         out["idealMin"] = idealMin.map { JSONValue($0) }
         out["idealMax"] = idealMax.map { JSONValue($0) }
-        out["limitNewCards"] = limitNewCards.map { JSONValue($0) }
         out["order"] = order.map { .array($0.map { .string($0.rawValue) }) }
         out["weekdayMinutes"] = weekdayMinutes.map { .array($0.map { JSONValue($0) }) }
         return out
@@ -122,7 +119,7 @@ public struct TimeBudgetSettings: Equatable, Sendable {
     public static let maxNewPerDay = 9999
 
     public var decks: [Int64: DeckBudget] = [:]
-    public var maxPassesPerCard = 2
+    public var maxPassesPerCard = 1
     /// Only set on desktop, and kept when saving here. 9999 is no cap.
     public var maxTotalReviewsPerCard = 9999
     public var minDR = 60
@@ -130,7 +127,6 @@ public struct TimeBudgetSettings: Equatable, Sendable {
     public var idealMin = 80
     public var idealMax = 90
     public var order = CardGroup.allCases
-    public var limitNewCards = true
 
     public init() {}
 
@@ -150,7 +146,6 @@ public struct TimeBudgetSettings: Equatable, Sendable {
         idealMin = json["idealMin"]?.int ?? idealMin
         idealMax = json["idealMax"]?.int ?? idealMax
         order = CardGroup.order(from: json["order"]) ?? order
-        limitNewCards = json["limitNewCards"]?.bool ?? limitNewCards
     }
 
     var json: JSONValue {
@@ -173,7 +168,6 @@ public struct TimeBudgetSettings: Equatable, Sendable {
             "idealMin": JSONValue(idealMin),
             "idealMax": JSONValue(idealMax),
             "order": .array(order.map { .string($0.rawValue) }),
-            "limitNewCards": .bool(limitNewCards),
         ])
     }
 

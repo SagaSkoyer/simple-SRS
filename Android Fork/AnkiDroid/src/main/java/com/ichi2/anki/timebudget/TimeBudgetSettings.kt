@@ -19,7 +19,7 @@ import org.json.JSONObject
 const val CONFIG_KEY = "rwkvTimeBudget"
 
 const val DEFAULT_MINUTES = 30
-const val DEFAULT_MAX_PASSES_PER_CARD = 2
+const val DEFAULT_MAX_PASSES_PER_CARD = 1
 const val DEFAULT_MIN_DR = 60
 const val DEFAULT_MAX_DR = 95
 const val DEFAULT_IDEAL_MIN = 80
@@ -72,7 +72,6 @@ data class DeckOverrides(
     val maxDr: Int? = null,
     val idealMin: Int? = null,
     val idealMax: Int? = null,
-    val limitNewCards: Boolean? = null,
     /** Which group of cards this deck shows first. */
     val order: List<CardGroup>? = null,
     /**
@@ -89,7 +88,6 @@ data class DeckOverrides(
             maxDr != null ||
             idealMin != null ||
             idealMax != null ||
-            limitNewCards != null ||
             order != null ||
             weekdayMinutes != null
 
@@ -113,7 +111,6 @@ data class DeckOverrides(
         maxDr?.let { out.put("maxDr", it) }
         idealMin?.let { out.put("idealMin", it) }
         idealMax?.let { out.put("idealMax", it) }
-        limitNewCards?.let { out.put("limitNewCards", it) }
         order?.let { groups -> out.put("order", JSONArray(groups.map { it.key })) }
         weekdayMinutes?.let { out.put("weekdayMinutes", JSONArray(it)) }
         return out
@@ -127,7 +124,6 @@ data class DeckOverrides(
                 "maxDr",
                 "idealMin",
                 "idealMax",
-                "limitNewCards",
                 "order",
                 "weekdayMinutes",
             )
@@ -143,7 +139,6 @@ data class DeckOverrides(
                 maxDr = data.optIntOrNull("maxDr"),
                 idealMin = data.optIntOrNull("idealMin"),
                 idealMax = data.optIntOrNull("idealMax"),
-                limitNewCards = if (data.isNull("limitNewCards")) null else data.optBoolean("limitNewCards"),
                 order =
                     data.optJSONArray("order")?.let { array ->
                         CardGroup.completeOrder(
@@ -199,8 +194,6 @@ data class TimeBudgetSettings(
     val idealMin: Int = DEFAULT_IDEAL_MIN,
     val idealMax: Int = DEFAULT_IDEAL_MAX,
     val order: List<CardGroup> = CardGroup.DEFAULT_ORDER,
-    /** Stop new cards at the daily new card limits of the deck and its subdecks. */
-    val limitNewCards: Boolean = true,
 ) {
     /**
      * Writes these settings into [original], so keys this version does not know about (eg.
@@ -224,7 +217,6 @@ data class TimeBudgetSettings(
             .put("idealMin", idealMin)
             .put("idealMax", idealMax)
             .put("order", JSONArray(order.map { it.key }))
-            .put("limitNewCards", limitNewCards)
     }
 
     companion object {
@@ -254,7 +246,6 @@ data class TimeBudgetSettings(
                 idealMin = data.optInt("idealMin", DEFAULT_IDEAL_MIN),
                 idealMax = data.optInt("idealMax", DEFAULT_IDEAL_MAX),
                 order = CardGroup.completeOrder(order),
-                limitNewCards = data.optBoolean("limitNewCards", true),
             )
         }
     }

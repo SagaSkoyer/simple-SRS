@@ -201,9 +201,6 @@ private struct SharedSettings: View {
         Helped(tr.qtMiscTimeBudgetHelpIdealMax()) {
             NumberRow(title: tr.qtMiscTimeBudgetIdealMax(), value: $settings.idealMax, range: 0...100)
         }
-        Helped(tr.qtMiscTimeBudgetHelpLimitNewCards()) {
-            Toggle(tr.qtMiscTimeBudgetLimitNewCards(), isOn: $settings.limitNewCards)
-        }
         Helped(tr.qtMiscTimeBudgetOrderHelp()) {
             OrderEditor(order: $settings.order)
         }
@@ -282,7 +279,7 @@ private struct DeckBudgetView: View {
                 }
             }
             if let index = limits.firstIndex(where: { $0.id == deck.id }) {
-                NewLimitSection(limits: $limits, index: index, settings: settings)
+                NewLimitSection(limits: $limits, index: index)
             }
             if budget.enabled {
                 Section {
@@ -296,9 +293,6 @@ private struct DeckBudgetView: View {
                     number(tr.qtMiscTimeBudgetMaxDr(), \.maxDR, settings.maxDR, 0...100)
                     number(tr.qtMiscTimeBudgetIdealMin(), \.idealMin, settings.idealMin, 0...100)
                     number(tr.qtMiscTimeBudgetIdealMax(), \.idealMax, settings.idealMax, 0...100)
-                    override(tr.qtMiscTimeBudgetLimitNewCards(), \.limitNewCards, settings.limitNewCards) {
-                        Toggle(tr.qtMiscTimeBudgetLimitNewCards(), isOn: $0).labelsHidden()
-                    }
                     override(tr.qtMiscTimeBudgetOrder(), \.order, settings.order) {
                         OrderEditor(order: $0)
                     }
@@ -371,7 +365,6 @@ private struct NewLimitSection: View {
     @Environment(AppModel.self) private var model
     @Binding var limits: [DeckNewLimit]
     let index: Int
-    let settings: TimeBudgetSettings
 
     var body: some View {
         let tr = model.tr
@@ -407,10 +400,6 @@ private struct NewLimitSection: View {
             notes.append(
                 tr.qtMiscTimeBudgetNewLimitCapped(
                     limit: String(parent.limit), deck: parent.deck.name))
-        }
-        if !settings.limitNewCards {
-            notes.append(
-                tr.qtMiscTimeBudgetNewLimitsOff(setting: tr.qtMiscTimeBudgetLimitNewCards()))
         }
         return notes.map(\.withoutIsolation)
     }

@@ -24,12 +24,10 @@
 //! card is shown, whatever its recall, unless the user continues.
 //!
 //! New cards are shown while time is left, up to the daily new card limits
-//! of the deck and its subdecks if `limit_new_cards` is set. Once the goal is
-//! reached, the user may continue for the rest of the day
+//! of the deck and its subdecks. Once the goal is reached, the user may continue for the rest of the day
 //! ([Collection::continue_time_budget]): reviews are then shown whatever
 //! their recall, lowest first, so each card studied has a higher recall than
-//! the last. New cards stay within their limits: with `limit_new_cards`, the
-//! rest of the day's limit; without it, none (time was their only limit).
+//! the last. New cards stay within the rest of the day's limits.
 //!
 //! The endless mode ([ENDLESS_MODE_KEY]) is a switch that overrides all of
 //! the above, and the settings of decks without a budget, while it is on:
@@ -150,9 +148,6 @@ pub(crate) struct TimeBudgetConfig {
     pub ideal_max: u32,
     /// Which group of cards is shown first.
     pub order: Vec<CardGroup>,
-    /// Stop introducing new cards at the daily new card limits of the deck
-    /// and its subdecks. Otherwise new cards are only limited by time.
-    pub limit_new_cards: bool,
     /// Stored under a key of its own.
     #[serde(skip)]
     pub setup: StudySetup,
@@ -197,7 +192,6 @@ impl Default for TimeBudgetConfig {
             ideal_min: defaults.ideal_min,
             ideal_max: defaults.ideal_max,
             order: DEFAULT_ORDER.to_vec(),
-            limit_new_cards: defaults.limit_new_cards,
             setup: StudySetup::default(),
         }
     }
@@ -242,8 +236,6 @@ pub(crate) struct DeckOverrides {
     pub ideal_min: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ideal_max: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub limit_new_cards: Option<bool>,
     /// Which group of cards this deck shows first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<Vec<CardGroup>>,
@@ -301,7 +293,6 @@ impl TimeBudgetConfig {
             ideal_min: overrides.ideal_min.unwrap_or(self.ideal_min),
             ideal_max: overrides.ideal_max.unwrap_or(self.ideal_max),
             order: complete_order(overrides.order.as_deref().unwrap_or(&self.order)),
-            limit_new_cards: overrides.limit_new_cards.unwrap_or(self.limit_new_cards),
             max_reviews_first_day: None,
             endless: false,
         })
@@ -341,8 +332,6 @@ pub(crate) struct DeckTimeBudget {
     pub ideal_min: u32,
     pub ideal_max: u32,
     pub order: Vec<CardGroup>,
-    /// New cards stop at the daily new card limits.
-    pub limit_new_cards: bool,
     /// Not a budget: reviews never end, lowest predicted recall first.
     pub endless: bool,
 }
@@ -352,7 +341,7 @@ impl Default for DeckTimeBudget {
         Self {
             enabled: true,
             minutes: 30,
-            max_passes_per_card: 2,
+            max_passes_per_card: 1,
             max_total_reviews_per_card: NO_REVIEW_CAP,
             max_reviews_first_day: None,
             min_dr: 60,
@@ -360,7 +349,6 @@ impl Default for DeckTimeBudget {
             ideal_min: 80,
             ideal_max: 90,
             order: DEFAULT_ORDER.to_vec(),
-            limit_new_cards: true,
             endless: false,
         }
     }
@@ -511,10 +499,9 @@ impl SessionState {
         budget.minutes == 0 && !self.continued
     }
 
-    /// New cards are introduced while time is left, and once continued only
-    /// within the daily new card limits.
-    fn new_allowed(&self, budget: &DeckTimeBudget) -> bool {
-        self.remaining_secs > 0 || (self.continued && budget.limit_new_cards)
+    /// New cards are introduced while time is left, and once continued.
+    fn new_allowed(&self) -> bool {
+        self.remaining_secs > 0 || self.continued
     }
 
     /// The recall below which reviews are shown: any recall once continued,
@@ -847,7 +834,7 @@ impl Collection {
             let deck_id = active.root.id;
             let session = self.time_budget_session(&active)?;
             let threshold = session.threshold(&active.budget);
-            let new_allowed = session.new_allowed(&active.budget);
+            let new_allowed = session.new_allowed();
             let done = check_done
                 && (session.skipped(&active.budget)
                     || !self
@@ -937,7 +924,7 @@ impl Collection {
         self.state.card_queues = None;
         let session = self.time_budget_session(active)?;
         let threshold = session.threshold(&active.budget);
-        let new_allowed = session.new_allowed(&active.budget);
+        let new_allowed = session.new_allowed();
         let day = self.timing_today()?.days_elapsed;
 
         let mut refilled = false;
@@ -1036,7 +1023,7 @@ impl Collection {
         let selected = select_candidates(
             candidates,
             session.threshold(&active.budget),
-            session.new_allowed(&active.budget),
+            session.new_allowed(),
             &active.budget.order,
             last_answered,
         );
@@ -1224,7 +1211,7 @@ impl Collection {
         let new_cards = if active.budget.endless {
             vec![]
         } else {
-            self.time_budget_new_cards(&study_deck, &ids, active.budget.limit_new_cards)?
+            self.time_budget_new_cards(&study_deck, &ids)?
         };
         if cards.is_empty() {
             return Ok(new_cards);
@@ -1375,14 +1362,13 @@ impl Collection {
         self.instant_history()?.predict(&queries, &timing)
     }
 
-    /// New cards of the study deck's tree in due (position) order. With
-    /// `limited`, only as many as the daily new card limits of the study
-    /// deck and of each subdeck allow (the review limit does not apply).
+    /// New cards of the study deck's tree in due (position) order: as
+    /// many as the daily new card limits of the study deck and of each
+    /// subdeck allow (the review limit does not apply).
     fn time_budget_new_cards(
         &mut self,
         study_deck: &Deck,
         deck_ids_sql: &str,
-        limited: bool,
     ) -> Result<Vec<Candidate>> {
         let cards: Vec<(CardId, DeckId)> = self
             .storage
@@ -1394,13 +1380,8 @@ impl Collection {
             ))?
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<std::result::Result<_, _>>()?;
-        let card_ids = if limited {
-            let limits = self.time_budget_new_limits(study_deck)?;
-            within_new_limits(cards, limits)
-        } else {
-            cards.into_iter().map(|(card_id, _)| card_id).collect()
-        };
-        Ok(card_ids
+        let limits = self.time_budget_new_limits(study_deck)?;
+        Ok(within_new_limits(cards, limits)
             .into_iter()
             .map(|card_id| Candidate {
                 card_id,
@@ -1545,7 +1526,6 @@ mod test {
             ideal_min: budget.ideal_min,
             ideal_max: budget.ideal_max,
             order: budget.order,
-            limit_new_cards: budget.limit_new_cards,
             setup: StudySetup::default(),
         };
         col.set_config(TIME_BUDGET_CONFIG_KEY, &config).unwrap();
@@ -1855,7 +1835,6 @@ mod test {
                 ideal_min: 80,
                 ideal_max: 90,
                 order: DEFAULT_ORDER.to_vec(),
-                limit_new_cards: true,
                 endless: false,
             }
         );
@@ -1872,7 +1851,6 @@ mod test {
             r#"{"decks": {
                   "1": {"minutes": 30, "overrides": {
                           "maxPassesPerCard": 1, "minDr": 50, "idealMax": 85,
-                          "limitNewCards": false,
                           "order": ["new", "reReview"],
                           "weekdayMinutes": [13, 20, 20, 20, 20, 30, 30]}},
                   "2": {"minutes": 30}},
@@ -1897,7 +1875,6 @@ mod test {
                 ideal_max: 85,
                 // the deck's own order, with the group it leaves out last
                 order: vec![CardGroup::New, CardGroup::ReReview, CardGroup::FirstReview],
-                limit_new_cards: false,
                 endless: false,
             }
         );
@@ -1957,8 +1934,7 @@ mod test {
         let json = r#"{"decks": {"1": {"enabled": true, "minutes": 30,
                        "overrides": {"minDr": 50, "weekdayMinutes": [13, 30]}}},
                        "maxPassesPerCard": 3, "minDr": 60, "maxDr": 95,
-                       "order": ["firstReview", "new", "reReview"],
-                       "limitNewCards": true}"#;
+                       "order": ["firstReview", "new", "reReview"]}"#;
         let config: TimeBudgetConfig = serde_json::from_str(json).unwrap();
         let written: TimeBudgetConfig =
             serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
@@ -2062,17 +2038,8 @@ mod test {
         col.set_current_deck(deck.id)?;
         let mut budget = DeckTimeBudget {
             max_dr: 100,
-            limit_new_cards: false,
             ..Default::default()
         };
-        // without the new card limit, every new card while time is left
-        set_budget(&mut col, deck.id, budget.clone());
-        assert_eq!(
-            queued_ids(&mut col),
-            vec![review, new_cards[0], new_cards[1], new_cards[2]]
-        );
-
-        budget.limit_new_cards = true;
         set_budget(&mut col, deck.id, budget.clone());
         // first reviews, then at most two new cards in deck order
         let queue = col.get_queued_cards(100, false)?;
@@ -2110,7 +2077,6 @@ mod test {
             &mut col,
             parent.id,
             DeckTimeBudget {
-                limit_new_cards: true,
                 ..Default::default()
             },
         );
@@ -2257,7 +2223,6 @@ mod test {
             minutes: 1,
             min_dr: 10,
             max_dr: 20,
-            limit_new_cards: false,
             ..Default::default()
         };
         set_budget(&mut col, deck.id, budget.clone());
@@ -2289,26 +2254,15 @@ mod test {
             (Some(0.1), Some(0.2))
         );
 
-        // continuing shows the review whatever its recall; time was the new
-        // card's only limit, so it is not shown
+        // continuing shows the review whatever its recall, and new cards
+        // within the deck's limit
         col.continue_time_budget()?;
-        assert_eq!(queued_ids(&mut col), vec![review]);
+        assert_eq!(queued_ids(&mut col), vec![review, new_card]);
         let congrats = col.congrats_info()?.time_budget.unwrap();
         assert!(congrats.continued && congrats.lowest_recall.is_none());
         assert!(congrats.retention_over_time.is_none());
         let status = col.time_budget_status(true)?;
         assert!(status.decks[0].continued && !status.decks[0].done);
-
-        // with the new card limit, new cards continue within it
-        set_budget(
-            &mut col,
-            deck.id,
-            DeckTimeBudget {
-                limit_new_cards: true,
-                ..budget
-            },
-        );
-        assert_eq!(queued_ids(&mut col), vec![review, new_card]);
         Ok(())
     }
 
@@ -2377,6 +2331,8 @@ mod test {
             minutes: 1,
             max_dr: 100,
             min_dr: 0,
+            // the card is passed once below
+            max_passes_per_card: 2,
             ..Default::default()
         };
         set_budget(&mut col, deck.id, budget.clone());

@@ -16,9 +16,8 @@ that, the app has:
   shown (and after the first sync, if logging in, without asking whether you have used Anki). They are skipped if the collection was already
   set up on another device, and can be answered again from the deck list's menu.
 - **RWKV Time Budgets** in the deck list's menu (⋮) and in each deck's long-press menu: minutes
-  per day for each top-level deck, new cards per day for each deck and subdeck, and, under advanced settings, max passing re-reviews per card per day,
-  minimum/maximum DR, the card order and whether new cards stop at the deck's (and subdecks')
-  daily new card limit. The settings are stored in the collection (config key
+  per day for each top-level deck, new cards per day for each deck and subdeck, and, under advanced settings, max correct reviews per card per day,
+  minimum/maximum DR and the card order. The settings are stored in the collection (config key
   `rwkvTimeBudget`), so they sync through AnkiWeb with the desktop app.
 - **Deck list**: decks with a budget show the minutes left instead of the due counts, and 0 min
   once nothing is left today (worked out in the background, as on the desktop).

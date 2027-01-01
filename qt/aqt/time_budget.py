@@ -36,7 +36,7 @@ STUDY_SETUP_KEY = "studySetup"
 
 DEFAULT_MINUTES = 30
 MAX_MINUTES = 24 * 60
-DEFAULT_MAX_PASSES_PER_CARD = 2
+DEFAULT_MAX_PASSES_PER_CARD = 1
 # stored for no cap on the total reviews of a card, which is shown as ∞
 NO_REVIEW_CAP = 9999
 DEFAULT_MIN_DR = 60
@@ -88,7 +88,6 @@ class DeckOverrides:
             "maxDr",
             "idealMin",
             "idealMax",
-            "limitNewCards",
             "order",
             "weekdayMinutes",
         }
@@ -99,7 +98,6 @@ class DeckOverrides:
     max_dr: int | None = None
     ideal_min: int | None = None
     ideal_max: int | None = None
-    limit_new_cards: bool | None = None
     # which group of cards this deck shows first
     order: list[str] | None = None
     # study time for each day of the week, Monday first, in place of the
@@ -120,7 +118,6 @@ class DeckOverrides:
                 self.max_dr,
                 self.ideal_min,
                 self.ideal_max,
-                self.limit_new_cards,
                 self.order,
                 self.weekday_minutes,
             )
@@ -141,7 +138,6 @@ class DeckOverrides:
                 weekday_minutes = [int(value) for value in minutes[:WEEKDAYS]]
             except (TypeError, ValueError):
                 weekday_minutes = None
-        limit = data.get("limitNewCards")
         order = data.get("order")
         return cls(
             max_passes_per_card=number("maxPassesPerCard"),
@@ -149,7 +145,6 @@ class DeckOverrides:
             max_dr=number("maxDr"),
             ideal_min=number("idealMin"),
             ideal_max=number("idealMax"),
-            limit_new_cards=None if limit is None else bool(limit),
             order=complete_order(order) if isinstance(order, list) else None,
             weekday_minutes=weekday_minutes,
             unknown={
@@ -168,7 +163,6 @@ class DeckOverrides:
             ("maxDr", self.max_dr),
             ("idealMin", self.ideal_min),
             ("idealMax", self.ideal_max),
-            ("limitNewCards", self.limit_new_cards),
             ("order", self.order),
             ("weekdayMinutes", self.weekday_minutes),
         ):
@@ -206,8 +200,6 @@ class TimeBudgetSettings:
     ideal_min: int = DEFAULT_IDEAL_MIN
     ideal_max: int = DEFAULT_IDEAL_MAX
     order: list[str] = field(default_factory=lambda: list(DEFAULT_ORDER))
-    # stop new cards at the daily new card limits of the deck and subdecks
-    limit_new_cards: bool = True
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> TimeBudgetSettings:
@@ -235,7 +227,6 @@ class TimeBudgetSettings:
             ideal_min=int(data.get("idealMin", default.ideal_min)),
             ideal_max=int(data.get("idealMax", default.ideal_max)),
             order=complete_order(data.get("order") or []),
-            limit_new_cards=bool(data.get("limitNewCards", default.limit_new_cards)),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -255,7 +246,6 @@ class TimeBudgetSettings:
             "idealMin": self.ideal_min,
             "idealMax": self.ideal_max,
             "order": self.order,
-            "limitNewCards": self.limit_new_cards,
         }
 
 
@@ -793,13 +783,6 @@ class TimeBudgetDialog(QDialog):
         self._show_limits()
         self._set_expanded(set())
         layout.addWidget(self.table, 1)
-        self.limits_off = QLabel(
-            tr.qt_misc_time_budget_new_limits_off(
-                setting=tr.qt_misc_time_budget_limit_new_cards()
-            )
-        )
-        self.limits_off.setWordWrap(True)
-        layout.addWidget(self.limits_off)
 
         self.advanced_toggle = QToolButton(self)
         self.advanced_toggle.setCheckable(True)
@@ -844,15 +827,6 @@ class TimeBudgetDialog(QDialog):
         ):
             spin.setToolTip(tip)
             form.addRow(label, spin)
-        self.limit_new_cards = QCheckBox(tr.qt_misc_time_budget_limit_new_cards(), self)
-        self.limit_new_cards.setChecked(self.settings.limit_new_cards)
-        self.limit_new_cards.setToolTip(tr.qt_misc_time_budget_help_limit_new_cards())
-        self.limits_off.setVisible(not self.settings.limit_new_cards)
-        qconnect(
-            self.limit_new_cards.toggled,
-            lambda checked: self.limits_off.setVisible(not checked),
-        )
-        form.addRow(self.limit_new_cards)
         layout.addWidget(self.advanced)
         self._set_advanced_visible(False)
 
@@ -1088,7 +1062,6 @@ class TimeBudgetDialog(QDialog):
             ideal_min=self.ideal_min.value(),
             ideal_max=self.ideal_max.value(),
             order=self.selected_order(),
-            limit_new_cards=self.limit_new_cards.isChecked(),
         )
 
     def _show_overrides(self, index: int) -> None:
@@ -1197,7 +1170,6 @@ class TimeBudgetDialog(QDialog):
             ideal_min=self.ideal_min.value(),
             ideal_max=self.ideal_max.value(),
             order=self.selected_order(),
-            limit_new_cards=self.limit_new_cards.isChecked(),
         )
 
     def accept(self) -> None:
@@ -1308,22 +1280,6 @@ class DeckOverridesPage(QWidget):
             100,
             "%",
         )
-
-        self.override_limit_new_cards = QCheckBox(
-            tr.qt_misc_time_budget_limit_new_cards(), self
-        )
-        self.override_limit_new_cards.setChecked(overrides.limit_new_cards is not None)
-        self.limit_new_cards = QCheckBox(self)
-        self.limit_new_cards.setChecked(
-            shared.limit_new_cards
-            if overrides.limit_new_cards is None
-            else overrides.limit_new_cards
-        )
-        for widget in (self.override_limit_new_cards, self.limit_new_cards):
-            widget.setToolTip(tr.qt_misc_time_budget_help_limit_new_cards())
-        self.limit_new_cards.setEnabled(self.override_limit_new_cards.isChecked())
-        qconnect(self.override_limit_new_cards.toggled, self.limit_new_cards.setEnabled)
-        form.addRow(self.override_limit_new_cards, self.limit_new_cards)
 
         # an order of its own: drag to reorder, as in the shared settings
         self.override_order = QCheckBox(tr.qt_misc_time_budget_order(), self)
@@ -1467,11 +1423,6 @@ class DeckOverridesPage(QWidget):
             ),
             ideal_max=(
                 self.ideal_max.value() if self.override_ideal_max.isChecked() else None
-            ),
-            limit_new_cards=(
-                self.limit_new_cards.isChecked()
-                if self.override_limit_new_cards.isChecked()
-                else None
             ),
             order=self.selected_order() if self.override_order.isChecked() else None,
             weekday_minutes=(

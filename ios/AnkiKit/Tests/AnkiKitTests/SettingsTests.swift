@@ -16,7 +16,6 @@ final class SettingsTests: CollectionTestCase {
         settings.decks[1] = deck
         settings.maxDR = 97
         settings.order = [.newCards, .reReview, .firstReview]
-        settings.limitNewCards = false
 
         try backend.save(settings)
         XCTAssertEqual(try backend.timeBudgetSettings(), settings)

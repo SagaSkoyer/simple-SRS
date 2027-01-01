@@ -104,10 +104,8 @@ qt-misc-time-budget-new-limit-use-preset = Use preset ({ $limit })
 # Shown below the limit of a subdeck when a deck above it ($deck) has a lower one.
 qt-misc-time-budget-new-limit-capped = Capped at { $limit } by { $deck }
 qt-misc-time-budget-new-limit-today = Today only: { $limit }
-# $setting is the label of the "Respect deck new card limit" setting.
-qt-misc-time-budget-new-limits-off = "{ $setting }" is off, so these maximums don't limit time based study.
 qt-misc-time-budget-toggle-subdecks = Show or hide the subdecks of { $deck }
-qt-misc-time-budget-max-reviews = Max passing re-reviews per card per day
+qt-misc-time-budget-max-reviews = Max correct reviews per card per day (pass count)
 # The number field shows ∞ if there is no cap.
 qt-misc-time-budget-max-total-reviews = Cap total reviews per card per day (including fails)
 qt-misc-time-budget-min-dr = Minimum DR %
@@ -128,8 +126,6 @@ qt-misc-time-budget-advanced-intro = These apply to all decks studied by time.
 qt-misc-time-budget-order = Card order
 qt-misc-time-budget-order-drag = Drag to reorder.
 qt-misc-time-budget-order-help = Drag to choose which cards are shown first. Reviews are shown lowest predicted recall first; new cards follow the deck's order, and are only shown while time is left.
-qt-misc-time-budget-limit-new-cards = Respect deck new card limit
-qt-misc-time-budget-help-limit-new-cards = Stop showing new cards once the daily new card limit of the deck (or a subdeck) is reached. Otherwise new cards are only limited by time.
 qt-misc-time-budget-first-review = First daily review
 qt-misc-time-budget-new-cards = New cards (until max)
 qt-misc-time-budget-re-review = Re-review failed cards

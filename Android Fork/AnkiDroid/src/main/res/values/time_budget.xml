@@ -13,10 +13,9 @@
     <string name="time_budget_new_limit_use_preset">Use preset (%d)</string>
     <string name="time_budget_new_limit_capped">Capped at %1$d by %2$s</string>
     <string name="time_budget_new_limit_today">Today only: %d</string>
-    <string name="time_budget_new_limits_off">“%s” is off, so these maximums don\'t limit time based study.</string>
     <string name="time_budget_show_subdecks">Show the subdecks of %s</string>
     <string name="time_budget_hide_subdecks">Hide the subdecks of %s</string>
-    <string name="time_budget_max_reviews">Max passing re-reviews per card per day</string>
+    <string name="time_budget_max_reviews">Max correct reviews per card per day (pass count)</string>
     <string name="time_budget_min_dr">Minimum DR %</string>
     <string name="time_budget_max_dr">Maximum DR %</string>
     <string name="time_budget_help_max_reviews">A card passed this many times today (any answer but Again) is not shown again today.</string>
@@ -34,8 +33,6 @@
     <string name="time_budget_advanced_intro">These apply to all enabled decks.</string>
     <string name="time_budget_order">Card order</string>
     <string name="time_budget_order_help">Choose which cards are shown first. Reviews are shown lowest predicted recall first; new cards follow the deck\'s order, and are only shown while time is left.</string>
-    <string name="time_budget_limit_new_cards">Respect deck new card limit</string>
-    <string name="time_budget_help_limit_new_cards">Stop showing new cards once the daily new card limit of the deck (or a subdeck) is reached. Otherwise new cards are only limited by time.</string>
     <string name="time_budget_overrides_for">Deck overrides: %s</string>
     <string name="time_budget_overrides_open">Deck overrides for %s</string>
     <string name="time_budget_overrides_intro">Ticked settings replace the shared ones for this deck. The rest follow the shared settings.</string>

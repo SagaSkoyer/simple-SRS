@@ -84,8 +84,6 @@ private class DeckOverridesPage(
     private lateinit var maxDr: OverrideRow
     private lateinit var idealMin: OverrideRow
     private lateinit var idealMax: OverrideRow
-    private lateinit var overrideLimitNewCards: CheckBox
-    private lateinit var limitNewCards: CheckBox
     private lateinit var overrideOrder: CheckBox
     private lateinit var orderList: LinearLayout
     private lateinit var overrideWeekdayMinutes: CheckBox
@@ -142,24 +140,6 @@ private class DeckOverridesPage(
         for (setting in listOf(maxReviews, minDr, maxDr, idealMin, idealMax)) {
             content.addView(setting.view)
         }
-
-        // the tickbox carries the setting's name, and the checkbox beside it holds its value
-        overrideLimitNewCards =
-            CheckBox(context).apply {
-                setText(R.string.time_budget_limit_new_cards)
-                isChecked = overrides.limitNewCards != null
-            }
-        limitNewCards =
-            CheckBox(context).apply {
-                isChecked = overrides.limitNewCards ?: shared.limitNewCards
-                contentDescription = context.getString(R.string.time_budget_limit_new_cards)
-            }
-        val limitRow = context.row()
-        limitRow.addView(overrideLimitNewCards, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        limitRow.addView(limitNewCards, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        content.addView(limitRow)
-        content.addView(context.helpText(R.string.time_budget_help_limit_new_cards))
-        follow(overrideLimitNewCards) { ticked -> fade(ticked, limitNewCards) }
 
         // an order of its own, moved with the same buttons as the shared one
         overrideOrder =
@@ -297,7 +277,6 @@ private class DeckOverridesPage(
             maxDr = maxDrValue.value,
             idealMin = idealMinValue.value,
             idealMax = idealMaxValue.value,
-            limitNewCards = if (overrideLimitNewCards.isChecked) limitNewCards.isChecked else null,
             order = if (overrideOrder.isChecked) CardGroup.completeOrder(order) else null,
             weekdayMinutes = week,
             // keys a newer version of the fork set, which this dialog does not show

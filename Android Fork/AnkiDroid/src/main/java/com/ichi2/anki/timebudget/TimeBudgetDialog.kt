@@ -88,7 +88,6 @@ private class TimeBudgetDialog(
     private lateinit var maxDr: EditText
     private lateinit var idealMin: EditText
     private lateinit var idealMax: EditText
-    private lateinit var limitNewCards: CheckBox
     private lateinit var orderList: LinearLayout
     private val order = settings.order.toMutableList()
 
@@ -145,16 +144,6 @@ private class TimeBudgetDialog(
         for ((did, _) in decks) updateRow(did)
         showLimits()
         setExpanded(emptySet())
-        val limitsOff =
-            context.paragraph(
-                context.getString(
-                    R.string.time_budget_new_limits_off,
-                    context.getString(R.string.time_budget_limit_new_cards),
-                ),
-            )
-        limitsOff.isVisible = !settings.limitNewCards
-        content.addView(limitsOff)
-
         advancedToggle =
             TextView(context).apply {
                 setPadding(0, padding, 0, padding / 2)
@@ -203,15 +192,6 @@ private class TimeBudgetDialog(
                 idealMax,
             ),
         )
-        limitNewCards =
-            CheckBox(context).apply {
-                setText(R.string.time_budget_limit_new_cards)
-                isChecked = settings.limitNewCards
-                setOnCheckedChangeListener { _, checked -> limitsOff.isVisible = !checked }
-            }
-        advanced.addView(limitNewCards)
-        advanced.addView(context.helpText(R.string.time_budget_help_limit_new_cards))
-
         advanced.addView(
             context.paragraph(context.getString(R.string.time_budget_order)).apply {
                 setPadding(0, padding, 0, 0)
@@ -460,7 +440,6 @@ private class TimeBudgetDialog(
             idealMin = idealMin.intOr(settings.idealMin, 1, IDEAL_MIN_LIMIT),
             idealMax = idealMax.intOr(settings.idealMax, 1, IDEAL_MAX_LIMIT),
             order = CardGroup.completeOrder(order),
-            limitNewCards = limitNewCards.isChecked,
         )
 
     /** The deck's single daily time, which seeds the week's times until they are set. */
@@ -577,7 +556,6 @@ private class TimeBudgetDialog(
             idealMin = idealMinValue,
             idealMax = idealMaxValue,
             order = CardGroup.completeOrder(order),
-            limitNewCards = limitNewCards.isChecked,
         )
     }
 }

@@ -45,7 +45,7 @@ pub(crate) const PULLED_TODAY_KEY: &str = "rwkvPulledToday";
 /// How often a card may be passed in a day before it is no longer pulled,
 /// if the shared time budget setting has no limit: a card that stays below
 /// the desired retention would otherwise never leave the queue.
-const DEFAULT_MAX_PASSES_PER_CARD: u32 = 2;
+const DEFAULT_MAX_PASSES_PER_CARD: u32 = 1;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
