@@ -75,8 +75,8 @@ qt-misc-layout-auto-enabled = Responsive layout enabled
 qt-misc-layout-vertical-enabled = Vertical layout enabled
 qt-misc-layout-horizontal-enabled = Horizontal layout enabled
 
-qt-misc-time-budget-title = Time Based SRS
-qt-misc-time-budget-menu = Time Based SRS
+qt-misc-time-budget-title = Deck Review Options
+qt-misc-time-budget-menu = Deck Review Options
 qt-misc-time-budget-intro = Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day's time is used up. Due dates are still set, by RWKV-Curve, for when you study elsewhere.
 qt-misc-time-budget-deck = Deck
 qt-misc-time-budget-enabled = Enabled
