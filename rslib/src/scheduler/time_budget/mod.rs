@@ -80,15 +80,27 @@ pub(crate) const ENDLESS_MODE_KEY: &str = "endlessMode";
 /// Collection config key holding [EndlessCaps].
 pub(crate) const ENDLESS_CAPS_KEY: &str = "endlessReviewCaps";
 
-/// How many times a card may be answered per day in the endless mode. 0 is
-/// no limit.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq)]
+/// The cap that is stored for no limit (∞).
+pub(crate) const NO_ENDLESS_CAP: u32 = 99_999;
+
+/// How many times a card may be answered per day in the endless mode.
+/// [NO_ENDLESS_CAP] is no limit; so is 0, which older versions stored for it.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct EndlessCaps {
     /// On the day the card was introduced, counting its introduction.
     pub first_day: u32,
     /// On every day after that.
     pub later_days: u32,
+}
+
+impl Default for EndlessCaps {
+    fn default() -> Self {
+        Self {
+            first_day: NO_ENDLESS_CAP,
+            later_days: NO_ENDLESS_CAP,
+        }
+    }
 }
 
 /// What was chosen in the onboarding; see qt/aqt/onboarding.py.
@@ -1586,10 +1598,12 @@ mod test {
 
         // (cap on the first day, cap on later days, the cards still shown)
         for (first_day, later_days, shown) in [
-            (0, 0, vec![old, fresh]),
-            (2, 0, vec![old]),
+            (NO_ENDLESS_CAP, NO_ENDLESS_CAP, vec![old, fresh]),
+            (2, NO_ENDLESS_CAP, vec![old]),
             (3, 1, vec![fresh]),
-            (0, 1, vec![fresh]),
+            (NO_ENDLESS_CAP, 1, vec![fresh]),
+            // stored for no limit by older versions
+            (0, 0, vec![old, fresh]),
             (3, 2, vec![old, fresh]),
             (2, 1, vec![]),
             (1, 1, vec![]),

@@ -12,6 +12,7 @@ import anki.lang
 from anki.collection import Collection
 from aqt.qt import QLabel, QWidget
 from aqt.rwkv_options import (
+    NO_ENDLESS_CAP,
     EndlessCaps,
     RwkvOptions,
     RwkvOptionsDialog,
@@ -95,19 +96,51 @@ def test_endless_mode_can_be_switched_on_and_off(dialog_mw) -> None:
 
 def test_endless_caps_default_to_infinity_and_are_saved(dialog_mw) -> None:
     dialog = RwkvOptionsDialog(dialog_mw)
-    assert dialog.first_day_cap.text() == dialog.later_days_cap.text() == "∞"
-    dialog.first_day_cap.setValue(3)
-    dialog.later_days_cap.setValue(1)
+    for field in (dialog.first_day_cap, dialog.later_days_cap):
+        assert field.text() == ""
+        assert field.placeholderText() == "∞"
+    dialog.first_day_cap.setText("3")
+    dialog.later_days_cap.setText("1")
     dialog.reject()
     assert endless_caps(dialog_mw.col) == EndlessCaps()
 
     dialog = RwkvOptionsDialog(dialog_mw)
-    dialog.first_day_cap.setValue(3)
+    dialog.first_day_cap.setText("3")
     dialog.accept()
-    assert endless_caps(dialog_mw.col) == EndlessCaps(first_day=3, later_days=0)
+    assert dialog_mw.col.get_config("endlessReviewCaps") == {
+        "firstDay": 3,
+        "laterDays": 99999,
+    }
     dialog = RwkvOptionsDialog(dialog_mw)
-    assert dialog.first_day_cap.value() == 3
-    assert dialog.later_days_cap.text() == "∞"
+    assert dialog.first_day_cap.text() == "3"
+    assert dialog.later_days_cap.text() == ""
+
+
+def test_endless_caps_of_zero_from_older_versions_are_no_limit(dialog_mw) -> None:
+    dialog_mw.col.set_config("endlessReviewCaps", {"firstDay": 0, "laterDays": 2})
+    assert endless_caps(dialog_mw.col) == EndlessCaps(
+        first_day=NO_ENDLESS_CAP, later_days=2
+    )
+
+
+@pytest.mark.parametrize("text", ["0", "00", "-1", "x"])
+def test_invalid_endless_cap_is_an_error_and_saves_nothing(
+    dialog_mw, monkeypatch, text
+) -> None:
+    warning = MagicMock()
+    monkeypatch.setattr("aqt.rwkv_options.showWarning", warning)
+    dialog = RwkvOptionsDialog(dialog_mw)
+    dialog.endless_mode.click()
+    dialog.later_days_cap.setText(text)
+    dialog.accept()
+    warning.assert_called_once()
+    assert dialog.isVisible() and dialog.later_days_cap.isVisible()
+    assert not endless_mode(dialog_mw.col)
+    assert endless_caps(dialog_mw.col) == EndlessCaps()
+
+    dialog.later_days_cap.setText("")
+    dialog.accept()
+    assert endless_mode(dialog_mw.col)
 
 
 def test_endless_caps_are_faded_unless_the_mode_is_on(dialog_mw) -> None:

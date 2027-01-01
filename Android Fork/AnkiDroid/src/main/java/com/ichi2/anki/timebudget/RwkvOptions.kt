@@ -38,21 +38,33 @@ data class RwkvOptions(
     }
 }
 
+/** Whether the study screen shows each card's predicted recall. */
+const val SHOW_RETRIEVABILITY_KEY = "showRetrievability"
+
 /** A switch that overrides how every deck is studied while it is on; see rslib/src/scheduler/time_budget. */
 const val ENDLESS_MODE_KEY = "endlessMode"
 
 const val ENDLESS_CAPS_KEY = "endlessReviewCaps"
 
-/** The highest cap that can be set. */
+/** The highest cap that can be entered. */
 const val MAX_ENDLESS_CAP = 99
 
-/** How many times a card may be answered per day in the endless (∞) mode. 0 is no limit. */
+/** Stored for no limit, which is shown as ∞. */
+const val NO_ENDLESS_CAP = 99_999
+
+/** How many times a card may be answered per day in the endless (∞) mode. [NO_ENDLESS_CAP] is no limit. */
 data class EndlessCaps(
     /** On the day the card was introduced, counting its introduction. */
-    val firstDay: Int = 0,
+    val firstDay: Int = NO_ENDLESS_CAP,
     /** On every day after that. */
-    val laterDays: Int = 0,
+    val laterDays: Int = NO_ENDLESS_CAP,
 )
+
+fun Collection.showRetrievability(): Boolean = config.get<Boolean>(SHOW_RETRIEVABILITY_KEY) ?: false
+
+fun Collection.setShowRetrievability(show: Boolean) {
+    config.set(SHOW_RETRIEVABILITY_KEY, show)
+}
 
 fun Collection.endlessMode(): Boolean = config.get<Boolean>(ENDLESS_MODE_KEY) ?: false
 
@@ -62,7 +74,10 @@ fun Collection.setEndlessMode(on: Boolean) {
 
 fun Collection.endlessCaps(): EndlessCaps {
     val data = config.getObject(ENDLESS_CAPS_KEY, JSONObject())
-    return EndlessCaps(firstDay = data.optInt("firstDay", 0), laterDays = data.optInt("laterDays", 0))
+
+    // older versions stored 0 for no limit
+    fun cap(key: String) = data.optInt(key, 0).let { if (it == 0) NO_ENDLESS_CAP else it }
+    return EndlessCaps(firstDay = cap("firstDay"), laterDays = cap("laterDays"))
 }
 
 fun Collection.setEndlessCaps(caps: EndlessCaps) {

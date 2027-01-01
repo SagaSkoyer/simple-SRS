@@ -48,6 +48,7 @@ import com.ichi2.anki.servicelayer.NoteService
 import com.ichi2.anki.servicelayer.isBuryNoteAvailable
 import com.ichi2.anki.servicelayer.isSuspendNoteAvailable
 import com.ichi2.anki.timebudget.prefetchTimeBudgetCards
+import com.ichi2.anki.timebudget.recallLabel
 import com.ichi2.anki.tryRedo
 import com.ichi2.anki.tryUndo
 import com.ichi2.anki.ui.windows.reviewer.autoadvance.AnswerAction
@@ -97,6 +98,9 @@ class ReviewerViewModel(
     val undoLabelFlow = MutableStateFlow<String?>(null)
     val redoLabelFlow = MutableStateFlow<String?>(null)
     val countsFlow = savedStateHandle.getMutableStateFlow(KEY_COUNTS, StudyCounts())
+
+    /** The card's predicted recall; see [recallLabel]. */
+    val recallFlow = MutableStateFlow<String?>(null)
     val typeAnswerFlow = MutableStateFlow<TypeAnswer?>(null)
     val onTypedAnswerResultFlow = MutableSharedFlow<CompletableDeferred<String>>()
     val onCardUpdatedFlow = MutableSharedFlow<Unit>()
@@ -167,6 +171,7 @@ class ReviewerViewModel(
                 // TODO handle "Don't keep activities"
                 if (showingAnswer.value) {
                     showAnswer()
+                    updateRecall()
                     // on configuration change: mutationSignal & queueState are retained
                     // on process death: a new queueState/mutationSignal exist. Call
                     // `runStateMutationHook` to ensure mutationSignal completes.
@@ -471,6 +476,8 @@ class ReviewerViewModel(
             mutationSignal = CompletableDeferred()
         }
         super.showQuestion()
+        // before the next cards are scored, as that would delay it
+        updateRecall()
         // RWKV-Instant time budgets: score the next cards while this question is shown
         viewModelScope.prefetchTimeBudgetCards()
         runStateMutationHook()
@@ -580,6 +587,14 @@ class ReviewerViewModel(
         Timber.v("ReviewerViewModel::updateFlagIcon")
         val card = currentCard.await()
         flagFlow.emit(card.flag)
+    }
+
+    private suspend fun updateRecall() {
+        Timber.v("ReviewerViewModel::updateRecall")
+        // don't show the last card's while this card's is worked out
+        if (recallFlow.value != null) recallFlow.value = ""
+        val card = currentCard.await()
+        recallFlow.value = withCol { recallLabel(card) }
     }
 
     private suspend fun updateCurrentCard() {

@@ -126,18 +126,22 @@ struct OptionsView: View {
 }
 
 /// "In ∞ mode, cap cards at [  ] reviews on …". The field shows ∞ while it is
-/// empty, which is no cap (0).
+/// empty, which is no cap.
 private struct EndlessCapRow: View {
     let prefix: String
     let suffix: String
     @Binding var cap: Int
 
+    @Environment(AppModel.self) private var model
+    @State private var isInvalid = false
+
     private var number: Binding<Int?> {
         Binding(
-            get: { cap == 0 ? nil : cap },
+            get: { cap >= EndlessCaps.noCap ? nil : cap },
             set: { new in
-                let range = EndlessCaps.range
-                cap = min(max(new ?? 0, range.lowerBound), range.upperBound)
+                // what can't be used is not saved
+                isInvalid = new.map { !EndlessCaps.range.contains($0) } ?? false
+                if !isInvalid { cap = new ?? EndlessCaps.noCap }
             })
     }
 
@@ -155,6 +159,10 @@ private struct EndlessCapRow: View {
                 .frame(width: 60)
             }
             Text(suffix)
+            if isInvalid {
+                Text(model.tr.qtMiscRwkvEndlessCapInvalid(max: String(EndlessCaps.range.upperBound)))
+                    .foregroundStyle(.red)
+            }
         }
     }
 }
