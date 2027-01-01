@@ -629,22 +629,6 @@ class TimeBudgetDialog(QDialog):
         layout.addWidget(intro)
 
         parent_names = {name for deck in self.limits for name in deck.parent_names}
-        if parent_names:
-            links = QHBoxLayout()
-            for text, expanded in (
-                (tr.qt_misc_time_budget_expand_all(), parent_names),
-                (tr.qt_misc_time_budget_collapse_all(), set[str]()),
-            ):
-                button = QToolButton(self)
-                button.setText(text)
-                button.setAutoRaise(True)
-                qconnect(
-                    button.clicked,
-                    lambda _checked=False, names=expanded: self._set_expanded(names),
-                )
-                links.addWidget(button)
-            links.addStretch(1)
-            layout.addLayout(links)
 
         self.table = QTableWidget(len(self.limits), 5, self)
         self.table.setHorizontalHeaderLabels(
