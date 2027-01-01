@@ -462,6 +462,28 @@ class LimitSpinBox(QSpinBox):
             super().keyPressEvent(event)
 
 
+class MethodComboBox(QComboBox):
+    """Whether a deck is studied for a time or by its desired retention."""
+
+    def __init__(self, deck_name: str, by_time: bool) -> None:
+        super().__init__()
+        self.addItem(tr.qt_misc_time_budget_method_time(), True)
+        self.addItem(tr.qt_misc_time_budget_method_retention(), False)
+        self.setAccessibleName(f"{tr.qt_misc_time_budget_method()}: {deck_name}")
+        self.set_by_time(by_time)
+
+    def by_time(self) -> bool:
+        return self.currentData()
+
+    def set_by_time(self, by_time: bool) -> None:
+        self.setCurrentIndex(self.findData(by_time))
+
+    def wheelEvent(self, event: QWheelEvent | None) -> None:
+        # scrolling the table must not change the decks that pass by
+        if event is not None:
+            event.ignore()
+
+
 class NewLimitCell(QWidget):
     """A deck's new card limit, with buttons to save it while it is changed."""
 
@@ -584,8 +606,7 @@ class DeckRow:
 
     deck_id: DeckId
     name: str
-    enabled: QCheckBox
-    enabled_cell: QWidget
+    method: MethodComboBox
     minutes: QSpinBox
     # shown in the minutes column instead when a week of times is set
     minutes_range: QLabel
@@ -612,14 +633,15 @@ class TimeBudgetDialog(QDialog):
     New card limits belong to the decks, not to these settings, so each is
     saved on its own as it is changed."""
 
-    COL_ENABLED = 0
+    # lines text up with the number in the field for minutes
+    CONFIGURATION_INDENT = 9
+    COL_METHOD = 0
     COL_DECK = 1
     COL_MINUTES = 2
     COL_NEW_CARDS = 3
     COL_OVERRIDES = 4
     INDENT = 20
     GEOMETRY_KEY = "timeBudgets2"
-    DISABLED_OPACITY = 0.5
     # the cog only stands out for a deck that overrides something
     COG_UNSET_OPACITY = 0.3
 
@@ -688,7 +710,7 @@ class TimeBudgetDialog(QDialog):
         self.table = QTableWidget(len(self.limits), 5, self)
         self.table.setHorizontalHeaderLabels(
             [
-                tr.qt_misc_time_budget_enabled(),
+                tr.qt_misc_time_budget_method(),
                 tr.qt_misc_time_budget_deck(),
                 tr.qt_misc_time_budget_configuration(),
                 tr.qt_misc_time_budget_new_limit(),
@@ -706,7 +728,6 @@ class TimeBudgetDialog(QDialog):
             header.setSectionResizeMode(self.COL_DECK, QHeaderView.ResizeMode.Stretch)
         self.rows: list[DeckRow] = []
         # per table row, unlike `rows`, which has the top-level decks only
-        self.name_cells: list[QWidget] = []
         # shown in the minutes column while the deck has no time
         self.retentions: list[QLabel] = []
         self.limit_cells: list[NewLimitCell] = []
@@ -714,13 +735,13 @@ class TimeBudgetDialog(QDialog):
         self.expanded: set[str] = set()
         for table_row, deck in enumerate(self.limits):
             self._populate_name(table_row, deck, has_subdecks=deck.name in parent_names)
-            self.retentions.append(
-                QLabel(
-                    tr.qt_misc_time_budget_configuration_retention(
-                        percent=str(deck.retention)
-                    )
+            retention = QLabel(
+                tr.qt_misc_time_budget_configuration_retention(
+                    percent=str(deck.retention)
                 )
             )
+            retention.setContentsMargins(self.CONFIGURATION_INDENT, 0, 0, 0)
+            self.retentions.append(retention)
             if not deck.parent_names:
                 self._populate_row(
                     table_row, deck.deck_id, deck.name, self._budget_of(deck.deck_id)
@@ -736,7 +757,7 @@ class TimeBudgetDialog(QDialog):
             self._update_row(row)
         self._show_limits()
         self._set_expanded(set())
-        layout.addWidget(self.table)
+        layout.addWidget(self.table, 1)
         self.limits_off = QLabel(
             tr.qt_misc_time_budget_new_limits_off(
                 setting=tr.qt_misc_time_budget_limit_new_cards()
@@ -884,7 +905,6 @@ class TimeBudgetDialog(QDialog):
         layout.setContentsMargins(self.INDENT * len(deck.parent_names), 0, 0, 0)
         layout.addStretch(1)
         self.table.setCellWidget(table_row, self.COL_DECK, cell)
-        self.name_cells.append(cell)
 
     def _populate_limit(self, table_row: int, deck: DeckNewLimit) -> None:
         cell = NewLimitCell(
@@ -951,11 +971,8 @@ class TimeBudgetDialog(QDialog):
     ) -> None:
         container = self._container
         index = len(self.rows)
-        enabled = QCheckBox()
-        enabled.setChecked(deck is not None and deck.enabled)
-        enabled_cell = container(enabled)
-        enabled_cell.layout().setAlignment(Qt.AlignmentFlag.AlignCenter)  # type: ignore[union-attr]
-        self.table.setCellWidget(table_row, self.COL_ENABLED, enabled_cell)
+        method = MethodComboBox(name, by_time=deck is not None and deck.enabled)
+        self.table.setCellWidget(table_row, self.COL_METHOD, container(method))
 
         minutes = self._spin(1, MAX_MINUTES, (deck or DeckBudget()).minutes)
 
@@ -966,7 +983,7 @@ class TimeBudgetDialog(QDialog):
         show_unit(minutes.value())
         qconnect(minutes.valueChanged, show_unit)
         minutes_range = QLabel()
-        minutes_range.setEnabled(False)
+        minutes_range.setContentsMargins(self.CONFIGURATION_INDENT, 0, 0, 0)
         minutes_range.setToolTip(tr.qt_misc_time_budget_help_weekday_minutes())
         self.table.setCellWidget(
             table_row,
@@ -987,38 +1004,28 @@ class TimeBudgetDialog(QDialog):
             DeckRow(
                 deck_id=deck_id,
                 name=name,
-                enabled=enabled,
-                enabled_cell=enabled_cell,
+                method=method,
                 minutes=minutes,
                 minutes_range=minutes_range,
                 cog=cog,
             )
         )
-        qconnect(enabled.toggled, lambda _checked: self._update_row(index))
+        qconnect(method.currentIndexChanged, lambda _index: self._update_row(index))
 
     def _update_row(self, index: int) -> None:
-        """Fades a deck that is not enabled, and shows its desired retention
-        and those of its subdecks in place of its time. The time is shown as a
-        range when a week of times replaces the single daily one."""
+        """Shows a deck's time, or its desired retention and those of its
+        subdecks, depending on its method. The time is shown as a range when a
+        week of times replaces the single daily one."""
         row = self.rows[index]
-        checked = row.enabled.isChecked()
-        opacity = 1.0 if checked else self.DISABLED_OPACITY
-        effect = QGraphicsOpacityEffect(row.enabled_cell)
-        effect.setOpacity(opacity)
-        row.enabled_cell.setGraphicsEffect(effect)
-        for deck, name_cell, retention in zip(
-            self.limits, self.name_cells, self.retentions
-        ):
+        by_time = row.method.by_time()
+        for deck, retention in zip(self.limits, self.retentions):
             if deck.name.split("::", 1)[0] == row.name:
-                retention.setVisible(not checked)
-                name_effect = QGraphicsOpacityEffect(name_cell)
-                name_effect.setOpacity(opacity)
-                name_cell.setGraphicsEffect(name_effect)
+                retention.setVisible(not by_time)
 
         overrides = self.overrides[row.deck_id]
         span = overrides.minutes_range()
-        row.minutes.setVisible(checked and span is None)
-        row.minutes_range.setVisible(checked and span is not None)
+        row.minutes.setVisible(by_time and span is None)
+        row.minutes_range.setVisible(by_time and span is not None)
         if span is not None:
             low, high = span
             row.minutes_range.setText(
@@ -1030,7 +1037,7 @@ class TimeBudgetDialog(QDialog):
             )
         # overrides only apply to a deck with a budget, so the cog goes
         # with the rest of the row's settings
-        row.cog.setVisible(checked)
+        row.cog.setVisible(by_time)
         cog_effect = QGraphicsOpacityEffect(row.cog)
         cog_effect.setOpacity(1.0 if overrides.any_set() else self.COG_UNSET_OPACITY)
         row.cog.setGraphicsEffect(cog_effect)
@@ -1134,7 +1141,7 @@ class TimeBudgetDialog(QDialog):
         decks = dict(self.settings.decks)
         for row in self.rows:
             budget = DeckBudget(
-                enabled=row.enabled.isChecked(),
+                enabled=row.method.by_time(),
                 minutes=row.minutes.value(),
                 overrides=self.overrides[row.deck_id],
             )

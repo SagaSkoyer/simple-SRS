@@ -80,6 +80,10 @@ qt-misc-time-budget-menu = Deck Review Options
 qt-misc-time-budget-intro = Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day's time is used up. Due dates are still set, by RWKV-Curve, for when you study elsewhere.
 qt-misc-time-budget-deck = Deck
 qt-misc-time-budget-enabled = Enabled
+# Column of the deck table: whether a deck is studied for a time or by desired retention.
+qt-misc-time-budget-method = Method
+qt-misc-time-budget-method-time = Time
+qt-misc-time-budget-method-retention = Retention %
 qt-misc-time-budget-minutes = Max minutes per day
 # Column of the deck table: a deck's daily time, or its desired retention if it has no time.
 qt-misc-time-budget-configuration = Configuration
@@ -117,7 +121,7 @@ qt-misc-time-budget-help-ideal-max = The predicted recall this deck is meant to 
 qt-misc-time-budget-ideal-min-above-max = The ideal minimum can't be higher than the ideal maximum.
 qt-misc-time-budget-show-advanced = Show advanced settings
 qt-misc-time-budget-hide-advanced = Hide advanced settings
-qt-misc-time-budget-advanced-intro = These apply to all enabled decks.
+qt-misc-time-budget-advanced-intro = These apply to all decks studied by time.
 qt-misc-time-budget-order = Card order
 qt-misc-time-budget-order-drag = Drag to reorder.
 qt-misc-time-budget-order-help = Drag to choose which cards are shown first. Reviews are shown lowest predicted recall first; new cards follow the deck's order, and are only shown while time is left.

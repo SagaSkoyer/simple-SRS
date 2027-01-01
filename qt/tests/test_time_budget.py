@@ -444,17 +444,20 @@ def test_the_configuration_shows_the_time_or_the_desired_retention(dialog) -> No
     child = _row_of(dialog, "Languages::Spanish")
     dialog.arrows["Languages"].click()
     retentions = dialog.retentions
-    parent.enabled.setChecked(False)
+    parent.method.set_by_time(False)
     assert not parent.minutes.isVisible()
-    assert retentions[0].isVisible() and retentions[child].isVisible()
+    assert not retentions[0].isHidden() and not retentions[child].isHidden()
     assert _plain(retentions[0].text()) == "90% DR"
 
-    parent.enabled.setChecked(True)
+    # a deck that never had a time is not stored
+    assert parent.deck_id not in dialog.settings_from_dialog().decks
+    parent.method.set_by_time(True)
+    assert dialog.settings_from_dialog().decks[parent.deck_id].enabled
     parent.minutes.setValue(5)
     assert parent.minutes.isVisible() and parent.minutes.text() == "5 mins"
     parent.minutes.setValue(1)
     assert parent.minutes.text() == "1 min"
-    assert not retentions[0].isVisible() and not retentions[child].isVisible()
+    assert retentions[0].isHidden() and retentions[child].isHidden()
 
     week = [0, 3, 3, 3, 3, 3, 3]
     dialog.overrides[parent.deck_id] = DeckOverrides(weekday_minutes=week)
