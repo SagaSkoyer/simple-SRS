@@ -60,7 +60,7 @@ public struct DeckOverrides: Equatable, Sendable {
             let value = object.removeValue(forKey: key)
             return value == .null ? nil : value
         }
-        maxPassesPerCard = take("maxPassesPerCard")?.int
+        maxPassesPerCard = take("dailyPassLimit")?.int
         minDR = take("minDr")?.int
         maxDR = take("maxDr")?.int
         idealMin = take("idealMin")?.int
@@ -70,12 +70,14 @@ public struct DeckOverrides: Equatable, Sendable {
             let minutes = days.compactMap(\.int)
             weekdayMinutes = minutes.count == days.count ? minutes : nil
         }
+        // Settings of older versions: limits on reviews start from the default again.
+        for key in ["maxReviewsPerCard", "maxPassesPerCard", "limitNewCards"] { _ = take(key) }
         unknown = object
     }
 
     var json: [String: JSONValue] {
         var out = unknown
-        out["maxPassesPerCard"] = maxPassesPerCard.map { JSONValue($0) }
+        out["dailyPassLimit"] = maxPassesPerCard.map { JSONValue($0) }
         out["minDr"] = minDR.map { JSONValue($0) }
         out["maxDr"] = maxDR.map { JSONValue($0) }
         out["idealMin"] = idealMin.map { JSONValue($0) }
@@ -142,8 +144,8 @@ public struct TimeBudgetSettings: Equatable, Sendable {
                 minutes: deck["minutes"]?.int ?? Self.defaultMinutes,
                 overrides: DeckOverrides(json: deck["overrides"]))
         }
-        maxPassesPerCard = json["maxPassesPerCard"]?.int ?? maxPassesPerCard
-        maxTotalReviewsPerCard = json["maxTotalReviewsPerCard"]?.int ?? maxTotalReviewsPerCard
+        maxPassesPerCard = json["dailyPassLimit"]?.int ?? maxPassesPerCard
+        maxTotalReviewsPerCard = json["dailyReviewLimit"]?.int ?? maxTotalReviewsPerCard
         minDR = json["minDr"]?.int ?? minDR
         maxDR = json["maxDr"]?.int ?? maxDR
         idealMin = json["idealMin"]?.int ?? idealMin
@@ -164,8 +166,8 @@ public struct TimeBudgetSettings: Equatable, Sendable {
         }
         return .object([
             "decks": .object(Dictionary(uniqueKeysWithValues: decks)),
-            "maxPassesPerCard": JSONValue(maxPassesPerCard),
-            "maxTotalReviewsPerCard": JSONValue(maxTotalReviewsPerCard),
+            "dailyPassLimit": JSONValue(maxPassesPerCard),
+            "dailyReviewLimit": JSONValue(maxTotalReviewsPerCard),
             "minDr": JSONValue(minDR),
             "maxDr": JSONValue(maxDR),
             "idealMin": JSONValue(idealMin),

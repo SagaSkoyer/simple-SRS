@@ -47,14 +47,39 @@ def test_settings_round_trip_with_shared_limits() -> None:
         )
         assert col.get_config("rwkvTimeBudget") == {
             "decks": {str(parent): {"enabled": True, "minutes": 65}},
-            "maxPassesPerCard": 9999,
-            "maxTotalReviewsPerCard": 9999,
+            "dailyPassLimit": 9999,
+            "dailyReviewLimit": 9999,
             "minDr": 70,
             "maxDr": 95,
             "idealMin": 80,
             "idealMax": 90,
             "order": ["firstReview", "new", "reReview"],
         }
+    finally:
+        col.close()
+
+
+def test_review_limits_saved_by_older_versions_are_reset() -> None:
+    old = {"maxReviewsPerCard": 3, "maxPassesPerCard": 1, "limitNewCards": False}
+    col = _collection()
+    try:
+        parent = DeckId(col.decks.id("Languages"))
+        col.set_config(
+            "rwkvTimeBudget",
+            {
+                "decks": {
+                    str(parent): {"enabled": True, "minutes": 5, "overrides": old}
+                },
+                **old,
+                "maxTotalReviewsPerCard": 4,
+                "minDr": 70,
+            },
+        )
+        settings = load_settings(col)
+        assert settings == TimeBudgetSettings(
+            decks={parent: DeckBudget(enabled=True, minutes=5)}, min_dr=70
+        )
+        assert not settings.decks[parent].overrides.to_json()
     finally:
         col.close()
 

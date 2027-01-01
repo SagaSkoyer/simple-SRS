@@ -108,7 +108,7 @@ data class DeckOverrides(
      */
     fun toJson(): JSONObject {
         val out = unknown?.let { JSONObject(it) } ?: JSONObject()
-        maxPassesPerCard?.let { out.put("maxPassesPerCard", it) }
+        maxPassesPerCard?.let { out.put("dailyPassLimit", it) }
         minDr?.let { out.put("minDr", it) }
         maxDr?.let { out.put("maxDr", it) }
         idealMin?.let { out.put("idealMin", it) }
@@ -119,9 +119,12 @@ data class DeckOverrides(
     }
 
     companion object {
+        /** Settings of older versions, which are dropped: limits on reviews start from the default again. */
+        private val OBSOLETE_KEYS = listOf("maxReviewsPerCard", "maxPassesPerCard", "limitNewCards")
+
         private val KNOWN_KEYS =
             listOf(
-                "maxPassesPerCard",
+                "dailyPassLimit",
                 "minDr",
                 "maxDr",
                 "idealMin",
@@ -132,11 +135,11 @@ data class DeckOverrides(
 
         fun fromJson(data: JSONObject): DeckOverrides {
             val unknown = JSONObject(data.toString())
-            for (key in KNOWN_KEYS) {
+            for (key in KNOWN_KEYS + OBSOLETE_KEYS) {
                 unknown.remove(key)
             }
             return DeckOverrides(
-                maxPassesPerCard = data.optIntOrNull("maxPassesPerCard"),
+                maxPassesPerCard = data.optIntOrNull("dailyPassLimit"),
                 minDr = data.optIntOrNull("minDr"),
                 maxDr = data.optIntOrNull("maxDr"),
                 idealMin = data.optIntOrNull("idealMin"),
@@ -213,7 +216,7 @@ data class TimeBudgetSettings(
         }
         return JSONObject(original.toString())
             .put("decks", decksJson)
-            .put("maxPassesPerCard", maxPassesPerCard)
+            .put("dailyPassLimit", maxPassesPerCard)
             .put("minDr", minDr)
             .put("maxDr", maxDr)
             .put("idealMin", idealMin)
@@ -242,7 +245,7 @@ data class TimeBudgetSettings(
                 } ?: emptyList()
             return TimeBudgetSettings(
                 decks = decks,
-                maxPassesPerCard = data.optInt("maxPassesPerCard", DEFAULT_MAX_PASSES_PER_CARD),
+                maxPassesPerCard = data.optInt("dailyPassLimit", DEFAULT_MAX_PASSES_PER_CARD),
                 minDr = data.optInt("minDr", DEFAULT_MIN_DR),
                 maxDr = data.optInt("maxDr", DEFAULT_MAX_DR),
                 idealMin = data.optInt("idealMin", DEFAULT_IDEAL_MIN),

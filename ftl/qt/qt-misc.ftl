@@ -86,8 +86,8 @@ qt-misc-time-budget-method-time = Time
 qt-misc-time-budget-method-retention = Retention %
 qt-misc-time-budget-minutes = Max minutes per day
 # Column of the deck table: a deck's daily time, or its desired retention if it has no time.
-qt-misc-time-budget-configuration = Configuration
-# Shown after the number of minutes in the Configuration column, eg "5 mins".
+qt-misc-time-budget-configuration = Study Target
+# Shown after the number of minutes in the Study Target column, eg "5 mins".
 qt-misc-time-budget-configuration-minutes =
     { $count ->
         [one] min

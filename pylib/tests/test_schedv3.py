@@ -743,9 +743,9 @@ def test_repCounts():
         col.sched.answerCard(col.sched.getCard(), 1)
     assert col.sched.counts() == (0, 2, 0)
     # unless there is a cap on all answers; each was answered three times
-    col.set_config("rwkvTimeBudget", {"maxTotalReviewsPerCard": 4})
+    col.set_config("rwkvTimeBudget", {"dailyReviewLimit": 4})
     assert col.sched.counts() == (0, 2, 0)
-    col.set_config("rwkvTimeBudget", {"maxTotalReviewsPerCard": 3})
+    col.set_config("rwkvTimeBudget", {"dailyReviewLimit": 3})
     assert col.sched.counts() == (0, 0, 0)
     assert not col.sched.getCard()
 

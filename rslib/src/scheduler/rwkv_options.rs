@@ -764,7 +764,7 @@ mod test {
         review_card(&mut col, deck.id, 0, WEAK);
         col.set_config(
             TIME_BUDGET_CONFIG_KEY,
-            &serde_json::json!({"maxPassesPerCard": 3}),
+            &serde_json::json!({"dailyPassLimit": 3}),
         )?;
         // nothing ever gets there
         set_retention(&mut col, deck.id, 1.0);

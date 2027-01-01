@@ -80,10 +80,16 @@ class DeckOverrides:
     step with DeckOverrides in rslib.
     """
 
+    # settings of older versions, which are dropped: limits on reviews start
+    # from the default again
+    OBSOLETE_KEYS: ClassVar[frozenset[str]] = frozenset(
+        {"maxReviewsPerCard", "maxPassesPerCard", "limitNewCards"}
+    )
+
     # the keys this version reads; anything else is kept in `unknown`
     KNOWN_KEYS: ClassVar[frozenset[str]] = frozenset(
         {
-            "maxPassesPerCard",
+            "dailyPassLimit",
             "minDr",
             "maxDr",
             "idealMin",
@@ -140,7 +146,7 @@ class DeckOverrides:
                 weekday_minutes = None
         order = data.get("order")
         return cls(
-            max_passes_per_card=number("maxPassesPerCard"),
+            max_passes_per_card=number("dailyPassLimit"),
             min_dr=number("minDr"),
             max_dr=number("maxDr"),
             ideal_min=number("idealMin"),
@@ -148,7 +154,9 @@ class DeckOverrides:
             order=complete_order(order) if isinstance(order, list) else None,
             weekday_minutes=weekday_minutes,
             unknown={
-                key: value for key, value in data.items() if key not in cls.KNOWN_KEYS
+                key: value
+                for key, value in data.items()
+                if key not in cls.KNOWN_KEYS | cls.OBSOLETE_KEYS
             },
         )
 
@@ -158,7 +166,7 @@ class DeckOverrides:
         follows every shared setting and kept no unknown keys."""
         out: dict[str, Any] = dict(self.unknown)
         for key, value in (
-            ("maxPassesPerCard", self.max_passes_per_card),
+            ("dailyPassLimit", self.max_passes_per_card),
             ("minDr", self.min_dr),
             ("maxDr", self.max_dr),
             ("idealMin", self.ideal_min),
@@ -217,10 +225,10 @@ class TimeBudgetSettings:
         return cls(
             decks=decks,
             max_passes_per_card=int(
-                data.get("maxPassesPerCard", default.max_passes_per_card)
+                data.get("dailyPassLimit", default.max_passes_per_card)
             ),
             max_total_reviews_per_card=int(
-                data.get("maxTotalReviewsPerCard", default.max_total_reviews_per_card)
+                data.get("dailyReviewLimit", default.max_total_reviews_per_card)
             ),
             min_dr=int(data.get("minDr", default.min_dr)),
             max_dr=int(data.get("maxDr", default.max_dr)),
@@ -239,8 +247,8 @@ class TimeBudgetSettings:
 
         return {
             "decks": {str(did): deck_json(deck) for did, deck in self.decks.items()},
-            "maxPassesPerCard": self.max_passes_per_card,
-            "maxTotalReviewsPerCard": self.max_total_reviews_per_card,
+            "dailyPassLimit": self.max_passes_per_card,
+            "dailyReviewLimit": self.max_total_reviews_per_card,
             "minDr": self.min_dr,
             "maxDr": self.max_dr,
             "idealMin": self.ideal_min,

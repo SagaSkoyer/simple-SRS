@@ -139,9 +139,15 @@ pub(crate) struct TimeBudgetConfig {
     pub decks: HashMap<String, DeckBudgetEntry>,
     /// A card passed this many times today is not shown again today.
     /// [NO_REVIEW_CAP] is no limit.
+    ///
+    /// The limits on reviews were stored under other names before (such as
+    /// maxReviewsPerCard). Those are ignored, so that everyone starts from
+    /// the defaults.
+    #[serde(rename = "dailyPassLimit")]
     pub max_passes_per_card: u32,
     /// A card answered this many times today, passed or failed, is not shown
     /// again today. [NO_REVIEW_CAP] is no limit.
+    #[serde(rename = "dailyReviewLimit")]
     pub max_total_reviews_per_card: u32,
     pub min_dr: u32,
     pub max_dr: u32,
@@ -227,7 +233,7 @@ impl Default for DeckBudgetEntry {
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct DeckOverrides {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "dailyPassLimit", skip_serializing_if = "Option::is_none")]
     pub max_passes_per_card: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_dr: Option<u32>,
@@ -1814,10 +1820,33 @@ mod test {
     }
 
     #[test]
+    fn review_limits_saved_by_older_versions_are_reset() {
+        let config: TimeBudgetConfig = serde_json::from_str(
+            r#"{"decks": {"1": {"minutes": 5, "overrides": {"maxReviewsPerCard": 3,
+                                "maxPassesPerCard": 1, "limitNewCards": false, "minDr": 50}}},
+                "maxReviewsPerCard": 3, "maxPassesPerCard": 2, "maxTotalReviewsPerCard": 4,
+                "limitNewCards": false, "maxDr": 90}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            config.budget_for(DeckId(1), 0).unwrap(),
+            DeckTimeBudget {
+                minutes: 5,
+                max_passes_per_card: NO_REVIEW_CAP,
+                max_total_reviews_per_card: NO_REVIEW_CAP,
+                // other settings are kept
+                min_dr: 50,
+                max_dr: 90,
+                ..config.budget_for(DeckId(1), 0).unwrap()
+            }
+        );
+    }
+
+    #[test]
     fn limits_are_shared_by_all_decks() {
         let config: TimeBudgetConfig = serde_json::from_str(
             r#"{"decks": {"1": {"minutes": 65, "minDr": 10}, "2": {"enabled": false}},
-                "maxPassesPerCard": 2, "maxTotalReviewsPerCard": 4, "maxDr": 90}"#,
+                "dailyPassLimit": 2, "dailyReviewLimit": 4, "maxDr": 90}"#,
         )
         .unwrap();
         let budget = config.budget_for(DeckId(1), 0).unwrap();
@@ -1851,11 +1880,11 @@ mod test {
         let config: TimeBudgetConfig = serde_json::from_str(
             r#"{"decks": {
                   "1": {"minutes": 30, "overrides": {
-                          "maxPassesPerCard": 1, "minDr": 50, "idealMax": 85,
+                          "dailyPassLimit": 1, "minDr": 50, "idealMax": 85,
                           "order": ["new", "reReview"],
                           "weekdayMinutes": [13, 20, 20, 20, 20, 30, 30]}},
                   "2": {"minutes": 30}},
-                "maxPassesPerCard": 2, "minDr": 60, "maxDr": 90}"#,
+                "dailyPassLimit": 2, "minDr": 60, "maxDr": 90}"#,
         )
         .unwrap();
         // Monday: the deck's own limits, and Monday's time
@@ -1934,7 +1963,7 @@ mod test {
     fn overrides_are_kept_when_the_settings_are_written_back() {
         let json = r#"{"decks": {"1": {"enabled": true, "minutes": 30,
                        "overrides": {"minDr": 50, "weekdayMinutes": [13, 30]}}},
-                       "maxPassesPerCard": 3, "minDr": 60, "maxDr": 95,
+                       "dailyPassLimit": 3, "minDr": 60, "maxDr": 95,
                        "order": ["firstReview", "new", "reReview"]}"#;
         let config: TimeBudgetConfig = serde_json::from_str(json).unwrap();
         let written: TimeBudgetConfig =
