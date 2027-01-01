@@ -62,7 +62,6 @@ class Answers:
     ankiconnect: bool = True
     # RWKV picks the day's cards, but they are ordered as Anki does, with its
     # learning steps
-    learning_steps: bool = False
     # time for each deck without a time of its own
     default_minutes: int = DEFAULT_MINUTES
     # only for someone who has used Anki before, and has decks
@@ -80,7 +79,6 @@ class Answers:
             used_anki=bool(data["usedAnki"]),
             time_based=bool(data["timeBased"]),
             ankiconnect=bool(data["ankiconnect"]),
-            learning_steps=bool(data["learningSteps"]),
             default_minutes=int(data["defaultMinutes"]),
             decks={
                 DeckId(int(deck["id"])): DeckAnswer(
@@ -186,7 +184,6 @@ def page_state(col: Collection) -> dict[str, Any]:
         )
     return {
         "usedAnki": setup.used_anki,
-        "learningSteps": setup.learning_steps,
         "timeBased": not (answered and suggest_all),
         "defaultMinutes": default_minutes,
         "maxMinutes": MAX_MINUTES,
@@ -243,7 +240,6 @@ def apply_answers(col: Collection, answers: Answers) -> None:
 
     setup = load_setup(col)
     setup.used_anki = answers.used_anki
-    setup.learning_steps = answers.learning_steps
     settings = load_settings(col)
     if not answers.time_based:
         # the times are kept, in case the answer changes
@@ -284,9 +280,6 @@ def _strings() -> dict[str, str]:
         "usedAnki": tr.qt_misc_onboarding_used_anki(),
         "yes": tr.qt_misc_onboarding_yes(),
         "no": tr.qt_misc_onboarding_no(),
-        "neuralNet": tr.qt_misc_onboarding_neural_net(),
-        "ordering": tr.qt_misc_onboarding_ordering(),
-        "orderingSteps": tr.qt_misc_onboarding_ordering_steps(),
         "target": tr.qt_misc_onboarding_target(),
         "timeBased": tr.qt_misc_onboarding_time_based(),
         "timeBasedHelp": tr.qt_misc_onboarding_time_based_help(),

@@ -37,7 +37,7 @@ impl QueueBuilder {
         if self.limits.root_limit_reached(LimitKind::Review) {
             return Ok(());
         }
-        if let Some(pulled) = self.pulled.take_if(|pulled| pulled.picks(kind)) {
+        if let Some(pulled) = self.pulled.take() {
             let cards = self.pulled_due_cards(col, &pulled, kind)?;
             self.pulled = Some(pulled);
             for card in cards {
@@ -78,11 +78,9 @@ impl QueueBuilder {
                 Ok(true)
             },
         )?;
-        if !pulled.pull.learning_steps {
-            // before the limits are applied, so they keep the weakest cards
-            let recall = |card: &DueCard| pulled.cards[&card.id].recall;
-            cards.sort_by(|a, b| recall(a).total_cmp(&recall(b)).then(a.id.cmp(&b.id)));
-        }
+        // before the limits are applied, so they keep the weakest cards
+        let recall = |card: &DueCard| pulled.cards[&card.id].recall;
+        cards.sort_by(|a, b| recall(a).total_cmp(&recall(b)).then(a.id.cmp(&b.id)));
         Ok(cards)
     }
 

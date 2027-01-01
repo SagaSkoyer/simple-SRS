@@ -10,10 +10,6 @@
 //! arrived yet are pulled forward. Answers still get a due date as in any
 //! other deck; see [super::curve].
 //!
-//! RWKV-Instant may also only pick the day's cards, with cards in their
-//! learning steps ordered as Anki does ([StudySetup::learning_steps]); see
-//! [Collection::time_budget_step_candidates].
-//!
 //! A card is shown while:
 //! - time is left in the day's budget and its recall is below the maximum
 //!   desired retention, or
@@ -99,9 +95,6 @@ pub(crate) struct EndlessCaps {
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct StudySetup {
-    /// Show a card in its learning steps when its step is due, as Anki does,
-    /// rather than by its predicted recall.
-    pub learning_steps: bool,
     /// Study time per day of each top-level deck without settings of its own.
     /// Unset, such decks have no budget.
     pub default_minutes: Option<u32>,
@@ -279,7 +272,6 @@ impl TimeBudgetConfig {
             ideal_max: overrides.ideal_max.unwrap_or(self.ideal_max),
             order: complete_order(overrides.order.as_deref().unwrap_or(&self.order)),
             limit_new_cards: overrides.limit_new_cards.unwrap_or(self.limit_new_cards),
-            learning_steps: self.setup.learning_steps,
             max_reviews_first_day: None,
             endless: false,
         })
@@ -317,9 +309,6 @@ pub(crate) struct DeckTimeBudget {
     pub order: Vec<CardGroup>,
     /// New cards stop at the daily new card limits.
     pub limit_new_cards: bool,
-    /// Cards in their learning steps are shown when the step is due, whatever
-    /// their predicted recall.
-    pub learning_steps: bool,
     /// Not a budget: reviews never end, lowest predicted recall first.
     pub endless: bool,
 }
@@ -337,7 +326,6 @@ impl Default for DeckTimeBudget {
             ideal_max: 90,
             order: DEFAULT_ORDER.to_vec(),
             limit_new_cards: true,
-            learning_steps: false,
             endless: false,
         }
     }
@@ -435,21 +423,6 @@ impl Candidate {
             CardGroup::New => new_allowed,
             CardGroup::FirstReview | CardGroup::ReReview => self.retrievability < threshold,
         }
-    }
-}
-
-/// Cards in their learning steps, soonest first; see
-/// [Collection::time_budget_step_candidates].
-#[derive(Default)]
-struct StepCandidates {
-    due: Vec<Candidate>,
-    /// Not due yet, but within the learn ahead limit.
-    ahead: Vec<Candidate>,
-}
-
-impl StepCandidates {
-    fn all(self) -> Vec<Candidate> {
-        [self.due, self.ahead].concat()
     }
 }
 
@@ -844,7 +817,6 @@ impl Collection {
                     || !self
                         .time_budget_candidates(&active, deck_id)?
                         .iter()
-                        .chain(&self.time_budget_step_candidates(&active, deck_id)?.all())
                         .any(|candidate| candidate.eligible(threshold, new_allowed)));
             decks.push(time_budget_status_response::Deck {
                 deck_id: deck_id.0,
@@ -955,25 +927,6 @@ impl Collection {
         } else {
             (batch.new_count, batch.learning_count, batch.review_count)
         };
-        // Learning steps come due between batches, so they are looked up each
-        // time: due ones go first, and those within the learn ahead limit
-        // last, as in Anki's own queues.
-        let steps = self.time_budget_step_candidates(active, study_deck)?;
-        let eligible = |cards: Vec<Candidate>| {
-            cards
-                .into_iter()
-                .filter(|card| card.eligible(threshold, new_allowed))
-        };
-        let before = usable.len();
-        usable.splice(0..0, eligible(steps.due));
-        usable.extend(eligible(steps.ahead));
-        learning_count += usable.len() - before;
-        if usable.len() > before
-            && usable.len() > 1
-            && Some(usable[0].card_id) == self.card_answered_last_today()?
-        {
-            usable.swap(0, 1);
-        }
         // cards whose answers were undone are shown again first, as in Anki's
         // own queues. Inserting in reverse keeps the most recently undone
         // card at the front.
@@ -1259,79 +1212,21 @@ impl Collection {
             .collect())
     }
 
-    /// With [DeckTimeBudget::learning_steps], the cards whose learning step is
-    /// due, or is within the learn ahead limit, soonest first. They were
-    /// already picked for today, so they count as forgotten: any time left,
-    /// or a minimum recall, is enough to show them. Cards at today's review
-    /// cap are left out.
-    fn time_budget_step_candidates(
-        &mut self,
-        active: &ActiveTimeBudget,
-        study_deck: DeckId,
-    ) -> Result<StepCandidates> {
-        let mut out = StepCandidates::default();
-        if !active.budget.learning_steps {
-            return Ok(out);
-        }
-        let (mut cards, answers_today) =
-            self.time_budget_cards_in_queues(active, study_deck, &[CardQueue::Learn])?;
-        cards.sort_by_key(|card| (card.due, card.id));
-        let now = TimestampSecs::now().0;
-        let ahead_cutoff = now + self.learn_ahead_secs() as i64;
-        for card in cards {
-            let due = card.due as i64;
-            if due > ahead_cutoff {
-                break;
-            }
-            let candidate = Candidate {
-                card_id: card.id,
-                retrievability: 0.0,
-                learning: true,
-                group: if answers_today.contains_key(&card.id) {
-                    CardGroup::ReReview
-                } else {
-                    CardGroup::FirstReview
-                },
-            };
-            if due <= now {
-                out.due.push(candidate);
-            } else {
-                out.ahead.push(candidate);
-            }
-        }
-        Ok(out)
-    }
-
     /// The cards a session picks from by predicted recall: learning, review
     /// and relearning cards of the study deck and its subdecks, leaving out
     /// those at today's review cap, with the number of times each card was
-    /// answered today. With [DeckTimeBudget::learning_steps], cards in their
-    /// steps are left to [Self::time_budget_step_candidates].
+    /// answered today.
     fn time_budget_review_cards(
         &mut self,
         active: &ActiveTimeBudget,
         study_deck: DeckId,
-    ) -> Result<(Vec<Card>, HashMap<CardId, u32>)> {
-        let queues: &[CardQueue] = if active.budget.learning_steps {
-            &[CardQueue::Review, CardQueue::DayLearn]
-        } else {
-            &REVIEW_QUEUES
-        };
-        self.time_budget_cards_in_queues(active, study_deck, queues)
-    }
-
-    fn time_budget_cards_in_queues(
-        &mut self,
-        active: &ActiveTimeBudget,
-        study_deck: DeckId,
-        queues: &[CardQueue],
     ) -> Result<(Vec<Card>, HashMap<CardId, u32>)> {
         let study_deck = self
             .storage
             .get_deck(study_deck)?
             .or_not_found(study_deck)?;
         let deck_ids = self.storage.deck_id_with_children(&study_deck)?;
-        let mut cards = self.cards_in_queues(&deck_ids, queues)?;
+        let mut cards = self.cards_in_queues(&deck_ids, &REVIEW_QUEUES)?;
         let answers_today = self.drop_cards_at_cap(&mut cards, &active.budget)?;
         Ok((cards, answers_today))
     }
@@ -1881,7 +1776,6 @@ mod test {
                 ideal_max: 90,
                 order: DEFAULT_ORDER.to_vec(),
                 limit_new_cards: true,
-                learning_steps: false,
                 endless: false,
             }
         );
@@ -1923,7 +1817,6 @@ mod test {
                 // the deck's own order, with the group it leaves out last
                 order: vec![CardGroup::New, CardGroup::ReReview, CardGroup::FirstReview],
                 limit_new_cards: false,
-                learning_steps: false,
                 endless: false,
             }
         );
@@ -2492,83 +2385,8 @@ mod test {
     }
 
     fn set_setup(col: &mut Collection, default_minutes: Option<u32>) {
-        col.set_config(
-            STUDY_SETUP_KEY,
-            &StudySetup {
-                default_minutes,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn learning_steps_order_cards_when_chosen_with_rwkv() -> Result<()> {
-        use RevlogReviewKind::*;
-        let mut col = Collection::new();
-        let deck = DeckAdder::new("Budget").add(&mut col);
-        let history = [(30, 3, Learning), (10, 1, Review)];
-        let ids: Vec<_> = (0..3)
-            .map(|_| review_card(&mut col, deck.id, &history))
-            .collect();
-        set_budget(
-            &mut col,
-            deck.id,
-            DeckTimeBudget {
-                max_dr: 100,
-                ..Default::default()
-            },
-        );
-        col.set_config(
-            STUDY_SETUP_KEY,
-            &StudySetup {
-                learning_steps: true,
-                ..Default::default()
-            },
-        )?;
-        col.set_current_deck(deck.id)?;
-        let failed = queued_ids(&mut col)[0];
-        let set_step = |col: &mut Collection, secs: i64| {
-            let mut card = col.storage.get_card(failed).unwrap().unwrap();
-            assert_eq!(card.queue, CardQueue::Learn);
-            card.due = TimestampSecs::now().adding_secs(secs).0 as i32;
-            col.storage.update_card(&card).unwrap();
-        };
-
-        // a step within the learn ahead limit waits for the other cards
-        col.answer_again();
-        set_step(&mut col, 600);
-        let queue = col.get_queued_cards(100, false)?;
-        assert_eq!((queue.learning_count, queue.review_count), (1, 2));
-        assert_eq!(queue.cards.len(), ids.len());
-        assert_eq!(queue.cards.last().unwrap().card.id, failed);
-
-        // one further off is held back
-        set_step(&mut col, 3 * 3600);
-        assert!(!queued_ids(&mut col).contains(&failed));
-
-        // once due, it is shown first, without waiting for the next batch
-        col.answer_good();
-        set_step(&mut col, -1);
-        assert_eq!(queued_ids(&mut col)[0], failed);
-        assert_eq!(queued_ids(&mut col).len(), 2);
-
-        // a due step alone keeps the deck from being done
-        col.answer_easy();
-        col.answer_easy();
-        for id in &ids {
-            let mut card = col.storage.get_card(*id)?.unwrap();
-            card.queue = CardQueue::Suspended;
-            if *id == failed {
-                card.queue = CardQueue::Learn;
-                card.due = TimestampSecs::now().0 as i32;
-            }
-            col.storage.update_card(&card)?;
-        }
-        assert!(!col.time_budget_status(true)?.decks[0].done);
-        set_step(&mut col, 3 * 3600);
-        assert!(col.time_budget_status(true)?.decks[0].done);
-        Ok(())
+        col.set_config(STUDY_SETUP_KEY, &StudySetup { default_minutes })
+            .unwrap();
     }
 
     #[test]

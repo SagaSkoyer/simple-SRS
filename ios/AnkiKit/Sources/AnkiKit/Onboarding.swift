@@ -21,7 +21,6 @@ public enum Onboarding {
 
         var usedAnki: Bool
         var timeBased: Bool
-        var learningSteps: Bool
         var defaultMinutes: Int
         var decks: [Deck]
         var oncePerDay: Bool
@@ -36,7 +35,6 @@ public enum Onboarding {
             else { return nil }
             self.usedAnki = usedAnki
             self.timeBased = timeBased
-            learningSteps = json["learningSteps"]?.bool ?? false
             defaultMinutes = json["defaultMinutes"]?.int ?? TimeBudgetSettings.defaultMinutes
             decks = (json["decks"]?.array ?? []).compactMap { deck in
                 guard let id = deck["id"]?.int else { return nil }
@@ -120,7 +118,6 @@ extension Backend {
         }
         return .object([
             "usedAnki": JSONValue(setup.usedAnki),
-            "learningSteps": .bool(setup.learningSteps),
             "timeBased": .bool(!(answered && suggestAll)),
             "defaultMinutes": JSONValue(defaultMinutes),
             "maxMinutes": JSONValue(TimeBudgetSettings.maxMinutes),
@@ -149,7 +146,6 @@ extension Backend {
 
         var setup = try studySetup()
         setup.usedAnki = answers.usedAnki
-        setup.learningSteps = answers.learningSteps
         var settings = try timeBudgetSettings()
         if !answers.timeBased {
             // the times are kept, in case the answer changes
@@ -237,9 +233,6 @@ extension Backend {
             "usedAnki": tr.qtMiscOnboardingUsedAnki(),
             "yes": tr.qtMiscOnboardingYes(),
             "no": tr.qtMiscOnboardingNo(),
-            "neuralNet": tr.qtMiscOnboardingNeuralNet(),
-            "ordering": tr.qtMiscOnboardingOrdering(),
-            "orderingSteps": tr.qtMiscOnboardingOrderingSteps(),
             "target": tr.qtMiscOnboardingTarget(),
             "timeBased": tr.qtMiscOnboardingTimeBased(),
             "timeBasedHelp": tr.qtMiscOnboardingTimeBasedHelp(),

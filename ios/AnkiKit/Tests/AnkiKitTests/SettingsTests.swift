@@ -111,7 +111,7 @@ final class SettingsTests: CollectionTestCase {
         let answers = try XCTUnwrap(
             Onboarding.Answers(
                 json: """
-                    {"usedAnki": true, "learningSteps": true, "timeBased": true,
+                    {"usedAnki": true, "timeBased": true,
                      "defaultMinutes": 30, "oncePerDay": false, "retentions": [],
                      "decks": [{"id": "\(deck)", "name": "Mine", "enabled": true, "minutes": 12}]}
                     """))
@@ -119,7 +119,6 @@ final class SettingsTests: CollectionTestCase {
 
         XCTAssertFalse(try backend.needsOnboarding())
         XCTAssertEqual(try backend.timeBudgetSettings().decks[deck], DeckBudget(minutes: 12))
-        XCTAssertTrue(try backend.studySetup().learningSteps)
         XCTAssertFalse(try backend.rwkvOptions().oncePerDay)
     }
 

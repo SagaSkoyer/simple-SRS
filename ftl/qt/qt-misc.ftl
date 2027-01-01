@@ -166,10 +166,6 @@ qt-misc-onboarding-not-recommended = Not recommended
 qt-misc-onboarding-used-anki = Have you used Anki before?
 qt-misc-onboarding-yes = Yes
 qt-misc-onboarding-no = No
-# The answers are the two strings below.
-qt-misc-onboarding-ordering = How should cards, due today, be ordered?
-qt-misc-onboarding-neural-net = Neural net (RWKV)
-qt-misc-onboarding-ordering-steps = Classic Anki learning steps
 qt-misc-onboarding-target = How do you want to study each day?
 qt-misc-onboarding-time-based = Time based
 qt-misc-onboarding-time-based-help = Study for a specified amount of minutes per deck each day

@@ -10,10 +10,7 @@
 //! burying and new card order all apply as usual, and cards in their learning
 //! steps are still shown when the step is due.
 //!
-//! The cards are shown lowest recall first, or in the deck's own review order
-//! if Anki's learning steps were chosen
-//! ([super::time_budget::StudySetup::learning_steps]); interday learning cards
-//! are then due by date, too.
+//! The cards are shown lowest recall first.
 //!
 //! Which cards are below the desired retention changes with every answer. By
 //! default, a session keeps up with it: see
@@ -30,7 +27,6 @@ use std::collections::HashSet;
 use serde::Deserialize;
 use serde::Serialize;
 
-use super::queue::DueCardKind;
 use crate::card::CardQueue;
 use crate::card::CardType;
 use crate::decks::DueCounts;
@@ -61,9 +57,6 @@ pub(crate) struct RwkvOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RecallPull {
     pub once_per_day: bool,
-    /// Keep the deck's review order and due learning steps, instead of
-    /// showing the lowest recall first.
-    pub learning_steps: bool,
 }
 
 /// The cards picked by the first session of a day.
@@ -103,18 +96,7 @@ pub(crate) struct PulledCard {
 /// The cards due by predicted recall.
 #[derive(Debug, Clone)]
 pub(crate) struct PulledCards {
-    pub pull: RecallPull,
     pub cards: HashMap<CardId, PulledCard>,
-}
-
-impl PulledCards {
-    /// Whether cards of this kind are due by recall rather than by date.
-    pub(crate) fn picks(&self, kind: DueCardKind) -> bool {
-        match kind {
-            DueCardKind::Review => true,
-            DueCardKind::Learning => !self.pull.learning_steps,
-        }
-    }
 }
 
 impl Collection {
@@ -126,7 +108,6 @@ impl Collection {
     fn recall_pull_settings(&self) -> Option<RecallPull> {
         self.state.rwkv_always_on.then(|| RecallPull {
             once_per_day: self.rwkv_options().once_per_day,
-            learning_steps: self.time_budget_config().setup.learning_steps,
         })
     }
 
@@ -208,10 +189,8 @@ impl Collection {
         for deck_id in &deck_ids {
             if let Some(counts) = counts.get_mut(deck_id) {
                 counts.review = 0;
-                if !pull.learning_steps {
-                    counts.interday_learning = 0;
-                    counts.learning = counts.intraday_learning;
-                }
+                counts.interday_learning = 0;
+                counts.learning = counts.intraday_learning;
             }
         }
         for card in pulled.cards.values() {
@@ -318,14 +297,11 @@ impl Collection {
         };
         let answers_today = self.answers_today_by_card()?;
 
-        let mut queues = vec![CardQueue::Review as i8];
-        if !pull.learning_steps {
-            queues.push(CardQueue::DayLearn as i8);
-        }
+        let queues = [CardQueue::Review as i8, CardQueue::DayLearn as i8];
         let mut dids = String::new();
         ids_to_string(&mut dids, deck_ids);
         let mut queue_ids = String::new();
-        ids_to_string(&mut queue_ids, &queues);
+        ids_to_string(&mut queue_ids, queues);
         let card_ids: Vec<CardId> = self
             .storage
             .db
@@ -371,7 +347,7 @@ impl Collection {
                 (card.id, pulled)
             })
             .collect();
-        Ok(PulledCards { pull, cards })
+        Ok(PulledCards { cards })
     }
 }
 
@@ -595,22 +571,18 @@ mod test {
     }
 
     #[test]
-    fn learning_steps_keep_the_deck_order() -> Result<()> {
+    fn a_stored_choice_of_learning_steps_is_ignored() -> Result<()> {
         let mut col = Collection::new();
         let deck = deck(&mut col, "Plain");
         let weak = review_card(&mut col, deck.id, -3, WEAK);
         let strong = review_card(&mut col, deck.id, 2, STRONG);
         set_retention(&mut col, deck.id, 0.999);
         set_options(&mut col, LIVE);
+        col.set_config(
+            crate::scheduler::time_budget::STUDY_SETUP_KEY,
+            &serde_json::json!({ "learningSteps": true }),
+        )?;
         assert_eq!(queued_ids(&mut col), vec![weak, strong]);
-
-        let setup = crate::scheduler::time_budget::StudySetup {
-            learning_steps: true,
-            ..Default::default()
-        };
-        col.set_config(crate::scheduler::time_budget::STUDY_SETUP_KEY, &setup)?;
-        // still pulled forward, but in the order the deck is set to
-        assert_eq!(queued_ids(&mut col), vec![strong, weak]);
         assert_eq!(deck_counts(&mut col, deck.id), (0, 2));
         Ok(())
     }

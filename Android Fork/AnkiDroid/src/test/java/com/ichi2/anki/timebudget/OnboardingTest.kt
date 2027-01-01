@@ -17,7 +17,6 @@ import com.ichi2.anki.R
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.timebudget.OnboardingQuestion.MINUTES
-import com.ichi2.anki.timebudget.OnboardingQuestion.ORDERING
 import com.ichi2.anki.timebudget.OnboardingQuestion.PULL
 import com.ichi2.anki.timebudget.OnboardingQuestion.RETENTION
 import com.ichi2.anki.timebudget.OnboardingQuestion.TARGET
@@ -40,23 +39,10 @@ class OnboardingTest : RobolectricTest() {
     private fun budgets(): Map<DeckId, Int> = col.timeBudgetStatus().mapValues { it.value.budgetSecs / 60 }
 
     @Test
-    fun `only someone who has used Anki is asked how to order cards`() {
-        val ankiUser = OnboardingAnswers(usedAnki = true)
-        assertEquals(listOf(USED_ANKI, ORDERING, TARGET, MINUTES), ankiUser.questions)
-        assertEquals(listOf(USED_ANKI, TARGET, MINUTES), OnboardingAnswers(usedAnki = false).questions)
-    }
-
-    @Test
-    fun `a newcomer gets the order of RWKV whatever was answered before`() {
-        assertFalse(OnboardingAnswers(usedAnki = false, learningSteps = true).resolved().learningSteps)
-        assertTrue(OnboardingAnswers(usedAnki = true, learningSteps = true).resolved().learningSteps)
-    }
-
-    @Test
     fun `how to calculate due cards is asked without a study time`() {
-        val classic = OnboardingAnswers(usedAnki = true, timeBased = false)
-        assertEquals(listOf(USED_ANKI, ORDERING, TARGET, PULL, RETENTION), classic.questions)
-        assertEquals(listOf(USED_ANKI, TARGET, PULL, RETENTION), classic.copy(usedAnki = false).questions)
+        val answers = OnboardingAnswers(usedAnki = true)
+        assertEquals(listOf(USED_ANKI, TARGET, MINUTES), answers.questions)
+        assertEquals(listOf(USED_ANKI, TARGET, PULL, RETENTION), answers.copy(timeBased = false).questions)
     }
 
     @Test
@@ -103,7 +89,7 @@ class OnboardingTest : RobolectricTest() {
         addDeck("One::Sub")
         withOnboarding { dialog ->
             dialog.pick(R.string.onboarding_yes)
-            repeat(2) { dialog.next.performClick() }
+            dialog.next.performClick()
             dialog.pick(R.string.onboarding_due_counts)
             repeat(2) { dialog.next.performClick() }
 
@@ -135,13 +121,6 @@ class OnboardingTest : RobolectricTest() {
         apply(OnboardingAnswers(usedAnki = true, timeBased = false, defaultRetention = 80))
         val did = addDeck("Later")
         assertEquals(0.8, col.decks.configDictForDeckId(did).desiredRetention, 0.001)
-    }
-
-    @Test
-    fun `learning steps are kept`() {
-        apply(OnboardingAnswers(usedAnki = true, learningSteps = true))
-        assertTrue(col.loadStudySetup().learningSteps)
-        assertTrue(col.loadOnboardingAnswers().learningSteps)
     }
 
     @Test
@@ -222,8 +201,6 @@ class OnboardingTest : RobolectricTest() {
             assertFalse(dialog.next.isEnabled, "nothing is picked for the user")
             dialog.pick(R.string.onboarding_yes)
             dialog.next.performClick()
-            // RWKV orders the cards unless something else is picked
-            dialog.next.performClick()
             dialog.pick(R.string.onboarding_due_counts)
             dialog.next.performClick()
 
@@ -251,9 +228,9 @@ class OnboardingTest : RobolectricTest() {
     @Test
     fun `someone who logged in to AnkiWeb is not asked whether they used Anki`() {
         withOnboarding(hasAnkiWeb = true) { dialog ->
-            assertEquals(getString(R.string.onboarding_ordering), dialog.requireView().findViewById<TextView>(R.id.question).text)
-            // ordering, daily studying and its time
-            repeat(3) { dialog.next.performClick() }
+            assertEquals(getString(R.string.onboarding_target), dialog.requireView().findViewById<TextView>(R.id.question).text)
+            // daily studying and its time
+            repeat(2) { dialog.next.performClick() }
             advanceRobolectricLooperUntil { !col.needsOnboarding() }
             assertEquals(true, col.loadStudySetup().usedAnki)
 
@@ -272,9 +249,8 @@ class OnboardingTest : RobolectricTest() {
     fun `an unusable time is refused`() {
         withOnboarding { dialog ->
             dialog.pick(R.string.onboarding_yes)
-            dialog.next.performClick()
-            // past the questions on pulling and ordering cards, and daily studying
-            repeat(3) { dialog.next.performClick() }
+            // past this question and the one on daily studying
+            repeat(2) { dialog.next.performClick() }
             val field = dialog.views().filterIsInstance<EditText>().single()
             field.setText("0")
             dialog.next.performClick()

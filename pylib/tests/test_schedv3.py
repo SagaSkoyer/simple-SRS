@@ -273,8 +273,6 @@ def test_learn_collapsed():
 
 def test_learn_day():
     col = getEmptyCol()
-    # otherwise predicted recall decides when cards in learning are shown
-    col.set_config("studySetup", {"learningSteps": True})
     # add a note
     note = col.newNote()
     note["Front"] = "one"
@@ -295,16 +293,21 @@ def test_learn_day():
     ni = col.sched.nextIvl
     assert ni(c, 3) == 86400
     # answer the other dummy card
-    col.sched.answerCard(col.sched.getCard(), 4)
+    dummy = col.sched.getCard()
+    col.sched.answerCard(dummy, 4)
     # answering the first one will place it in queue 3
     c = col.sched.getCard()
     col.sched.answerCard(c, 3)
     assert c.due == col.sched.today + 1
     assert c.queue == QUEUE_TYPE_DAY_LEARN_RELEARN
     assert not col.sched.getCard()
-    # for testing, move it back a day
+    # for testing, move it back a day, and have it be due by predicted recall
+    # even though it was answered a lot today
     c.due -= 1
     c.flush()
+    col.set_config("rwkvTimeBudget", {"maxReviewsPerCard": 100})
+    set_desired_retention(col, 0.99)
+    col.sched.suspend_cards([dummy.id])
     assert col.sched.counts() == (0, 1, 0)
     c = col.sched.getCard()
     # nextIvl should work
@@ -331,7 +334,8 @@ def test_learn_day():
     c = note.cards()[0]
     col.sched.set_due_date([c.id], "0")
     c.load()
-    set_desired_retention(col, 0.99)
+    # once answered, it is not due again today
+    col.set_config("rwkvTimeBudget", {"maxReviewsPerCard": 1})
     assert col.sched.counts() == (0, 0, 1)
     conf = col.sched._cardConf(c)
     conf["lapse"]["delays"] = [1440]

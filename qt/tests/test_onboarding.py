@@ -122,20 +122,6 @@ def test_anki_user_sets_each_deck(col: Collection) -> None:
     assert two not in _budgets(col)
 
 
-def test_learning_steps_can_be_kept(col: Collection) -> None:
-    did = _deck(col, "One")
-    answers = Answers(
-        used_anki=True,
-        time_based=True,
-        learning_steps=True,
-        decks={did: DeckAnswer(enabled=True, minutes=30)},
-    )
-    apply_answers(col, answers)
-    assert load_setup(col).learning_steps
-    assert page_state(col)["learningSteps"] is True
-    assert did in _budgets(col)
-
-
 def _retention(col: Collection, did: DeckId) -> int | None:
     deck = col.decks.get(did)
     assert deck is not None

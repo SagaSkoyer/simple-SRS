@@ -23,8 +23,6 @@ const val STUDY_SETUP_KEY = "studySetup"
 data class StudySetup(
     /** null until answered */
     val usedAnki: Boolean? = null,
-    /** Show cards in their learning steps when the step is due rather than by predicted recall. */
-    val learningSteps: Boolean = false,
     /** Time of each top-level deck without a budget of its own; null gives such decks no budget. */
     val defaultMinutes: Int? = null,
 ) {
@@ -32,14 +30,12 @@ data class StudySetup(
     fun toJson(original: JSONObject = JSONObject()): JSONObject =
         JSONObject(original.toString())
             .put("usedAnki", usedAnki ?: JSONObject.NULL)
-            .put("learningSteps", learningSteps)
             .put("defaultMinutes", defaultMinutes ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(data: JSONObject) =
             StudySetup(
                 usedAnki = data.opt("usedAnki") as? Boolean,
-                learningSteps = data.optBoolean("learningSteps", false),
                 defaultMinutes = (data.opt("defaultMinutes") as? Number)?.toInt(),
             )
     }
@@ -55,7 +51,6 @@ enum class OnboardingQuestion {
     USED_ANKI,
 
     /** How to order the day's cards. Only asked of someone who has used Anki. */
-    ORDERING,
     TARGET,
     MINUTES,
 
@@ -116,8 +111,6 @@ fun List<OnboardingRetention>.parentOf(index: Int): Int? = (index - 1 downTo 0).
 /** The answers so far. */
 data class OnboardingAnswers(
     val usedAnki: Boolean? = null,
-    /** Order the day's cards by Anki's learning steps rather than RWKV. */
-    val learningSteps: Boolean = false,
     val timeBased: Boolean = true,
     /** Time for each deck without a time of its own. */
     val defaultMinutes: Int = DEFAULT_MINUTES,
@@ -133,17 +126,10 @@ data class OnboardingAnswers(
     val defaultRetention: Int? = null,
     val defaultPresetRetention: Int = DEFAULT_RETENTION,
 ) {
-    /**
-     * The answers with RWKV in place of the one to a question that is not asked: a newcomer has no
-     * reason to prefer anything else. Kept apart, so going back brings back the earlier answer.
-     */
-    fun resolved(): OnboardingAnswers = copy(learningSteps = usedAnki == true && learningSteps)
-
     val questions: List<OnboardingQuestion>
         get() =
             buildList {
                 if (!skipUsedAnki) add(OnboardingQuestion.USED_ANKI)
-                if (usedAnki == true) add(OnboardingQuestion.ORDERING)
                 add(OnboardingQuestion.TARGET)
                 if (timeBased) {
                     add(OnboardingQuestion.MINUTES)
@@ -212,7 +198,6 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
     val defaultMinutes = setup.defaultMinutes ?: DEFAULT_MINUTES
     return OnboardingAnswers(
         usedAnki = setup.usedAnki,
-        learningSteps = setup.learningSteps,
         timeBased = !(answered && suggestAll),
         defaultMinutes = defaultMinutes,
         oncePerDay = loadRwkvOptions().oncePerDay,
@@ -248,17 +233,16 @@ private fun Collection.updateFsrsMemory() {
 
 /** @param placeholderDeck name of the deck made for a newcomer who has none */
 fun Collection.applyOnboarding(
-    given: OnboardingAnswers,
+    answers: OnboardingAnswers,
     placeholderDeck: String,
 ) {
-    val answers = given.resolved()
     val usedAnki = answers.usedAnki == true
     val hasDecks = topLevelDecks().isNotEmpty()
     if (!hasDecks && !usedAnki) {
         decks.select(decks.id(placeholderDeck))
     }
 
-    val setup = loadStudySetup().copy(usedAnki = usedAnki, learningSteps = answers.learningSteps)
+    val setup = loadStudySetup().copy(usedAnki = usedAnki)
     val settings = loadTimeBudgetSettings()
 
     fun withDecksEnabled(enabled: Boolean) = settings.decks.mapValues { (_, deck) -> deck.copy(enabled = enabled) }

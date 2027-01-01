@@ -266,7 +266,6 @@ class StudySetup:
     used_anki: bool | None = None
     # show cards in their learning steps when the step is due rather than by
     # predicted recall
-    learning_steps: bool = False
     # time of each top-level deck without a budget of its own; None gives
     # such decks no budget
     default_minutes: int | None = None
@@ -275,14 +274,12 @@ class StudySetup:
     def from_json(cls, data: dict[str, Any]) -> StudySetup:
         return cls(
             used_anki=data.get("usedAnki"),
-            learning_steps=bool(data.get("learningSteps", False)),
             default_minutes=data.get("defaultMinutes"),
         )
 
     def to_json(self) -> dict[str, Any]:
         return {
             "usedAnki": self.used_anki,
-            "learningSteps": self.learning_steps,
             "defaultMinutes": self.default_minutes,
         }
 

@@ -29,7 +29,6 @@ interface OnboardingState {
     usedAnki: boolean | null;
     // only asked of someone who has used Anki
     // only asked if the neural net was chosen as well
-    learningSteps: boolean;
     timeBased: boolean;
     // unset where the add-on isn't available, and then not asked about
     ankiconnect?: boolean;
@@ -71,17 +70,9 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     // decks whose subdecks are shown, by ID
     const expanded = new Set<string>();
 
-    // The state with RWKV in place of the answer to a question that is not
-    // asked. Kept apart, so going back brings back the earlier answer.
-    function answers(): OnboardingState {
-        // a newcomer has no reason to prefer anything else
-        return { ...state, learningSteps: !!state.usedAnki && state.learningSteps };
-    }
-
     function questions(): (() => [string, HTMLElement[]])[] {
         return [
             usedAnki,
-            ...(state.usedAnki ? [ordering] : []),
             ...(state.ankiconnect === undefined ? [] : [ankiconnect]),
             target,
             ...(state.timeBased ? [minutes] : [pull, retention]),
@@ -91,7 +82,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     function choice(
         key:
             | "usedAnki"
-            | "learningSteps"
             | "timeBased"
             | "ankiconnect"
             | "oncePerDay",
@@ -228,15 +218,6 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
             choice("usedAnki", [
                 { value: true, title: tr.yes },
                 { value: false, title: tr.no },
-            ]),
-        ]];
-    }
-
-    function ordering(): [string, HTMLElement[]] {
-        return [tr.ordering, [
-            choice("learningSteps", [
-                { value: false, title: tr.neuralNet, recommended: true },
-                { value: true, title: tr.orderingSteps },
             ]),
         ]];
     }
@@ -429,7 +410,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
             draw();
         } else {
             next.disabled = true;
-            pycmd(`finish:${JSON.stringify(answers())}`);
+            pycmd(`finish:${JSON.stringify(state)}`);
         }
     };
     draw();

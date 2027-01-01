@@ -204,9 +204,6 @@ public struct StudySetup: Equatable, Sendable {
 
     /// Nil until answered.
     public var usedAnki: Bool?
-    /// Show cards in their learning steps when the step is due, rather than by
-    /// predicted recall.
-    public var learningSteps = false
     /// The time of each top-level deck without one of its own. Nil gives such
     /// decks no budget.
     public var defaultMinutes: Int?
@@ -215,14 +212,12 @@ public struct StudySetup: Equatable, Sendable {
 
     init(json: JSONValue?) {
         usedAnki = json?["usedAnki"]?.bool
-        learningSteps = json?["learningSteps"]?.bool ?? false
         defaultMinutes = json?["defaultMinutes"]?.int
     }
 
     var json: JSONValue {
         .object([
             "usedAnki": JSONValue(usedAnki),
-            "learningSteps": .bool(learningSteps),
             "defaultMinutes": JSONValue(defaultMinutes),
         ])
     }
