@@ -42,11 +42,14 @@
 //! the above, and the settings of decks without a budget, while it is on:
 //! every normal deck shows the review with the lowest RWKV-Instant recall
 //! next, whatever its recall and however often it was answered, and never
-//! runs out. There are no new cards, as they have no recall to raise.
+//! runs out. There are no new cards, as they have no recall to raise. The
+//! user may cap how often a card is shown per day ([EndlessCaps]); reviews
+//! then run out once every card is at its cap.
 
 pub(crate) mod history;
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 
 use anki_proto::scheduler::time_budget_status_response;
 use anki_proto::scheduler::TimeBudgetStatusResponse;
@@ -81,6 +84,19 @@ pub(crate) const STUDY_SETUP_KEY: &str = "studySetup";
 /// Collection config key of the switch for the endless mode. Kept apart from
 /// the settings it overrides, so they are back as they were once it is off.
 pub(crate) const ENDLESS_MODE_KEY: &str = "endlessMode";
+/// Collection config key holding [EndlessCaps].
+pub(crate) const ENDLESS_CAPS_KEY: &str = "endlessReviewCaps";
+
+/// How many times a card may be answered per day in the endless mode. 0 is
+/// no limit.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct EndlessCaps {
+    /// On the day the card was introduced, counting its introduction.
+    pub first_day: u32,
+    /// On every day after that.
+    pub later_days: u32,
+}
 
 /// What was chosen in the onboarding; see qt/aqt/onboarding.py.
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -95,6 +111,9 @@ pub(crate) struct StudySetup {
     /// Unset, such decks have no budget.
     pub default_minutes: Option<u32>,
 }
+
+/// The queues of the cards that have a recall to predict.
+const REVIEW_QUEUES: [CardQueue; 3] = [CardQueue::Learn, CardQueue::Review, CardQueue::DayLearn];
 
 /// Revlog entries that took study time today. Filtered previews (factor 0)
 /// are not real answers.
@@ -267,6 +286,7 @@ impl TimeBudgetConfig {
             limit_new_cards: overrides.limit_new_cards.unwrap_or(self.limit_new_cards),
             use_fsrs: self.setup.use_fsrs,
             learning_steps: self.setup.learning_steps && !self.setup.use_fsrs,
+            max_reviews_first_day: None,
             endless: false,
         })
         .filter(|budget| budget.enabled)
@@ -286,8 +306,11 @@ pub(crate) struct DeckTimeBudget {
     pub enabled: bool,
     /// Desired study time per day. 0 skips the deck that day.
     pub minutes: u32,
-    /// A card answered this many times today is not shown again today.
+    /// A card answered this many times today is not shown again today. 0 is no
+    /// limit.
     pub max_reviews_per_card: u32,
+    /// Used in place of `max_reviews_per_card` for cards introduced today.
+    pub max_reviews_first_day: Option<u32>,
     /// Percent. Cards below this are shown even once the budget is used up.
     pub min_dr: u32,
     /// Percent. Only cards below this are shown.
@@ -315,6 +338,7 @@ impl Default for DeckTimeBudget {
             enabled: true,
             minutes: 30,
             max_reviews_per_card: 3,
+            max_reviews_first_day: None,
             min_dr: 60,
             max_dr: 95,
             ideal_min: 80,
@@ -330,10 +354,11 @@ impl Default for DeckTimeBudget {
 
 impl DeckTimeBudget {
     /// What every deck is studied with in the endless mode.
-    fn endless() -> Self {
+    fn endless(caps: EndlessCaps) -> Self {
         Self {
             minutes: 0,
-            max_reviews_per_card: 0,
+            max_reviews_per_card: caps.later_days,
+            max_reviews_first_day: Some(caps.first_day),
             endless: true,
             ..Default::default()
         }
@@ -573,13 +598,33 @@ impl Collection {
             .collect())
     }
 
-    /// Whether the endless mode is on. The Android app has no way to show it or
-    /// turn it off, so it ignores a switch that was synced to it.
+    /// Whether the endless mode is on.
     pub(crate) fn endless_mode(&self) -> bool {
-        !cfg!(target_os = "android")
-            && self
-                .get_config_optional::<bool, _>(ENDLESS_MODE_KEY)
-                .unwrap_or_default()
+        self.get_config_optional::<bool, _>(ENDLESS_MODE_KEY)
+            .unwrap_or_default()
+    }
+
+    fn endless_caps(&self) -> EndlessCaps {
+        self.get_config_optional(ENDLESS_CAPS_KEY)
+            .unwrap_or_default()
+    }
+
+    /// Whether the endless mode has nothing left to show in a deck because its
+    /// reviews are all at their cap, rather than because it has none.
+    pub(crate) fn endless_caps_reached(&mut self, deck_id: DeckId) -> Result<bool> {
+        if !self.endless_mode() {
+            return Ok(false);
+        }
+        let Some(active) = self.active_time_budget(deck_id)? else {
+            return Ok(false);
+        };
+        let deck_ids = self.storage.deck_id_with_children(&active.root)?;
+        let mut cards = self.cards_in_queues(&deck_ids, &REVIEW_QUEUES)?;
+        if cards.is_empty() {
+            return Ok(false);
+        }
+        self.drop_cards_at_cap(&mut cards, &active.budget)?;
+        Ok(cards.is_empty())
     }
 
     /// What the deck is studied with, if not Anki's own queues: its time
@@ -594,7 +639,7 @@ impl Collection {
                 .filter(|deck| !deck.is_filtered())
                 .map(|root| ActiveTimeBudget {
                     root,
-                    budget: DeckTimeBudget::endless(),
+                    budget: DeckTimeBudget::endless(self.endless_caps()),
                 }));
         }
         self.configured_time_budget(deck_id)
@@ -833,7 +878,7 @@ impl Collection {
     }
 
     /// Every normal deck, and with `check_recall`, the lowest predicted recall
-    /// of the reviews in it and its subdecks.
+    /// of the reviews in it and its subdecks that are not at their cap.
     fn endless_status(&mut self, check_recall: bool) -> Result<TimeBudgetStatusResponse> {
         let mut normal_decks = self.storage.get_all_decks()?;
         normal_decks.retain(|deck| !deck.is_filtered());
@@ -848,10 +893,9 @@ impl Collection {
                 .map(|deck| (deck.id, deck.name.as_native_str()))
                 .collect();
             let deck_ids: Vec<DeckId> = normal_decks.iter().map(|deck| deck.id).collect();
-            let cards = self.cards_in_queues(
-                &deck_ids,
-                &[CardQueue::Learn, CardQueue::Review, CardQueue::DayLearn],
-            )?;
+            let mut cards = self.cards_in_queues(&deck_ids, &REVIEW_QUEUES)?;
+            let budget = DeckTimeBudget::endless(self.endless_caps());
+            self.drop_cards_at_cap(&mut cards, &budget)?;
             let recalls = if cards.is_empty() {
                 vec![]
             } else {
@@ -1287,7 +1331,7 @@ impl Collection {
         let queues: &[CardQueue] = if active.budget.learning_steps {
             &[CardQueue::Review, CardQueue::DayLearn]
         } else {
-            &[CardQueue::Learn, CardQueue::Review, CardQueue::DayLearn]
+            &REVIEW_QUEUES
         };
         self.time_budget_cards_in_queues(active, study_deck, queues)
     }
@@ -1303,13 +1347,52 @@ impl Collection {
             .get_deck(study_deck)?
             .or_not_found(study_deck)?;
         let deck_ids = self.storage.deck_id_with_children(&study_deck)?;
-        let answers_today = self.answers_today_by_card()?;
-        let max_reviews = active.budget.max_reviews_per_card;
         let mut cards = self.cards_in_queues(&deck_ids, queues)?;
+        let answers_today = self.drop_cards_at_cap(&mut cards, &active.budget)?;
+        Ok((cards, answers_today))
+    }
+
+    /// Removes the cards that were answered as often as the budget allows
+    /// today, and returns how often each card was answered today.
+    fn drop_cards_at_cap(
+        &mut self,
+        cards: &mut Vec<Card>,
+        budget: &DeckTimeBudget,
+    ) -> Result<HashMap<CardId, u32>> {
+        let answers_today = self.answers_today_by_card()?;
+        let later_days = budget.max_reviews_per_card;
+        let first_day = budget.max_reviews_first_day.unwrap_or(later_days);
+        let introduced_today = if first_day == later_days {
+            HashSet::new()
+        } else {
+            self.cards_introduced_today()?
+        };
         cards.retain(|card| {
+            let max_reviews = if introduced_today.contains(&card.id) {
+                first_day
+            } else {
+                later_days
+            };
             max_reviews == 0 || answers_today.get(&card.id).copied().unwrap_or(0) < max_reviews
         });
-        Ok((cards, answers_today))
+        Ok(answers_today)
+    }
+
+    /// The cards answered today that were never answered before today.
+    fn cards_introduced_today(&mut self) -> Result<HashSet<CardId>> {
+        let day_start = self.day_start_millis()?;
+        self.storage
+            .db
+            .prepare(&format!(
+                "select distinct today.cid from revlog today where today.id >= ?1
+                 and not exists (
+                   select 1 from revlog r
+                   where r.cid = today.cid and r.id < ?1 and {STUDIED_CONDITION}
+                 )"
+            ))?
+            .query_map([day_start], |row| row.get(0))?
+            .collect::<std::result::Result<_, _>>()
+            .map_err(Into::into)
     }
 
     fn cards_in_queues(&mut self, deck_ids: &[DeckId], queues: &[CardQueue]) -> Result<Vec<Card>> {
@@ -1633,6 +1716,55 @@ mod test {
     }
 
     #[test]
+    fn endless_caps_limit_the_answers_per_card_and_day() -> Result<()> {
+        use RevlogReviewKind::*;
+        let mut col = Collection::new();
+        let deck = DeckAdder::new("Deck").add(&mut col);
+        let old = review_card(&mut col, deck.id, &[(60, 3, Learning), (0, 3, Review)]);
+        // introduced today
+        let fresh = review_card(&mut col, deck.id, &[(0, 1, Learning), (0, 3, Learning)]);
+        col.set_current_deck(deck.id)?;
+        set_endless(&mut col, true);
+
+        // (cap on the first day, cap on later days, the cards still shown)
+        for (first_day, later_days, shown) in [
+            (0, 0, vec![old, fresh]),
+            (2, 0, vec![old]),
+            (3, 1, vec![fresh]),
+            (0, 1, vec![fresh]),
+            (3, 2, vec![old, fresh]),
+            (2, 1, vec![]),
+            (1, 1, vec![]),
+        ] {
+            let caps = EndlessCaps {
+                first_day,
+                later_days,
+            };
+            col.set_config(ENDLESS_CAPS_KEY, &caps)?;
+            let mut ids = queued_ids(&mut col);
+            ids.sort();
+            assert_eq!(ids, shown, "{caps:?}");
+            assert_eq!(col.congrats_info()?.endless_caps_reached, shown.is_empty());
+            let status = col.time_budget_status(true)?.decks;
+            let status = status.iter().find(|d| d.deck_id == deck.id.0).unwrap();
+            assert_eq!(status.lowest_recall.is_some(), !shown.is_empty());
+        }
+
+        // answering runs the reviews out, and undoing brings the card back
+        let caps = EndlessCaps {
+            first_day: 2,
+            later_days: 2,
+        };
+        col.set_config(ENDLESS_CAPS_KEY, &caps)?;
+        assert_eq!(queued_ids(&mut col), vec![old]);
+        col.answer_good();
+        assert!(queued_ids(&mut col).is_empty());
+        col.undo()?;
+        assert_eq!(queued_ids(&mut col), vec![old]);
+        Ok(())
+    }
+
+    #[test]
     fn endless_mode_overrides_a_used_up_fsrs_budget() -> Result<()> {
         use RevlogReviewKind::*;
         let mut col = Collection::new();
@@ -1778,6 +1910,7 @@ mod test {
                 enabled: true,
                 minutes: 65,
                 max_reviews_per_card: 2,
+                max_reviews_first_day: None,
                 // unset shared values use the defaults; older per-deck values
                 // are ignored
                 min_dr: 60,
@@ -1819,6 +1952,7 @@ mod test {
                 enabled: true,
                 minutes: 13,
                 max_reviews_per_card: 1,
+                max_reviews_first_day: None,
                 min_dr: 50,
                 // unset: the shared maximum still applies
                 max_dr: 90,

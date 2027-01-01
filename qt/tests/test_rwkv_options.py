@@ -12,8 +12,10 @@ import anki.lang
 from anki.collection import Collection
 from aqt.qt import QLabel, QWidget
 from aqt.rwkv_options import (
+    EndlessCaps,
     RwkvOptions,
     RwkvOptionsDialog,
+    endless_caps,
     endless_mode,
     load_options,
     save_options,
@@ -121,6 +123,36 @@ def test_endless_mode_can_be_switched_on_and_off(dialog_mw) -> None:
         assert endless_mode(dialog_mw.col) == on
         # the settings it overrides are kept
         assert load_options(dialog_mw.col) == options
+
+
+def test_endless_caps_default_to_infinity_and_are_saved(dialog_mw) -> None:
+    dialog = RwkvOptionsDialog(dialog_mw)
+    assert dialog.first_day_cap.text() == dialog.later_days_cap.text() == "∞"
+    dialog.first_day_cap.setValue(3)
+    dialog.later_days_cap.setValue(1)
+    dialog.reject()
+    assert endless_caps(dialog_mw.col) == EndlessCaps()
+
+    dialog = RwkvOptionsDialog(dialog_mw)
+    dialog.first_day_cap.setValue(3)
+    dialog.accept()
+    assert endless_caps(dialog_mw.col) == EndlessCaps(first_day=3, later_days=0)
+    dialog = RwkvOptionsDialog(dialog_mw)
+    assert dialog.first_day_cap.value() == 3
+    assert dialog.later_days_cap.text() == "∞"
+
+
+def test_endless_caps_are_faded_unless_the_mode_is_on(dialog_mw) -> None:
+    dialog = RwkvOptionsDialog(dialog_mw)
+
+    def opacities() -> list[float]:
+        return [row.graphicsEffect().opacity() for row in dialog.cap_rows]
+
+    assert opacities() == [0.5, 0.5]
+    dialog.endless_mode.click()
+    assert opacities() == [1.0, 1.0]
+    dialog.endless_mode.click()
+    assert opacities() == [0.5, 0.5]
 
 
 def test_redo_link_opens_the_onboarding(dialog_mw) -> None:

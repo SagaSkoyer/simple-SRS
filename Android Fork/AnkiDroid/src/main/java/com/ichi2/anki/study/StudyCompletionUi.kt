@@ -14,7 +14,7 @@ import com.ichi2.anki.common.utils.android.showThemedToast
 import com.ichi2.anki.launchCatchingTask
 import com.ichi2.anki.pages.CongratsPage
 import com.ichi2.anki.snackbar.showSnackbar
-import com.ichi2.anki.timebudget.timeBudgetGoalReached
+import com.ichi2.anki.timebudget.congratsPageNeeded
 import kotlin.math.round
 
 /** Presents the end of a review session in the activity that owns its result. */
@@ -25,7 +25,7 @@ object StudyCompletionUi {
 
     fun displayFromShortcut(activity: FragmentActivity) {
         activity.launchCatchingTask {
-            if (displayNewCongratsScreen(activity) || withCol { timeBudgetGoalReached() }) {
+            if (displayNewCongratsScreen(activity) || withCol { congratsPageNeeded() }) {
                 openCongratsPage(activity)
                 return@launchCatchingTask
             }
@@ -36,15 +36,16 @@ object StudyCompletionUi {
 
     /**
      * Decks studied with a time budget always show the congrats page once the day's goal is
-     * reached, so the user can continue with new cards.
+     * reached, so the user can continue with new cards. So do decks that run out of cards in the
+     * endless mode, to say why.
      */
     suspend fun onReviewsCompleted(
         activity: FragmentActivity,
         state: DeckStudyState,
     ) {
-        val timeBudgetGoalReached =
-            state.availability == StudyAvailability.NoCardsAvailable && withCol { timeBudgetGoalReached() }
-        if (displayNewCongratsScreen(activity) || timeBudgetGoalReached) {
+        val congratsPageNeeded =
+            state.availability == StudyAvailability.NoCardsAvailable && withCol { congratsPageNeeded() }
+        if (displayNewCongratsScreen(activity) || congratsPageNeeded) {
             openCongratsPage(activity)
             return
         }

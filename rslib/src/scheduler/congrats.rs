@@ -44,6 +44,7 @@ impl Collection {
             deck_description,
             time_budget: self.time_budget_congrats(deck.id)?,
             endless: self.endless_mode() && !is_filtered_deck,
+            endless_caps_reached: self.endless_caps_reached(deck.id)?,
         })
     }
 }
@@ -70,6 +71,7 @@ mod test {
                 deck_description: "".to_string(),
                 time_budget: None,
                 endless: false,
+                endless_caps_reached: false,
             }
         )
     }

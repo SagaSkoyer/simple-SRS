@@ -119,7 +119,15 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
                         {/if}
                     {/if}
                 {:else if info.endless}
-                    <h1>{tr.schedulingEndlessNoReviews()}</h1>
+                    <h1>
+                        {info.endlessCapsReached
+                            ? tr.schedulingEndlessCapsReached()
+                            : tr.schedulingEndlessNoReviews()}
+                    </h1>
+
+                    {#if info.endlessCapsReached}
+                        <p>{tr.schedulingEndlessRaiseCaps()}</p>
+                    {/if}
 
                     {#if info.newRemaining}
                         <p>{tr.schedulingEndlessSkipsNew()}</p>

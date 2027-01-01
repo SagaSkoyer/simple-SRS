@@ -238,6 +238,7 @@ public struct RwkvOptions: Equatable, Sendable {
     static let pulledTodayKey = "rwkvPulledToday"
     static let showRetrievabilityKey = "showRetrievability"
     static let endlessModeKey = "endlessMode"
+    static let endlessCapsKey = "endlessReviewCaps"
 
     /// Pick every deck's due cards by predicted recall, not only those of
     /// decks with a budget.
@@ -254,6 +255,31 @@ public struct RwkvOptions: Equatable, Sendable {
 
     var json: JSONValue {
         .object(["allDecks": .bool(allDecks), "oncePerDay": .bool(oncePerDay)])
+    }
+}
+
+/// How many times a card may be answered per day in the endless mode. 0 is no
+/// limit.
+public struct EndlessCaps: Equatable, Sendable {
+    public static let range = 0...99
+
+    /// On the day the card was introduced, counting its introduction.
+    public var firstDay = 0
+    /// On every day after that.
+    public var laterDays = 0
+
+    public init(firstDay: Int = 0, laterDays: Int = 0) {
+        self.firstDay = firstDay
+        self.laterDays = laterDays
+    }
+
+    init(json: JSONValue?) {
+        firstDay = json?["firstDay"]?.int ?? 0
+        laterDays = json?["laterDays"]?.int ?? 0
+    }
+
+    var json: JSONValue {
+        .object(["firstDay": JSONValue(firstDay), "laterDays": JSONValue(laterDays)])
     }
 }
 
@@ -317,6 +343,14 @@ extension Backend {
 
     public func setEndlessMode(_ value: Bool) throws {
         try setConfig(RwkvOptions.endlessModeKey, .bool(value))
+    }
+
+    public func endlessCaps() throws -> EndlessCaps {
+        EndlessCaps(json: try config(RwkvOptions.endlessCapsKey))
+    }
+
+    public func save(_ caps: EndlessCaps) throws {
+        try setConfig(RwkvOptions.endlessCapsKey, caps.json)
     }
 
     /// The new card limit of every normal deck, each before its subdecks.

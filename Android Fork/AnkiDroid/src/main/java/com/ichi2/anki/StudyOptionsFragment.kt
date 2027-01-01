@@ -51,6 +51,7 @@ import com.ichi2.anki.libanki.Decks
 import com.ichi2.anki.observability.ChangeManager
 import com.ichi2.anki.progress.observeProgress
 import com.ichi2.anki.settings.Prefs
+import com.ichi2.anki.timebudget.formatRecall
 import com.ichi2.anki.timebudget.formatRemaining
 import com.ichi2.anki.ui.internationalization.sentenceCase
 import com.ichi2.anki.utils.doOnApplyWindowInsets
@@ -447,8 +448,24 @@ class StudyOptionsFragment :
         val data = state.dataOrNull() ?: return
 
         val timeBudgetRemainingSecs = data.timeBudgetRemainingSecs
-        if (timeBudgetRemainingSecs != null) {
-            showTimeBudget(studyOptionsView, timeBudgetRemainingSecs, data)
+        if (data.endless || timeBudgetRemainingSecs != null) {
+            if (data.endless) {
+                showStatus(
+                    studyOptionsView,
+                    R.string.rwkv_endless_lowest,
+                    formatRecall(data.lowestRecall),
+                    R.string.rwkv_endless_cards,
+                    data,
+                )
+            } else {
+                showStatus(
+                    studyOptionsView,
+                    R.string.time_budget_time_left,
+                    formatRemaining(requireContext(), timeBudgetRemainingSecs!!),
+                    R.string.time_budget_cards_below_target,
+                    data,
+                )
+            }
             totalNewCardsCount.text = data.totalNewCards.toString()
             totalCardsCount.text = data.numberOfCardsInDeck.toString()
             activity?.invalidateMenu()
@@ -484,17 +501,20 @@ class StudyOptionsFragment :
     }
 
     /**
-     * A deck covered by an RWKV-Instant time budget: the time left and the cards it will show,
-     * instead of the new/learning/review counts. Like _time_budget_table in qt/aqt/overview.py.
+     * A deck covered by an RWKV-Instant time budget, or in the endless mode: the time left or the
+     * lowest recall, and the cards it will show, instead of the new/learning/review counts. Like
+     * _status_table in qt/aqt/overview.py.
      */
-    private fun showTimeBudget(
+    private fun showStatus(
         studyOptionsView: View,
-        remainingSecs: Int,
+        @StringRes statusLabel: Int,
+        status: String,
+        @StringRes cardsLabel: Int,
         data: DeckStudyData,
     ) {
-        studyOptionsView.findViewById<TextView>(R.id.studyoptions_new_count_label).setText(R.string.time_budget_time_left)
-        newCountText.text = formatRemaining(requireContext(), remainingSecs)
-        studyOptionsView.findViewById<TextView>(R.id.studyoptions_learning_count_label).setText(R.string.time_budget_cards_below_target)
+        studyOptionsView.findViewById<TextView>(R.id.studyoptions_new_count_label).setText(statusLabel)
+        newCountText.text = status
+        studyOptionsView.findViewById<TextView>(R.id.studyoptions_learning_count_label).setText(cardsLabel)
         learningCountText.text = (data.newCardsToday + data.lrnCardsToday + data.revCardsToday).toString()
         // the rows belong to a Group, which sets their visibility: blank the unused one instead
         studyOptionsView.findViewById<TextView>(R.id.studyoptions_review_count_label).text = ""

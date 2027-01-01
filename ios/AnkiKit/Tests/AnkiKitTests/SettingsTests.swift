@@ -152,6 +152,12 @@ final class SettingsTests: CollectionTestCase {
         XCTAssertTrue(try backend.rwkvOptions().oncePerDay)
     }
 
+    func testEndlessCapsDefaultToNoLimitAndAreSaved() throws {
+        XCTAssertEqual(try backend.endlessCaps(), EndlessCaps())
+        try backend.save(EndlessCaps(firstDay: 3, laterDays: 0))
+        XCTAssertEqual(try backend.endlessCaps(), EndlessCaps(firstDay: 3, laterDays: 0))
+    }
+
     func testOnboardingPageDoesNotAskAboutAnkiConnect() throws {
         XCTAssertNil(try backend.onboardingState()["ankiconnect"])
         _ = try backend.addDeck(named: "</script><b>")
