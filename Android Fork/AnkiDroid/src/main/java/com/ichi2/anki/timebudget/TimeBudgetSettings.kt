@@ -19,7 +19,8 @@ import org.json.JSONObject
 const val CONFIG_KEY = "rwkvTimeBudget"
 
 const val DEFAULT_MINUTES = 30
-/** Stored for no limit on the passes of a card, which is shown as ∞. */
+
+/** Stored for no limit on the passes or the total reviews of a card, which is shown as ∞. */
 const val NO_REVIEW_CAP = 9999
 const val DEFAULT_MAX_PASSES_PER_CARD = NO_REVIEW_CAP
 const val DEFAULT_MIN_DR = 60
@@ -190,6 +191,8 @@ data class DeckBudget(
 data class TimeBudgetSettings(
     val decks: Map<DeckId, DeckBudget> = emptyMap(),
     val maxPassesPerCard: Int = DEFAULT_MAX_PASSES_PER_CARD,
+    /** A card answered this often today, passed or failed, is not shown again today. */
+    val maxTotalReviewsPerCard: Int = NO_REVIEW_CAP,
     val minDr: Int = DEFAULT_MIN_DR,
     val maxDr: Int = DEFAULT_MAX_DR,
     /**
@@ -217,6 +220,7 @@ data class TimeBudgetSettings(
         return JSONObject(original.toString())
             .put("decks", decksJson)
             .put("dailyPassLimit", maxPassesPerCard)
+            .put("dailyReviewLimit", maxTotalReviewsPerCard)
             .put("minDr", minDr)
             .put("maxDr", maxDr)
             .put("idealMin", idealMin)
@@ -246,6 +250,7 @@ data class TimeBudgetSettings(
             return TimeBudgetSettings(
                 decks = decks,
                 maxPassesPerCard = data.optInt("dailyPassLimit", DEFAULT_MAX_PASSES_PER_CARD),
+                maxTotalReviewsPerCard = data.optInt("dailyReviewLimit", NO_REVIEW_CAP),
                 minDr = data.optInt("minDr", DEFAULT_MIN_DR),
                 maxDr = data.optInt("maxDr", DEFAULT_MAX_DR),
                 idealMin = data.optInt("idealMin", DEFAULT_IDEAL_MIN),

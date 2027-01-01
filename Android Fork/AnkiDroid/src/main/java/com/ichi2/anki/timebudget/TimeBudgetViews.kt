@@ -37,7 +37,7 @@ internal fun Context.paragraph(value: String) =
 /** Faded explanatory text below the setting it describes. */
 internal fun Context.helpText(
     @StringRes help: Int,
-) = paragraph(getString(help)).apply { alpha = 0.7f }
+) = paragraph(getString(help)).apply { alpha = HELP_ALPHA }
 
 internal fun Context.numberField(value: Int) =
     EditText(this).apply {
@@ -91,7 +91,10 @@ internal fun Context.iconButton(
     setOnClickListener { onClick() }
 }
 
-/** An unticked deck row, whose settings do not apply. */
+/** Explanations and the names of a deck's settings. */
+internal const val HELP_ALPHA = 0.7f
+
+/** Settings that do not apply while a switch is off. */
 internal const val DISABLED_ROW_ALPHA = 0.5f
 
 /** A button that cannot be used, or the cog of a deck that overrides nothing. */

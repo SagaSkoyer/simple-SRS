@@ -6,7 +6,6 @@
 <resources>
     <string name="time_budget_title">Deck Review Options</string>
     <string name="time_budget_intro">Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day\'s time is used up. Due dates are still set, by RWKV-Curve, for when you study elsewhere.</string>
-    <string name="time_budget_enabled">Enabled</string>
     <string name="time_budget_minutes">Max minutes per day</string>
     <string name="time_budget_new_limit">Max new cards per day</string>
     <string name="time_budget_new_limit_edit">Change the max new cards per day of %1$s, now %2$d</string>
@@ -30,7 +29,6 @@
     <string name="time_budget_out_of_range">%1$s must be between %2$d and %3$d.</string>
     <string name="time_budget_show_advanced">Show advanced settings</string>
     <string name="time_budget_hide_advanced">Hide advanced settings</string>
-    <string name="time_budget_advanced_intro">These apply to all enabled decks.</string>
     <string name="time_budget_order">Card order</string>
     <string name="time_budget_order_help">Choose which cards are shown first. Reviews are shown lowest predicted recall first; new cards follow the deck\'s order, and are only shown while time is left.</string>
     <string name="time_budget_overrides_for">Deck overrides: %s</string>
