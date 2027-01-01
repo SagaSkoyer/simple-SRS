@@ -475,7 +475,7 @@ class NewLimitCell(QWidget):
         self.cancel = QPushButton(tr.actions_cancel())
         self.use_preset = QPushButton()
         self.note = QLabel()
-        # Enter in the dialog should press OK, not one of these
+        # Enter in the dialog should press its own Save, not one of these
         for button in (self.value, self.save, self.cancel, self.use_preset):
             button.setAutoDefault(False)
 
@@ -667,9 +667,6 @@ class TimeBudgetDialog(QDialog):
         self._show_limits()
         self._set_expanded(set())
         layout.addWidget(self.table)
-        saved_note = QLabel(tr.qt_misc_time_budget_new_limit_saved_note())
-        saved_note.setWordWrap(True)
-        layout.addWidget(saved_note)
         self.limits_off = QLabel(
             tr.qt_misc_time_budget_new_limits_off(
                 setting=tr.qt_misc_time_budget_limit_new_cards()
@@ -759,7 +756,8 @@ class TimeBudgetDialog(QDialog):
         self._set_advanced_visible(False)
 
         buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+            QDialogButtonBox.StandardButton.Save
+            | QDialogButtonBox.StandardButton.Cancel
         )
         qconnect(buttons.accepted, self.accept)
         qconnect(buttons.rejected, self.reject)

@@ -13,7 +13,6 @@
     <string name="time_budget_new_limit_use_preset">Use preset (%d)</string>
     <string name="time_budget_new_limit_capped">Capped at %1$d by %2$s</string>
     <string name="time_budget_new_limit_today">Today only: %d</string>
-    <string name="time_budget_new_limit_saved_note">New card maximums are saved as soon as you press Save. Everything else is saved with OK.</string>
     <string name="time_budget_new_limits_off">“%s” is off, so these maximums don\'t limit time based study.</string>
     <string name="time_budget_show_subdecks">Show the subdecks of %s</string>
     <string name="time_budget_hide_subdecks">Hide the subdecks of %s</string>

@@ -88,7 +88,6 @@ qt-misc-time-budget-new-limit-use-preset = Use preset ({ $limit })
 # Shown below the limit of a subdeck when a deck above it ($deck) has a lower one.
 qt-misc-time-budget-new-limit-capped = Capped at { $limit } by { $deck }
 qt-misc-time-budget-new-limit-today = Today only: { $limit }
-qt-misc-time-budget-new-limit-saved-note = New card maximums are saved as soon as you press Save. Everything else is saved with OK.
 # $setting is the label of the "Respect deck new card limit" setting.
 qt-misc-time-budget-new-limits-off = "{ $setting }" is off, so these maximums don't limit time based study.
 qt-misc-time-budget-toggle-subdecks = Show or hide the subdecks of { $deck }

@@ -107,7 +107,7 @@ private class TimeBudgetDialog(
                 .Builder(context)
                 .setTitle(R.string.time_budget_title)
                 .setView(buildContent())
-                .setPositiveButton(android.R.string.ok, null)
+                .setPositiveButton(CommonString.save, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .create()
         dialog.setOnShowListener {
@@ -145,9 +145,6 @@ private class TimeBudgetDialog(
         for ((did, _) in decks) updateRow(did)
         showLimits()
         setExpanded(emptySet())
-        if (limits.isNotEmpty()) {
-            content.addView(context.helpText(R.string.time_budget_new_limit_saved_note))
-        }
         val limitsOff =
             context.paragraph(
                 context.getString(
@@ -453,7 +450,7 @@ private class TimeBudgetDialog(
 
     /**
      * The shared settings as they stand, which the decks that do not override them follow. A
-     * field that does not hold a number keeps its saved value until it is validated on OK.
+     * field that does not hold a number keeps its saved value until it is validated on Save.
      */
     private fun sharedFromDialog() =
         TimeBudgetSettings(
