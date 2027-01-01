@@ -59,6 +59,11 @@ pub(crate) struct RwkvOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RecallPull {
     pub once_per_day: bool,
+    /// How often a card may be passed in a day.
+    max_passes: u32,
+    /// How often a card may be answered in a day, passed or failed.
+    /// 0 is no limit.
+    max_total_reviews: u32,
 }
 
 /// The cards picked by the first session of a day.
@@ -115,8 +120,16 @@ impl Collection {
     }
 
     fn recall_pull_settings(&self) -> Option<RecallPull> {
-        self.state.rwkv_always_on.then(|| RecallPull {
-            once_per_day: self.rwkv_options().once_per_day,
+        self.state.rwkv_always_on.then(|| {
+            let limits = self.time_budget_config();
+            RecallPull {
+                once_per_day: self.rwkv_options().once_per_day,
+                max_passes: match limits.max_passes_per_card {
+                    0 => DEFAULT_MAX_PASSES_PER_CARD,
+                    max => max,
+                },
+                max_total_reviews: limits.max_total_reviews_per_card,
+            }
         })
     }
 
@@ -302,12 +315,6 @@ impl Collection {
         } else {
             None
         };
-        let config = self.time_budget_config();
-        let max_total = config.max_total_reviews_per_card;
-        let max_passes = match config.max_passes_per_card {
-            0 => DEFAULT_MAX_PASSES_PER_CARD,
-            max => max,
-        };
         let answers_today = self.answers_today_by_card()?;
 
         let queues = [
@@ -336,8 +343,9 @@ impl Collection {
                             answers.total == 0
                                 && picked.as_ref().map_or(true, |picked| picked.contains(&id))
                         } else {
-                            answers.passes < max_passes
-                                && (max_total == 0 || answers.total < max_total)
+                            answers.passes < pull.max_passes
+                                && (pull.max_total_reviews == 0
+                                    || answers.total < pull.max_total_reviews)
                         };
                         (filtered || wanted).then_some(Ok(id))
                     }

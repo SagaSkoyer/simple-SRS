@@ -737,10 +737,15 @@ def test_repCounts():
     assert col.sched.counts() == (1, 0, 0)
     col.sched.answerCard(col.sched.getCard(), 1)
     assert col.sched.counts() == (0, 2, 0)
-    # a card that is answered three times is not shown again today
+    # failed cards keep coming back
     for _ in range(4):
         assert col.sched.getCard()
         col.sched.answerCard(col.sched.getCard(), 1)
+    assert col.sched.counts() == (0, 2, 0)
+    # unless there is a cap on all answers; each was answered three times
+    col.set_config("rwkvTimeBudget", {"maxTotalReviewsPerCard": 4})
+    assert col.sched.counts() == (0, 2, 0)
+    col.set_config("rwkvTimeBudget", {"maxTotalReviewsPerCard": 3})
     assert col.sched.counts() == (0, 0, 0)
     assert not col.sched.getCard()
 
