@@ -371,6 +371,15 @@ def _row_of(dialog, name: str) -> int:
     return [deck.name for deck in dialog.limits].index(name)
 
 
+def _click_limit(cell) -> None:
+    from aqt.qt import QFocusEvent, Qt
+
+    cell.spin.focusInEvent(
+        QFocusEvent(QFocusEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason)
+    )
+    assert cell.editing
+
+
 def test_subdecks_are_shown_when_their_parent_is_expanded(dialog) -> None:
     child = _row_of(dialog, "Languages::Spanish")
     assert dialog.table.isRowHidden(child)
@@ -387,7 +396,7 @@ def test_a_limit_is_saved_without_accepting_the_dialog(dialog) -> None:
 
     dialog.arrows["Languages"].click()
     child = dialog.limit_cells[_row_of(dialog, "Languages::Spanish")]
-    child.value.click()
+    _click_limit(child)
     child.spin.setValue(150)
     enter = QKeyEvent(
         QKeyEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier
@@ -395,29 +404,74 @@ def test_a_limit_is_saved_without_accepting_the_dialog(dialog) -> None:
     child.spin.keyPressEvent(enter)
     # Enter must not reach the dialog, which would close it
     assert enter.isAccepted() and dialog.isVisible()
-    assert child.value.text() == "150"
+    assert child.spin.value() == 150 and not child.editing
     assert "100" in _plain(child.note.text())
     limits = {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
     assert limits["Languages::Spanish"].override == 150
 
-    child.value.click()
+    _click_limit(child)
     child.use_preset.click()
     limits = {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
     assert limits["Languages::Spanish"].override is None
 
 
-def test_ok_saves_a_limit_that_is_still_being_edited(dialog) -> None:
+def test_a_limit_can_be_changed_without_clicking_it_first(dialog) -> None:
+    cell = dialog.limit_cells[_row_of(dialog, "Other")]
+    saved = cell.spin.value()
+    assert not cell.editing
+    cell.spin.stepUp()
+    assert cell.editing and cell.pending_limit() == saved + 1
+    cell.cancel.click()
+    assert not cell.editing and cell.spin.value() == saved
+
+
+def test_accepting_saves_a_limit_that_is_still_being_edited(dialog) -> None:
     parent = dialog.limit_cells[_row_of(dialog, "Languages")]
     other = dialog.limit_cells[_row_of(dialog, "Other")]
     # opened but not changed: the deck keeps following its preset
-    other.value.click()
-    parent.value.click()
+    _click_limit(other)
+    _click_limit(parent)
     parent.spin.setValue(40)
     col = dialog.mw.col
     dialog.accept()
     limits = {deck.name: deck for deck in new_card_limits(col)}
     assert limits["Languages"].override == 40
     assert limits["Other"].override is None
+
+
+def test_the_configuration_shows_the_time_or_the_desired_retention(dialog) -> None:
+    parent = dialog.rows[0]
+    child = _row_of(dialog, "Languages::Spanish")
+    dialog.arrows["Languages"].click()
+    retentions = dialog.retentions
+    parent.enabled.setChecked(False)
+    assert not parent.minutes.isVisible()
+    assert retentions[0].isVisible() and retentions[child].isVisible()
+    assert _plain(retentions[0].text()) == "90% DR"
+
+    parent.enabled.setChecked(True)
+    parent.minutes.setValue(5)
+    assert parent.minutes.isVisible() and parent.minutes.text() == "5 mins"
+    parent.minutes.setValue(1)
+    assert parent.minutes.text() == "1 min"
+    assert not retentions[0].isVisible() and not retentions[child].isVisible()
+
+    week = [0, 3, 3, 3, 3, 3, 3]
+    dialog.overrides[parent.deck_id] = DeckOverrides(weekday_minutes=week)
+    dialog._update_row(0)
+    assert _plain(parent.minutes_range.text()) == "0-3 mins"
+
+
+def test_a_decks_own_retention_replaces_its_presets() -> None:
+    col = _collection()
+    did = col.decks.id("Own")
+    col.decks.id("Preset")
+    deck = col.decks.get(did)
+    deck["desiredRetention"] = 82
+    col.decks.update_dict(deck)
+    retentions = {deck.name: deck.retention for deck in new_card_limits(col)}
+    assert retentions == {"Own": 82, "Preset": 90}
+    col.close()
 
 
 def test_rows_are_only_sized_once_the_dialog_is_shown(dialog, monkeypatch) -> None:
@@ -435,7 +489,7 @@ def test_rows_are_only_sized_once_the_dialog_is_shown(dialog, monkeypatch) -> No
         assert not resized
         # a shown row still grows for the buttons below its limit
         row = _row_of(second, "Other")
-        second.limit_cells[row].value.click()
+        _click_limit(second.limit_cells[row])
         assert row in resized
     finally:
         second.close()

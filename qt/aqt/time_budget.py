@@ -315,6 +315,8 @@ class DeckNewLimit:
     override: int | None = None
     # a limit for today alone, used in place of both
     today: int | None = None
+    # the deck's desired retention in percent: its own, or its preset's
+    retention: int | None = None
 
     @property
     def limit(self) -> int:
@@ -335,10 +337,7 @@ class DeckNewLimit:
 def new_card_limits(col: Collection) -> list[DeckNewLimit]:
     """The new card limit of every normal deck, each parent directly before
     its subdecks."""
-    preset_limits = {
-        int(preset["id"]): int(preset["new"]["perDay"])
-        for preset in col.decks.all_config()
-    }
+    presets = {int(preset["id"]): preset for preset in col.decks.all_config()}
     decks = {int(deck["id"]): deck for deck in col.decks.all()}
     day = col.sched.today
     limits = []
@@ -346,15 +345,20 @@ def new_card_limits(col: Collection) -> list[DeckNewLimit]:
         skip_empty_default=True, include_filtered=False
     ):
         deck = decks[entry.id]
+        # a deck whose preset is missing uses the default one
+        preset = presets.get(int(deck["conf"]), presets[1])
         today = deck.get("newLimitToday")
+        retention = deck.get("desiredRetention")
+        if retention is None:
+            retention = round(preset["desiredRetention"] * 100)
         limits.append(
             DeckNewLimit(
                 deck_id=DeckId(entry.id),
                 name=entry.name,
-                # a deck whose preset is missing uses the default one
-                preset=preset_limits.get(int(deck["conf"]), preset_limits[1]),
+                preset=int(preset["new"]["perDay"]),
                 override=deck.get("newLimit"),
                 today=today["limit"] if today and today["today"] == day else None,
+                retention=retention,
             )
         )
     return limits
@@ -428,8 +432,22 @@ def remaining_for_deck(col: Collection, deck_id: DeckId) -> int | None:
 class LimitSpinBox(QSpinBox):
     """Enter saves and Escape cancels, without closing the dialog."""
 
+    clicked = pyqtSignal()
     submitted = pyqtSignal()
     cancelled = pyqtSignal()
+
+    def focusInEvent(self, event: QFocusEvent | None) -> None:
+        super().focusInEvent(event)
+        # not when the dialog or the Tab key moves the focus here
+        if event is not None and event.reason() == Qt.FocusReason.MouseFocusReason:
+            self.clicked.emit()
+
+    def wheelEvent(self, event: QWheelEvent | None) -> None:
+        # scrolling the table must not change the limits that pass by
+        if self.hasFocus():
+            super().wheelEvent(event)
+        elif event is not None:
+            event.ignore()
 
     def keyPressEvent(self, event: QKeyEvent | None) -> None:
         assert event is not None
@@ -445,7 +463,7 @@ class LimitSpinBox(QSpinBox):
 
 
 class NewLimitCell(QWidget):
-    """A deck's new card limit: click the number to change it."""
+    """A deck's new card limit, with buttons to save it while it is changed."""
 
     FIELD_WIDTH = 80
 
@@ -458,31 +476,37 @@ class NewLimitCell(QWidget):
     ) -> None:
         super().__init__()
         self._on_resize = on_resize
+        self._limit = 0
         self.editing = False
         self._overridden = False
         self._note = ""
 
         label = tr.qt_misc_time_budget_new_limit_edit(deck=deck_name)
-        self.value = QPushButton()
-        self.value.setToolTip(label)
-        self.value.setFixedWidth(self.FIELD_WIDTH)
-        qconnect(self.value.clicked, lambda _checked=False: on_edit())
         self.spin = LimitSpinBox()
         self.spin.setRange(0, MAX_NEW_PER_DAY)
         self.spin.setFixedWidth(self.FIELD_WIDTH)
+        # no focus from the scroll wheel
+        self.spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.spin.setToolTip(label)
         self.spin.setAccessibleName(label)
         self.save = QPushButton(tr.actions_save())
         self.cancel = QPushButton(tr.actions_cancel())
         self.use_preset = QPushButton()
         self.note = QLabel()
         # Enter in the dialog should press its own Save, not one of these
-        for button in (self.value, self.save, self.cancel, self.use_preset):
+        for button in (self.save, self.cancel, self.use_preset):
             button.setAutoDefault(False)
 
         def save() -> None:
             self.spin.interpretText()
             on_save(self.spin.value())
 
+        def edit() -> None:
+            if not self.editing:
+                on_edit()
+
+        qconnect(self.spin.clicked, edit)
+        qconnect(self.spin.textChanged, lambda _text: edit())
         qconnect(self.spin.submitted, save)
         qconnect(self.spin.cancelled, self.stop_editing)
         qconnect(self.save.clicked, lambda _checked=False: save())
@@ -493,7 +517,7 @@ class NewLimitCell(QWidget):
         layout.setContentsMargins(4, 2, 4, 2)
         layout.setSpacing(2)
         fields = QHBoxLayout()
-        for widget in (self.value, self.spin, self.save, self.cancel):
+        for widget in (self.spin, self.save, self.cancel):
             fields.addWidget(widget)
         fields.addStretch(1)
         layout.addLayout(fields)
@@ -512,25 +536,30 @@ class NewLimitCell(QWidget):
         self._refresh()
 
     def show_limit(self, deck: DeckNewLimit, note: str) -> None:
-        self.value.setText(str(deck.limit))
+        self._limit = deck.limit
         self.use_preset.setText(
             tr.qt_misc_time_budget_new_limit_use_preset(limit=str(deck.preset))
         )
         self._overridden = deck.override is not None
         self._note = note
         self.note.setText(note)
-        self.editing = False
-        self._refresh()
+        self.stop_editing()
 
     def start_editing(self) -> None:
         self.editing = True
-        self.spin.setValue(int(self.value.text()))
         self._refresh()
-        self.spin.setFocus()
-        self.spin.selectAll()
 
     def stop_editing(self) -> None:
+        """Back to the saved limit, dropping a number that was typed."""
+        if self.editing:
+            # so that the next click on the number starts editing again, and
+            # hiding the buttons does not pass the focus to another deck
+            for widget in (self.spin, self.save, self.cancel, self.use_preset):
+                widget.clearFocus()
         self.editing = False
+        self.spin.blockSignals(True)
+        self.spin.setValue(self._limit)
+        self.spin.blockSignals(False)
         self._refresh()
 
     def pending_limit(self) -> int | None:
@@ -539,11 +568,9 @@ class NewLimitCell(QWidget):
             return None
         self.spin.interpretText()
         value = self.spin.value()
-        return None if value == int(self.value.text()) else value
+        return None if value == self._limit else value
 
     def _refresh(self) -> None:
-        self.value.setVisible(not self.editing)
-        self.spin.setVisible(self.editing)
         self.save.setVisible(self.editing)
         self.cancel.setVisible(self.editing)
         self.use_preset.setVisible(self.editing and self._overridden)
@@ -635,7 +662,7 @@ class TimeBudgetDialog(QDialog):
             [
                 tr.qt_misc_time_budget_enabled(),
                 tr.qt_misc_time_budget_deck(),
-                tr.qt_misc_time_budget_minutes(),
+                tr.qt_misc_time_budget_configuration(),
                 tr.qt_misc_time_budget_new_limit(),
                 "",
             ]
@@ -652,14 +679,29 @@ class TimeBudgetDialog(QDialog):
         self.rows: list[DeckRow] = []
         # per table row, unlike `rows`, which has the top-level decks only
         self.name_cells: list[QWidget] = []
+        # shown in the minutes column while the deck has no time
+        self.retentions: list[QLabel] = []
         self.limit_cells: list[NewLimitCell] = []
         self.arrows: dict[str, QToolButton] = {}
         self.expanded: set[str] = set()
         for table_row, deck in enumerate(self.limits):
             self._populate_name(table_row, deck, has_subdecks=deck.name in parent_names)
+            self.retentions.append(
+                QLabel(
+                    tr.qt_misc_time_budget_configuration_retention(
+                        percent=str(deck.retention)
+                    )
+                )
+            )
             if not deck.parent_names:
                 self._populate_row(
                     table_row, deck.deck_id, deck.name, self._budget_of(deck.deck_id)
+                )
+            else:
+                self.table.setCellWidget(
+                    table_row,
+                    self.COL_MINUTES,
+                    self._container(self.retentions[table_row]),
                 )
             self._populate_limit(table_row, deck)
         for row in range(len(self.rows)):
@@ -885,8 +927,9 @@ class TimeBudgetDialog(QDialog):
             cell.show_limit(deck, note)
 
     def _edit_limit(self, table_row: int) -> None:
-        for cell in self.limit_cells:
-            cell.stop_editing()
+        for row, cell in enumerate(self.limit_cells):
+            if row != table_row and cell.editing:
+                cell.stop_editing()
         self.limit_cells[table_row].start_editing()
 
     def _save_limit(self, deck_id: DeckId, limit: int | None) -> None:
@@ -912,11 +955,20 @@ class TimeBudgetDialog(QDialog):
         self.table.setCellWidget(table_row, self.COL_ENABLED, enabled_cell)
 
         minutes = self._spin(1, MAX_MINUTES, (deck or DeckBudget()).minutes)
+
+        def show_unit(count: int) -> None:
+            unit = tr.qt_misc_time_budget_configuration_minutes(count=count)
+            minutes.setSuffix(f" {unit}")
+
+        show_unit(minutes.value())
+        qconnect(minutes.valueChanged, show_unit)
         minutes_range = QLabel()
         minutes_range.setEnabled(False)
         minutes_range.setToolTip(tr.qt_misc_time_budget_help_weekday_minutes())
         self.table.setCellWidget(
-            table_row, self.COL_MINUTES, container(minutes, minutes_range)
+            table_row,
+            self.COL_MINUTES,
+            container(minutes, minutes_range, self.retentions[table_row]),
         )
 
         cog = QToolButton()
@@ -942,17 +994,20 @@ class TimeBudgetDialog(QDialog):
         qconnect(enabled.toggled, lambda _checked: self._update_row(index))
 
     def _update_row(self, index: int) -> None:
-        """Fades a deck that is not enabled and hides its settings, and
-        shows its time as a range when a week of times replaces the single
-        daily one."""
+        """Fades a deck that is not enabled, and shows its desired retention
+        and those of its subdecks in place of its time. The time is shown as a
+        range when a week of times replaces the single daily one."""
         row = self.rows[index]
         checked = row.enabled.isChecked()
         opacity = 1.0 if checked else self.DISABLED_OPACITY
         effect = QGraphicsOpacityEffect(row.enabled_cell)
         effect.setOpacity(opacity)
         row.enabled_cell.setGraphicsEffect(effect)
-        for deck, name_cell in zip(self.limits, self.name_cells):
+        for deck, name_cell, retention in zip(
+            self.limits, self.name_cells, self.retentions
+        ):
             if deck.name.split("::", 1)[0] == row.name:
+                retention.setVisible(not checked)
                 name_effect = QGraphicsOpacityEffect(name_cell)
                 name_effect.setOpacity(opacity)
                 name_cell.setGraphicsEffect(name_effect)
@@ -964,9 +1019,11 @@ class TimeBudgetDialog(QDialog):
         if span is not None:
             low, high = span
             row.minutes_range.setText(
-                str(low)
+                f"{low} {tr.qt_misc_time_budget_configuration_minutes(count=low)}"
                 if low == high
-                else tr.qt_misc_time_budget_minutes_range(min=str(low), max=str(high))
+                else tr.qt_misc_time_budget_configuration_range(
+                    min=str(low), max=str(high)
+                )
             )
         # overrides only apply to a deck with a budget, so the cog goes
         # with the rest of the row's settings

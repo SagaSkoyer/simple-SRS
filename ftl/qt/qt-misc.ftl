@@ -81,6 +81,18 @@ qt-misc-time-budget-intro = Decks with a time budget are studied with RWKV-Insta
 qt-misc-time-budget-deck = Deck
 qt-misc-time-budget-enabled = Enabled
 qt-misc-time-budget-minutes = Max minutes per day
+# Column of the deck table: a deck's daily time, or its desired retention if it has no time.
+qt-misc-time-budget-configuration = Configuration
+# Shown after the number of minutes in the Configuration column, eg "5 mins".
+qt-misc-time-budget-configuration-minutes =
+    { $count ->
+        [one] min
+       *[other] mins
+    }
+# The least and most minutes of any day of the week, eg "0-3 mins".
+qt-misc-time-budget-configuration-range = { $min }-{ $max } mins
+# The desired retention (DR) of a deck without a time, eg "90% DR".
+qt-misc-time-budget-configuration-retention = { $percent }% DR
 qt-misc-time-budget-new-limit = Max new cards per day
 qt-misc-time-budget-new-limit-edit = Change the max new cards per day of { $deck }
 # Shown while editing the limit of a deck that does not use its preset's.
