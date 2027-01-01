@@ -7,10 +7,11 @@
 //! every review card with a predicted recall below its deck's desired
 //! retention, whatever its due date. Cards are so pulled forward when their
 //! recall drops, and held back while it is high. The deck's daily limits,
-//! burying and new card order all apply as usual, and cards in their learning
-//! steps are still shown when the step is due.
+//! burying and new card order all apply as usual.
 //!
-//! The cards are shown lowest recall first.
+//! The cards are shown lowest recall first. That includes cards that are still
+//! being learnt or due again the same day: learning steps play no part, and
+//! such a card comes back once its recall is low enough.
 //!
 //! Which cards are below the desired retention changes with every answer. By
 //! default, a session keeps up with it: see
@@ -21,6 +22,7 @@
 //! Decks with a time budget are studied by
 //! [Collection::get_time_budget_queued_cards] instead.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::collections::HashSet;
 
@@ -89,14 +91,21 @@ fn to_percent(retention: f32) -> u32 {
 pub(crate) struct PulledCard {
     pub deck_id: DeckId,
     pub recall: f32,
-    /// An interday learning card.
-    pub learning: bool,
+    pub queue: CardQueue,
 }
 
 /// The cards due by predicted recall.
 #[derive(Debug, Clone)]
 pub(crate) struct PulledCards {
     pub cards: HashMap<CardId, PulledCard>,
+}
+
+impl PulledCards {
+    /// Orders two of the cards, lowest recall first.
+    pub(crate) fn cmp_recall(&self, a: CardId, b: CardId) -> Ordering {
+        let recall = |id| self.cards[&id].recall;
+        recall(a).total_cmp(&recall(b)).then(a.cmp(&b))
+    }
 }
 
 impl Collection {
@@ -190,17 +199,18 @@ impl Collection {
             if let Some(counts) = counts.get_mut(deck_id) {
                 counts.review = 0;
                 counts.interday_learning = 0;
-                counts.learning = counts.intraday_learning;
+                counts.intraday_learning = 0;
+                counts.learning = 0;
             }
         }
         for card in pulled.cards.values() {
             if let Some(counts) = counts.get_mut(&card.deck_id) {
-                if card.learning {
-                    counts.interday_learning += 1;
-                    counts.learning += 1;
-                } else {
-                    counts.review += 1;
+                match card.queue {
+                    CardQueue::Learn => counts.intraday_learning += 1,
+                    CardQueue::DayLearn => counts.interday_learning += 1,
+                    _ => counts.review += 1,
                 }
+                counts.learning = counts.intraday_learning + counts.interday_learning;
             }
         }
         Ok(())
@@ -280,8 +290,10 @@ impl Collection {
 
     /// The cards of `deck_ids` that are due by predicted recall: those below
     /// their deck's desired retention and not answered too often today, or
-    /// those picked today and not answered since. Cards in a filtered deck
-    /// among the subdecks are due as its search asked for.
+    /// those picked today and not answered since. Cards to be seen again the
+    /// same day are always due by their current recall, as they were not
+    /// known when the day's cards were picked. Cards in a filtered deck among
+    /// the subdecks are due as its search asked for.
     fn pulled_cards(&mut self, pull: RecallPull, deck_ids: &[DeckId]) -> Result<PulledCards> {
         let today = self.timing_today()?.days_elapsed;
         let retention = self.desired_retention_by_deck()?;
@@ -291,13 +303,16 @@ impl Collection {
             None
         };
         let max_answers = match self.time_budget_config().max_reviews_per_card {
-            _ if pull.once_per_day => 1,
             0 => DEFAULT_MAX_REVIEWS_PER_CARD,
             max => max,
         };
         let answers_today = self.answers_today_by_card()?;
 
-        let queues = [CardQueue::Review as i8, CardQueue::DayLearn as i8];
+        let queues = [
+            CardQueue::Learn as i8,
+            CardQueue::Review as i8,
+            CardQueue::DayLearn as i8,
+        ];
         let mut dids = String::new();
         ids_to_string(&mut dids, deck_ids);
         let mut queue_ids = String::new();
@@ -306,17 +321,26 @@ impl Collection {
             .storage
             .db
             .prepare(&format!(
-                "select id, odid != 0 from cards where did in {dids} and queue in {queue_ids}
-                 and (odid = 0 or due <= {today})"
+                "select id, odid != 0, queue = {} from cards where did in {dids} and queue in {queue_ids}
+                 and (odid = 0 or due <= {today})",
+                CardQueue::Learn as i8
             ))?
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .filter_map(|row: rusqlite::Result<(CardId, bool)>| match row {
-                Ok((id, filtered)) => (filtered
-                    || (answers_today.get(&id).copied().unwrap_or(0) < max_answers
-                        && picked.as_ref().map_or(true, |picked| picked.contains(&id))))
-                .then_some(Ok(id)),
-                Err(err) => Some(Err(err)),
-            })
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .filter_map(
+                |row: rusqlite::Result<(CardId, bool, bool)>| match row {
+                    Ok((id, filtered, same_day)) => {
+                        let answers = answers_today.get(&id).copied().unwrap_or(0);
+                        let wanted = if pull.once_per_day && !same_day {
+                            answers == 0
+                                && picked.as_ref().map_or(true, |picked| picked.contains(&id))
+                        } else {
+                            answers < max_answers
+                        };
+                        (filtered || wanted).then_some(Ok(id))
+                    }
+                    Err(err) => Some(Err(err)),
+                },
+            )
             .collect::<rusqlite::Result<_>>()?;
         let cards = if card_ids.is_empty() {
             vec![]
@@ -332,7 +356,7 @@ impl Collection {
             .iter()
             .zip(recalls)
             .filter(|(card, recall)| {
-                picked.is_some()
+                (picked.is_some() && card.queue != CardQueue::Learn)
                     || card.original_deck_id.0 != 0
                     || retention
                         .get(&card.deck_id)
@@ -342,7 +366,7 @@ impl Collection {
                 let pulled = PulledCard {
                     deck_id: card.deck_id,
                     recall,
-                    learning: card.queue == CardQueue::DayLearn,
+                    queue: card.queue,
                 };
                 (card.id, pulled)
             })
@@ -423,6 +447,7 @@ mod test {
 
     fn set_options(col: &mut Collection, options: RwkvOptions) {
         col.state.rwkv_always_on = true;
+        col.state.fsrs_always_on = true;
         col.set_config(RWKV_OPTIONS_KEY, &options).unwrap();
         col.clear_study_queues();
     }
@@ -618,12 +643,13 @@ mod test {
             // not enough answers yet
             assert!(!col.prefetch_time_budget_cards()?);
         }
-        assert_eq!(col.counts(), [0, 4, 1]);
+        // failed cards come back when the cards are picked again
+        assert_eq!(col.counts(), [0, 0, 1]);
         answer(&mut col, false);
         assert!(recall(&mut col, strong[0]) < retention);
         assert!(col.prefetch_time_budget_cards()?);
         // cards that were due in three days
-        assert!(strong.contains(&queued_ids(&mut col)[0]));
+        assert!(queued_ids(&mut col).iter().any(|id| strong.contains(id)));
         assert_eq!(col.counts(), [0, 5, 10]);
         assert_eq!(deck_counts(&mut col, deck.id), (5, 10));
 
@@ -632,7 +658,8 @@ mod test {
         assert!(weak.contains(&queued_ids(&mut col)[0]));
         assert_eq!(col.counts(), [0, 4, 11]);
         col.redo()?;
-        assert_eq!(col.counts(), [0, 5, 10]);
+        // it comes back with the next pick
+        assert_eq!(col.counts(), [0, 4, 10]);
         for _ in 0..5 {
             col.undo()?;
         }
@@ -656,11 +683,73 @@ mod test {
         set_options(&mut col, LIVE);
         assert_eq!(col.counts(), [0, 0, 2]);
         answer(&mut col, false);
-        assert_eq!(col.counts(), [0, 1, 1]);
+        assert_eq!(col.counts(), [0, 0, 1]);
         answer(&mut col, false);
         // without a prefetch
         assert_eq!(col.counts(), [0, 2, 6]);
-        assert!(strong.contains(&queued_ids(&mut col)[0]));
+        assert!(queued_ids(&mut col).iter().any(|id| strong.contains(id)));
+        Ok(())
+    }
+
+    /// Cards seen again the same day have no place or timer of their own.
+    #[test]
+    fn cards_being_learnt_are_ordered_by_recall_too() -> Result<()> {
+        for options in [LIVE, ONCE] {
+            let mut col = Collection::new();
+            let deck = deck(&mut col, "Plain");
+            let failed = review_card(&mut col, deck.id, 0, WEAK);
+            let weak = review_card(&mut col, deck.id, 0, WEAK);
+            let strong = review_card(&mut col, deck.id, 0, STRONG);
+            set_retention(&mut col, deck.id, 1.0);
+            set_options(&mut col, options);
+            // as if failed some time ago, and due again in an hour
+            let mut card = col.storage.get_card(failed)?.unwrap();
+            card.ctype = CardType::Relearn;
+            card.queue = CardQueue::Learn;
+            card.due = TimestampSecs::now().adding_secs(3600).0 as i32;
+            col.storage.update_card(&card)?;
+            col.clear_study_queues();
+
+            let queued = queued_ids(&mut col);
+            assert_eq!(queued.len(), 3);
+            let mut by_recall = vec![failed, weak, strong];
+            let recalls: HashMap<_, _> = by_recall
+                .iter()
+                .map(|id| (*id, recall(&mut col, *id)))
+                .collect();
+            by_recall.sort_by(|a, b| recalls[a].total_cmp(&recalls[b]).then(a.cmp(b)));
+            assert_eq!(queued, by_recall);
+            assert_eq!(col.counts(), [0, 1, 2]);
+            assert_eq!(deck_counts(&mut col, deck.id), (1, 2));
+
+            // not shown while the recall is high enough, even if it is due
+            card.due = TimestampSecs::now().0 as i32 - 60;
+            col.storage.update_card(&card)?;
+            set_retention(&mut col, deck.id, recalls[&failed] - 0.05);
+            col.clear_study_queues();
+            assert!(!queued_ids(&mut col).contains(&failed));
+            assert_eq!(deck_counts(&mut col, deck.id).0, 0);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_card_comes_back_when_its_recall_is_low() -> Result<()> {
+        for options in [LIVE, ONCE] {
+            let mut col = Collection::new();
+            let deck = deck(&mut col, "Plain");
+            let card = review_card(&mut col, deck.id, 0, WEAK);
+            set_retention(&mut col, deck.id, 1.0);
+            set_options(&mut col, options);
+            answer(&mut col, false);
+            assert_eq!(col.storage.get_card(card)?.unwrap().queue, CardQueue::Learn);
+            // no need to wait for the time it is due
+            assert_eq!(queued_ids(&mut col), vec![card]);
+            col.undo()?;
+            assert_eq!(queued_ids(&mut col), vec![card]);
+            col.redo()?;
+            assert_eq!(queued_ids(&mut col), vec![card]);
+        }
         Ok(())
     }
 

@@ -78,6 +78,8 @@ pub(super) struct CardStateUpdater {
     pub(super) desired_retention: Option<f32>,
     fsrs_short_term_with_steps: bool,
     fsrs_allow_short_term: bool,
+    /// Learning steps play no part: RWKV-Curve sets every interval.
+    ignore_steps: bool,
 }
 
 impl CardStateUpdater {
@@ -121,11 +123,19 @@ impl CardStateUpdater {
     }
 
     fn learn_steps(&self) -> LearningSteps<'_> {
-        LearningSteps::new(&self.config.inner.learn_steps)
+        LearningSteps::new(if self.ignore_steps {
+            &[]
+        } else {
+            &self.config.inner.learn_steps
+        })
     }
 
     fn relearn_steps(&self) -> LearningSteps<'_> {
-        LearningSteps::new(&self.config.inner.relearn_steps)
+        LearningSteps::new(if self.ignore_steps {
+            &[]
+        } else {
+            &self.config.inner.relearn_steps
+        })
     }
 
     fn secs_until_rollover(&self) -> u32 {
@@ -532,7 +542,12 @@ impl Collection {
         };
         let desired_retention = fsrs_enabled.then_some(desired_retention);
         let fsrs_short_term_with_steps = self.fsrs_short_term_with_steps_enabled();
-        let fsrs_allow_short_term = if fsrs_enabled {
+        let ignore_steps = self.state.rwkv_always_on;
+        let fsrs_allow_short_term = if ignore_steps {
+            // the curve has intervals of less than a day whatever the FSRS
+            // parameters are
+            fsrs_enabled
+        } else if fsrs_enabled {
             let params = config.fsrs_params();
             if params.len() >= 19 {
                 params[17] > 0.0 && params[18] > 0.0
@@ -561,6 +576,7 @@ impl Collection {
             desired_retention,
             fsrs_short_term_with_steps,
             fsrs_allow_short_term,
+            ignore_steps,
         })
     }
 

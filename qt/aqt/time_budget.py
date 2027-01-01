@@ -264,8 +264,6 @@ class StudySetup:
 
     # None until answered
     used_anki: bool | None = None
-    # show cards in their learning steps when the step is due rather than by
-    # predicted recall
     # time of each top-level deck without a budget of its own; None gives
     # such decks no budget
     default_minutes: int | None = None

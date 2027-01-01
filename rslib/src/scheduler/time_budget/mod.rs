@@ -1416,7 +1416,7 @@ impl Collection {
             .map_err(Into::into)
     }
 
-    fn card_answered_last_today(&mut self) -> Result<Option<CardId>> {
+    pub(crate) fn card_answered_last_today(&mut self) -> Result<Option<CardId>> {
         let day_start = self.day_start_millis()?;
         self.storage
             .db

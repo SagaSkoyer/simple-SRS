@@ -123,8 +123,9 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
         easyDaysPercentages: $config.easyDaysPercentages,
         reviewOrder: $config.reviewOrder,
         historicalRetention: $config.historicalRetention,
-        learningStepCount: $config.learnSteps.length,
-        relearningStepCount: $config.relearnSteps.length,
+        // learning steps are not used
+        learningStepCount: 0,
+        relearningStepCount: 0,
     });
 
     const DESIRED_RETENTION_LOW_THRESHOLD = 0.8;

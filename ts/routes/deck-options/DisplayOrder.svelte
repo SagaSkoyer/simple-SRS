@@ -24,7 +24,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
         newGatherPriorityChoices,
         newSortOrderChoices,
         reviewMixChoices,
-        reviewOrderChoices,
     } from "./choices";
     import type { DeckOptionsState } from "./lib";
 
@@ -33,16 +32,8 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
 
     const config = state.currentConfig;
     const defaults = state.defaults;
-    const fsrs = state.fsrs;
 
     const currentDeck = "\n\n" + tr.deckConfigDisplayOrderWillUseCurrentDeck();
-
-    $: reviewOrders = reviewOrderChoices($fsrs);
-    // reset to default order if the current one isn't offered
-    // (e.g. retrievability orders are only offered with FSRS)
-    $: if (!reviewOrders.some((c) => c.value === $config.reviewOrder)) {
-        $config.reviewOrder = defaults.reviewOrder;
-    }
 
     let disabledNewSortOrders: number[] = [];
     $: {
@@ -94,14 +85,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
         newReviewPriority: {
             title: tr.deckConfigNewReviewPriority(),
             help: tr.deckConfigNewReviewPriorityTooltip() + currentDeck,
-        },
-        interdayStepPriority: {
-            title: tr.deckConfigInterdayStepPriority(),
-            help: tr.deckConfigInterdayStepPriorityTooltip() + currentDeck,
-        },
-        reviewSortOrder: {
-            title: tr.deckConfigReviewSortOrder(),
-            help: tr.deckConfigReviewSortOrderTooltip() + currentDeck,
         },
     };
     const helpSections: HelpItem[] = Object.values(settings);
@@ -175,38 +158,6 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
                         )}
                 >
                     {settings.newReviewPriority.title}
-                </SettingTitle>
-            </EnumSelectorRow>
-        </Item>
-
-        <Item>
-            <EnumSelectorRow
-                bind:value={$config.interdayLearningMix}
-                defaultValue={defaults.interdayLearningMix}
-                choices={reviewMixChoices()}
-            >
-                <SettingTitle
-                    on:click={() =>
-                        openHelpModal(
-                            Object.keys(settings).indexOf("interdayStepPriority"),
-                        )}
-                >
-                    {settings.interdayStepPriority.title}
-                </SettingTitle>
-            </EnumSelectorRow>
-        </Item>
-
-        <Item>
-            <EnumSelectorRow
-                bind:value={$config.reviewOrder}
-                defaultValue={defaults.reviewOrder}
-                choices={reviewOrders}
-            >
-                <SettingTitle
-                    on:click={() =>
-                        openHelpModal(Object.keys(settings).indexOf("reviewSortOrder"))}
-                >
-                    {settings.reviewSortOrder.title}
                 </SettingTitle>
             </EnumSelectorRow>
         </Item>

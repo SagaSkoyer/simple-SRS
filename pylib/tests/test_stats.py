@@ -19,7 +19,11 @@ def test_stats():
     assert card_stats.note_id == note.id
     c = col.sched.getCard()
     col.sched.answerCard(c, 3)
-    col.sched.answerCard(c, 2)
+    # due again straight away
+    conf = col.decks.config_dict_for_deck_id(c.did)
+    conf["desiredRetention"] = 0.99
+    col.decks.save(conf)
+    col.sched.answerCard(col.sched.getCard(), 2)
     card_stats = col.card_stats_data(c.id)
     assert len(card_stats.revlog) == 2
 

@@ -11,9 +11,11 @@
 //! As in the JSchoreels/anki fork, only the interval and the stability of the
 //! FSRS state are replaced. FSRS defines stability as the days until recall is
 //! 90%, so the curve has one as well (its S90), and an FSRS app carries on from
-//! RWKV's estimate at the card's next review. Learning steps, fuzz, load
-//! balancing, and the limits of the deck options apply as they do with FSRS,
-//! which is also what sets the due date if the model is missing or broken.
+//! RWKV's estimate at the card's next review. Fuzz, load balancing, and the
+//! limits of the deck options apply as they do with FSRS, which is also what
+//! sets the due date if the model is missing or broken. The learning steps of
+//! the deck options are ignored: a card that is soon forgotten is due again the
+//! same day because its curve says so.
 
 use fsrs::NextStates;
 
@@ -150,8 +152,6 @@ mod test {
         let deck = DeckAdder::new("Deck")
             .with_config(|config| {
                 config.inner.desired_retention = retention;
-                config.inner.learn_steps = vec![];
-                config.inner.relearn_steps = vec![];
             })
             .add(&mut col);
         col.set_current_deck(deck.id).unwrap();
@@ -255,7 +255,9 @@ mod test {
         let high = curve_intervals(&mut col, id, 0.95);
         for button in 0..4 {
             assert!(high.intervals[button] < low.intervals[button]);
-            assert_eq!(high.s90s[button], low.s90s[button]);
+            // the clock may have moved on by a second
+            let (high, low) = (high.s90s[button].unwrap(), low.s90s[button].unwrap());
+            assert!((high - low).abs() <= low * 0.001);
         }
         // better answers are never due sooner, apart from rounding
         let pairs = low.intervals.windows(2);
@@ -273,6 +275,34 @@ mod test {
         col.answer_easy();
         let memory = col.storage.get_card(id)?.unwrap().memory_state.unwrap();
         assert!((memory.stability - s90).abs() < 0.01 + s90 * 0.001);
+        Ok(())
+    }
+
+    #[test]
+    fn learning_steps_are_ignored() -> Result<()> {
+        let (mut col, _) = collection(0.9);
+        let deck = DeckAdder::new("Steps")
+            .with_config(|config| {
+                config.inner.learn_steps = vec![7.0, 77.0];
+                config.inner.relearn_steps = vec![7.0];
+            })
+            .add(&mut col);
+        let new = CardAdder::new().deck(deck.id).add(&mut col)[0].id;
+        let seen = review_card(&mut col, &deck);
+        for id in [new, seen] {
+            let curve = curve_intervals(&mut col, id, 0.9);
+            let states = days(&col.get_scheduling_states(id)?);
+            for (days, curve) in states.iter().zip(curve.intervals).take(3) {
+                let curve = curve.unwrap();
+                // rounded to days from half a day on
+                let tolerance = if curve < 0.5 {
+                    0.001
+                } else {
+                    1.0 + curve * 0.2
+                };
+                assert!((days - curve).abs() <= tolerance, "{days} {curve}");
+            }
+        }
         Ok(())
     }
 

@@ -60,8 +60,6 @@ class Answers:
     used_anki: bool
     time_based: bool
     ankiconnect: bool = True
-    # RWKV picks the day's cards, but they are ordered as Anki does, with its
-    # learning steps
     # time for each deck without a time of its own
     default_minutes: int = DEFAULT_MINUTES
     # only for someone who has used Anki before, and has decks
