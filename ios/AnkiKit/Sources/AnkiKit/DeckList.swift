@@ -86,7 +86,7 @@ extension Backend {
             budgets: Dictionary(uniqueKeysWithValues: budgets.map { ($0.deckID, $0) }),
             tr: tr)
         list.studiedToday = try studiedToday().val.withoutIsolation
-        list.needsCheck = try !checked && (!budgets.isEmpty || rwkvOptions().allDecks)
+        list.needsCheck = !checked
         return list
     }
 

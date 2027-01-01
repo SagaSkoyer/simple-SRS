@@ -5,7 +5,7 @@
      desktop fork. -->
 <resources>
     <string name="time_budget_title">Time Based SRS</string>
-    <string name="time_budget_intro">Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day\'s time is used up. Answers are still scheduled by FSRS.</string>
+    <string name="time_budget_intro">Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day\'s time is used up. Due dates are still set, by RWKV-Curve, for when you study elsewhere.</string>
     <string name="time_budget_enabled">Enabled</string>
     <string name="time_budget_minutes">Max minutes per day</string>
     <string name="time_budget_new_limit">Max new cards per day</string>
@@ -54,6 +54,4 @@
     <string name="time_budget_cards_below_target">Cards to study</string>
     <string name="time_budget_no_decks">Add a deck first.</string>
     <string name="rwkv_options_title">Simple SRS Options</string>
-    <string name="rwkv_due_cards">Due cards:</string>
-    <string name="rwkv_due_cards_rwkv">RWKV</string>
 </resources>

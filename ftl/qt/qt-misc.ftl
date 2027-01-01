@@ -77,9 +77,7 @@ qt-misc-layout-horizontal-enabled = Horizontal layout enabled
 
 qt-misc-time-budget-title = Time Based SRS
 qt-misc-time-budget-menu = Time Based SRS
-qt-misc-time-budget-intro = Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day's time is used up. Answers are still scheduled by FSRS.
-# Shown in place of the text above when FSRS was chosen to predict recall.
-qt-misc-time-budget-intro-fsrs = Decks with a time budget are studied by the recall FSRS predicts. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day's time is used up.
+qt-misc-time-budget-intro = Decks with a time budget are studied with RWKV-Instant. Cards with the lowest predicted recall are shown first, including cards that are not due yet, until the day's time is used up. Due dates are still set, by RWKV-Curve, for when you study elsewhere.
 qt-misc-time-budget-deck = Deck
 qt-misc-time-budget-enabled = Enabled
 qt-misc-time-budget-minutes = Max minutes per day
@@ -133,11 +131,6 @@ qt-misc-time-budget-minutes-range = { $min }-{ $max }
 
 qt-misc-rwkv-options-title = Simple SRS Options
 qt-misc-rwkv-options-menu = Simple SRS Options
-# Label of a dropdown that chooses which algorithm picks the due cards, in decks
-# without a time budget.
-qt-misc-rwkv-due-cards = Due cards:
-qt-misc-rwkv-due-cards-rwkv = RWKV
-qt-misc-rwkv-due-cards-fsrs = FSRS
 # Checkbox: show the predicted chance of recalling the card (its
 # retrievability, R) while studying.
 qt-misc-rwkv-show-retrievability = Display R% on card while reviewing
@@ -175,15 +168,6 @@ qt-misc-onboarding-not-recommended = Not recommended
 qt-misc-onboarding-used-anki = Have you used Anki before?
 qt-misc-onboarding-yes = Yes
 qt-misc-onboarding-no = No
-qt-misc-onboarding-prediction = How should Simple SRS pull the due cards for today?
-qt-misc-onboarding-neural-net = Neural net (RWKV)
-qt-misc-onboarding-neural-net-help = More accurate algorithm
-qt-misc-onboarding-fsrs = FSRS
-qt-misc-onboarding-fsrs-help = Anki's standard algorithm
-# Asked if the neural net was chosen. The answers are
-# qt-misc-onboarding-neural-net and the string below.
-qt-misc-onboarding-ordering = How should cards, due today, be ordered?
-qt-misc-onboarding-ordering-steps = Classic Anki learning steps
 qt-misc-onboarding-target = How do you want to study each day?
 qt-misc-onboarding-time-based = Time based
 qt-misc-onboarding-time-based-help = Study for a specified amount of minutes per deck each day
@@ -205,7 +189,7 @@ qt-misc-onboarding-placeholder-help = We'll make you a Placeholder Deck with thi
 qt-misc-onboarding-default-help = Decks without a time of their own will use this one.
 # Shown last below every question about study time.
 qt-misc-onboarding-minutes-later = You can change this per deck later.
-# Asked if the neural net picks the due cards and no study time is set.
+# Asked if no study time is set.
 qt-misc-onboarding-pull = How do you want due cards to be calculated with the neural net?
 qt-misc-onboarding-pull-once = Once, at the first session of the day
 qt-misc-onboarding-pull-once-help = Less accurate, but more predictable

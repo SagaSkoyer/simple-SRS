@@ -203,11 +203,14 @@ impl QueueBuilder {
         let new_count = self.new.len();
 
         // merge interday and new cards into main
-        let with_interday_learn = merge_day_learning(
-            self.review,
-            self.day_learning,
-            self.context.sort_options.day_learn_mix,
-        );
+        let with_interday_learn = match &self.pulled {
+            Some(pulled) => merge_by_recall(self.review, self.day_learning, pulled),
+            None => merge_day_learning(
+                self.review,
+                self.day_learning,
+                self.context.sort_options.day_learn_mix,
+            ),
+        };
         let main_iter = merge_new(
             with_interday_learn,
             self.new,
@@ -230,7 +233,9 @@ impl QueueBuilder {
             fsrs_enabled: self.context.fsrs,
             fsrs_short_term_with_steps: self.context.fsrs_short_term_with_steps,
             pull: None,
+            by_recall: self.pulled.is_some(),
             answered: 0,
+            picked_at: now,
         }
     }
 }
@@ -252,6 +257,17 @@ fn sort_options(deck: &Deck, config_map: &HashMap<DeckConfigId, DeckConfig>) -> 
                 ..Default::default()
             }
         })
+}
+
+/// Lowest predicted recall first, whether a card is still being learnt or not.
+fn merge_by_recall(
+    reviews: Vec<DueCard>,
+    learning: Vec<DueCard>,
+    pulled: &PulledCards,
+) -> Box<dyn ExactSizeIterator<Item = MainQueueEntry>> {
+    let mut cards = [reviews, learning].concat();
+    cards.sort_by(|a, b| pulled.cmp_recall(a.id, b.id));
+    Box::new(cards.into_iter().map(Into::into))
 }
 
 fn merge_day_learning(
@@ -304,6 +320,13 @@ impl Collection {
         let mut queues = queues.build(self.learn_ahead_secs() as i64);
         // also if the model could not be used, so it is not tried each time
         queues.pull = pull;
+        if queues.by_recall && queues.main.len() > 1 {
+            // don't repeat a card straight away when there is another
+            let last = self.card_answered_last_today()?;
+            if Some(queues.main[0].id) == last {
+                queues.main.swap(0, 1);
+            }
+        }
 
         Ok(queues)
     }

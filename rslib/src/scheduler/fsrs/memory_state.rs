@@ -117,6 +117,9 @@ impl Collection {
 
             let fsrs = FSRS::new(&req.params[..])?;
             let last_revlog_info = req.reschedule.then(|| get_last_revlog_info(&revlog));
+            if req.reschedule {
+                self.prepare_curve_schedules();
+            }
 
             let items = fsrs_items_for_memory_states(
                 &fsrs,
@@ -168,82 +171,88 @@ impl Collection {
                     None
                 };
 
-            let reschedule =
-                move |card: &mut Card, collection: &mut Self, fsrs: &FSRS| -> Result<()> {
-                    // we are rescheduling
-                    let Some(last_revlog_info) = &last_revlog_info else {
-                        return Ok(());
-                    };
-
-                    // we have a last review time for the card
-                    let Some(last_info) = last_revlog_info.get(&card.id) else {
-                        return Ok(());
-                    };
-                    let Some(last_review) = &last_info.last_reviewed_at else {
-                        return Ok(());
-                    };
-                    // the card isn't in (re)learning or suspended
-                    if !(card.ctype == CardType::Review && card.queue != CardQueue::Suspended) {
-                        return Ok(());
-                    };
-
-                    let deck = collection
-                        .get_deck(card.original_or_current_deck_id())?
-                        .or_not_found(card.original_or_current_deck_id())?;
-                    let deckconfig_id = deck.config_id().unwrap();
-                    // reschedule it
-                    let days_elapsed = timing.next_day_at.elapsed_days_since(*last_review) as i32;
-                    let original_interval = card.interval;
-                    let previous_interval = last_info.previous_interval.unwrap_or(0);
-                    let interval = fsrs.next_interval(
-                        Some(
-                            card.memory_state
-                                .expect("We set it before this function is called")
-                                .stability,
-                        ),
-                        card.desired_retention
-                            .expect("We set it before this function is called"),
-                        0,
-                    );
-                    let min_interval =
-                        minimum_review_fuzz_interval(interval, previous_interval, req.max_interval)
-                            .max(1);
-                    card.interval = rescheduler
-                        .as_mut()
-                        .and_then(|r| {
-                            r.find_interval(
-                                interval,
-                                min_interval,
-                                req.max_interval,
-                                days_elapsed as u32,
-                                deckconfig_id,
-                                get_fuzz_seed(card, true),
-                            )
-                        })
-                        .unwrap_or_else(|| {
-                            with_review_fuzz(
-                                card.get_fuzz_factor(true),
-                                interval,
-                                min_interval,
-                                req.max_interval,
-                            )
-                        });
-                    let due = if card.original_due != 0 {
-                        &mut card.original_due
-                    } else {
-                        &mut card.due
-                    };
-                    let new_due =
-                        (timing.days_elapsed as i32) - days_elapsed + card.interval as i32;
-                    if let Some(rescheduler) = &mut rescheduler {
-                        rescheduler.update_due_cnt_per_day(*due, new_due, deckconfig_id);
-                    }
-                    *due = new_due;
-                    // Add a rescheduled revlog entry
-                    collection.log_rescheduled_review(card, original_interval, usn)?;
-
-                    Ok(())
+            let reschedule = move |card: &mut Card,
+                                   collection: &mut Self,
+                                   fsrs: &FSRS|
+                  -> Result<()> {
+                // we are rescheduling
+                let Some(last_revlog_info) = &last_revlog_info else {
+                    return Ok(());
                 };
+
+                // we have a last review time for the card
+                let Some(last_info) = last_revlog_info.get(&card.id) else {
+                    return Ok(());
+                };
+                let Some(last_review) = &last_info.last_reviewed_at else {
+                    return Ok(());
+                };
+                // the card isn't in (re)learning or suspended
+                if !(card.ctype == CardType::Review && card.queue != CardQueue::Suspended) {
+                    return Ok(());
+                };
+
+                let deck = collection
+                    .get_deck(card.original_or_current_deck_id())?
+                    .or_not_found(card.original_or_current_deck_id())?;
+                let deckconfig_id = deck.config_id().unwrap();
+                // reschedule it
+                let days_elapsed = timing.next_day_at.elapsed_days_since(*last_review) as i32;
+                let original_interval = card.interval;
+                let previous_interval = last_info.previous_interval.unwrap_or(0);
+                let desired_retention = card
+                    .desired_retention
+                    .expect("We set it before this function is called");
+                let memory_state = card
+                    .memory_state
+                    .as_mut()
+                    .expect("We set it before this function is called");
+                // due dates are set by RWKV-Curve, here as when answering
+                let interval =
+                    if let Some(curve) = collection.curve_schedule(card.id, desired_retention) {
+                        memory_state.stability = curve.stability;
+                        curve.interval
+                    } else {
+                        fsrs.next_interval(Some(memory_state.stability), desired_retention, 0)
+                    };
+                let min_interval =
+                    minimum_review_fuzz_interval(interval, previous_interval, req.max_interval)
+                        .max(1);
+                card.interval = rescheduler
+                    .as_mut()
+                    .and_then(|r| {
+                        r.find_interval(
+                            interval,
+                            min_interval,
+                            req.max_interval,
+                            days_elapsed as u32,
+                            deckconfig_id,
+                            get_fuzz_seed(card, true),
+                        )
+                    })
+                    .unwrap_or_else(|| {
+                        with_review_fuzz(
+                            card.get_fuzz_factor(true),
+                            interval,
+                            min_interval,
+                            req.max_interval,
+                        )
+                    });
+                let due = if card.original_due != 0 {
+                    &mut card.original_due
+                } else {
+                    &mut card.due
+                };
+                let new_due = (timing.days_elapsed as i32) - days_elapsed + card.interval as i32;
+                if let Some(rescheduler) = &mut rescheduler {
+                    rescheduler.update_due_cnt_per_day(*due, new_due, deckconfig_id);
+                }
+                *due = new_due;
+                // Add a rescheduled revlog entry
+                collection.log_rescheduled_review(card, original_interval, usn)?;
+
+                Ok(())
+            };
 
             self.update_memory_state_for_cards_with_items(
                 items,

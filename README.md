@@ -14,7 +14,7 @@ _"no because you're gonna use that as a quote on the back of the box"_ -Jake
 
 - **Simplified new user onboarding** for any new learners setting up Anki for the very first time
 - Always **cross-compatible with Anki** decks, addons, and collections _(no effort to switch back and forth, just launch your preferred application, you can install the program and your decks will be available by default)_
-- **Neural net (RWKV) review mode** is optionally enabled for more accurate scheduling. This model runs in the background during reviews to remain user-responsive during reviews, and can be run on most PCs and Android smartphones without issue -- you don't need high end or new hardware.
+- **Neural net (RWKV) scheduling** is always on: RWKV-Instant picks the cards to study, and RWKV-Curve sets their due dates, so apps that only support FSRS (such as AnkiMobile) can review the same collection. The models run in the background to remain responsive during reviews, and can be run on most PCs and Android smartphones without issue -- you don't need high end or new hardware.
 - _Coming soon:_ **Leech identification** and management tools using predictive models
 
 ## Recommended: Set study time per day (optional)

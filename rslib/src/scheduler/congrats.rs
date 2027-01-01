@@ -19,9 +19,16 @@ impl Collection {
         let today = self.timing_today()?.days_elapsed;
         let info = self.storage.congrats_info(&deck, today)?;
         // with cards due by predicted recall, one due by date may not be
-        let review_remaining = match self.pull_cards_for_queue(deck.id)? {
+        let pulled = self.pull_cards_for_queue(deck.id)?;
+        let review_remaining = match &pulled {
             Some(pulled) => !pulled.cards.is_empty(),
             None => info.review_remaining,
+        };
+        // they can't be shown ahead of time either, as their recall is too high
+        let learn_ahead_secs = if pulled.is_some() {
+            0
+        } else {
+            self.learn_ahead_secs() as i64
         };
         let is_filtered_deck = deck.is_filtered();
         let deck_description = deck.rendered_description();
@@ -29,8 +36,8 @@ impl Collection {
             // signal to the frontend that no learning cards are due later
             86_400
         } else {
-            ((info.next_learn_due as i64) - self.learn_ahead_secs() as i64 - TimestampSecs::now().0)
-                .max(60) as u32
+            ((info.next_learn_due as i64) - learn_ahead_secs - TimestampSecs::now().0).max(60)
+                as u32
         };
         Ok(anki_proto::scheduler::CongratsInfoResponse {
             learn_remaining: info.learn_count,

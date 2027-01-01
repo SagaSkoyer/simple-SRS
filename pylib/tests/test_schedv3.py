@@ -22,6 +22,14 @@ def getEmptyCol():
     return col
 
 
+def set_desired_retention(col, retention):
+    """A card is due while its predicted recall is below this, whatever its due
+    date."""
+    for conf in col.decks.all_config():
+        conf["desiredRetention"] = retention
+        col.decks.save(conf)
+
+
 def test_clock():
     col = getEmptyCol()
     if (col.sched.day_cutoff - int_time()) < 10 * 60:
@@ -127,65 +135,47 @@ def test_newBoxes():
 
 def test_learn():
     col = getEmptyCol()
+    set_desired_retention(col, 0.99)
     # add a note
     note = col.newNote()
     note["Front"] = "one"
     note["Back"] = "two"
     col.addNote(note)
-    # set as a new card and rebuild queues
-    col.db.execute(f"update cards set queue={QUEUE_TYPE_NEW}, type={CARD_TYPE_NEW}")
-    # sched.getCard should return it, since it's due in the past
     c = col.sched.getCard()
     assert c
+    # the learning steps are ignored: RWKV-Curve sets the interval
     conf = col.sched._cardConf(c)
     conf["new"]["delays"] = [0.5, 3, 10]
     col.decks.save(conf)
     # fail it
+    ivl = col.sched.nextIvl(c, 1)
+    assert 60 <= ivl < 86400
+    assert ivl not in (30, 180, 600)
     col.sched.answerCard(c, 1)
-    # it should have three reps left to graduation
-    assert c.left % 1000 == 3
-    # it should be due in 30 seconds
-    t = round(c.due - time.time())
-    assert t >= 25 and t <= 40
-    # pass it once
-    col.sched.answerCard(c, 3)
-    # it should be due in 3 minutes
-    dueIn = c.due - time.time()
-    assert 178 <= dueIn <= 180 * 1.25
-    assert c.left % 1000 == 2
-    # check log is accurate
-    log = col.db.first("select * from revlog order by id desc")
-    assert log[3] == 3
-    assert log[4] == -180
-    assert log[5] == -30
-    # pass again
-    col.sched.answerCard(c, 3)
-    # it should be due in 10 minutes
-    dueIn = c.due - time.time()
-    assert 598 <= dueIn <= 600 * 1.25
-    assert c.left % 1000 == 1
-    # the next pass should graduate the card
     assert c.queue == QUEUE_TYPE_LRN
     assert c.type == CARD_TYPE_LRN
-    col.sched.answerCard(c, 3)
-    assert c.queue == QUEUE_TYPE_REV
-    assert c.type == CARD_TYPE_REV
-    # should be due tomorrow, with an interval of 1
-    assert c.due == col.sched.today + 1
-    assert c.ivl == 1
-    # or normal removal
-    c.type = CARD_TYPE_NEW
-    c.queue = QUEUE_TYPE_LRN
-    c.flush()
+    assert c.left == 0
+    dueIn = c.due - time.time()
+    assert ivl - 5 <= dueIn <= ivl * 1.25 + 5
+    # check log is accurate
+    log = col.db.first("select * from revlog order by id desc")
+    assert log[3] == 1
+    assert log[4] == -ivl
+    # its recall decides when it is shown again, not when it is due
+    c = col.sched.getCard()
+    assert c.queue == QUEUE_TYPE_LRN
     col.sched.answerCard(c, 4)
     assert c.type == CARD_TYPE_REV
     assert c.queue == QUEUE_TYPE_REV
+    assert c.ivl >= 1
+    assert c.due == col.sched.today + c.ivl
     # revlog should have been updated each time
-    assert col.db.scalar("select count() from revlog where type = 0") == 5
+    assert col.db.scalar("select count() from revlog where type = 0") == 2
 
 
 def test_relearn():
     col = getEmptyCol()
+    set_desired_retention(col, 0.99)
     note = col.newNote()
     note["Front"] = "one"
     col.addNote(note)
@@ -207,6 +197,7 @@ def test_relearn():
     assert 1 <= lapse_ivl < 100
 
     # immediately graduate it
+    c = col.sched.getCard()
     col.sched.answerCard(c, 4)
     assert c.queue == CARD_TYPE_REV and c.type == QUEUE_TYPE_REV
     assert c.ivl > lapse_ivl
@@ -232,7 +223,9 @@ def test_relearn_no_steps():
     # fail the card
     c = col.sched.getCard()
     col.sched.answerCard(c, 1)
-    assert c.queue == CARD_TYPE_REV and c.type == QUEUE_TYPE_REV
+    # the interval is chosen by RWKV-Curve, and may end today
+    assert c.type == CARD_TYPE_RELEARNING and c.queue == QUEUE_TYPE_LRN
+    assert int_time() < c.due < col.sched.day_cutoff
 
 
 def test_learn_collapsed():
@@ -262,66 +255,29 @@ def test_learn_collapsed():
 
 
 def test_learn_day():
+    """Cards left in day learning by an app with learning steps."""
     col = getEmptyCol()
-    # add a note
     note = col.newNote()
     note["Front"] = "one"
     col.addNote(note)
-    note = col.newNote()
-    note["Front"] = "two"
-    col.addNote(note)
-    c = col.sched.getCard()
-    conf = col.sched._cardConf(c)
-    conf["new"]["delays"] = [1, 10, 1440, 2880]
-    col.decks.save(conf)
-    # pass it
-    col.sched.answerCard(c, 3)
-    # two reps to graduate, 1 more today
-    assert c.left % 1000 == 3
-    assert col.sched.counts() == (1, 1, 0)
-    c.load()
-    ni = col.sched.nextIvl
-    assert ni(c, 3) == 86400
-    # answer the other dummy card
-    col.sched.answerCard(col.sched.getCard(), 4)
-    # answering the first one will place it in queue 3
-    c = col.sched.getCard()
-    col.sched.answerCard(c, 3)
-    assert c.due == col.sched.today + 1
-    assert c.queue == QUEUE_TYPE_DAY_LEARN_RELEARN
-    assert not col.sched.getCard()
-    # for testing, move it back a day
-    c.due -= 1
+    c = note.cards()[0]
+    c.type = CARD_TYPE_LRN
+    c.queue = QUEUE_TYPE_DAY_LEARN_RELEARN
+    c.left = 2
+    c.due = col.sched.today + 1
     c.flush()
+    # due by predicted recall, whatever the step
+    set_desired_retention(col, 0.99)
     assert col.sched.counts() == (0, 1, 0)
-    c = col.sched.getCard()
-    # nextIvl should work
-    assert ni(c, 3) == 86400 * 2
     # if we fail it, it should be back in the correct queue
+    c = col.sched.getCard()
     col.sched.answerCard(c, 1)
     assert c.queue == QUEUE_TYPE_LRN
     col.undo()
     c = col.sched.getCard()
-    col.sched.answerCard(c, 3)
-    # simulate the passing of another two days
-    c.due -= 2
-    c.flush()
-    # the last pass should graduate it into a review card
-    assert ni(c, 3) >= 86400
-    col.sched.answerCard(c, 3)
-    assert c.queue == CARD_TYPE_REV and c.type == QUEUE_TYPE_REV
-    # if the lapse step is tomorrow, failing it should handle the counts
-    # correctly
-    c.due = 0
-    c.flush()
-    assert col.sched.counts() == (0, 0, 1)
-    conf = col.sched._cardConf(c)
-    conf["lapse"]["delays"] = [1440]
-    col.decks.save(conf)
-    c = col.sched.getCard()
-    col.sched.answerCard(c, 1)
     assert c.queue == QUEUE_TYPE_DAY_LEARN_RELEARN
-    assert col.sched.counts() == (0, 0, 0)
+    col.sched.answerCard(c, 4)
+    assert c.queue == QUEUE_TYPE_REV and c.type == CARD_TYPE_REV
 
 
 def test_reviews():
@@ -407,6 +363,9 @@ def review_limits_setup() -> tuple[anki.collection.Collection, dict]:
     col.decks.update_config(cconf)
     col.decks.set_config_id_for_deck_dict(child, cconf["id"])
 
+    # keeps every card due
+    set_desired_retention(col, 0.99)
+
     m = col.models.current()
     m["did"] = child["id"]
     col.models.save(m, updateReqs=False)
@@ -453,57 +412,48 @@ def test_review_limits():
 
 def test_nextIvl():
     col = getEmptyCol()
+    set_desired_retention(col, 0.99)
     note = col.newNote()
     note["Front"] = "one"
     note["Back"] = "two"
     col.addNote(note)
-    conf = col.decks.config_dict_for_deck_id(1)
-    conf["new"]["delays"] = [0.5, 3, 10]
-    conf["lapse"]["delays"] = [1, 5, 9]
-    col.decks.save(conf)
     c = col.sched.getCard()
-    # new cards; FSRS chooses the interval of cards that graduate
-    ##################################################
-    ni = col.sched.nextIvl
-    assert ni(c, 1) == 30
-    assert ni(c, 2) == (30 + 180) // 2
-    assert ni(c, 3) == 180
-    assert ni(c, 4) >= 86400
-    col.sched.answerCard(c, 1)
+
+    def intervals():
+        return [col.sched.nextIvl(c, ease) for ease in (1, 2, 3, 4)]
+
+    def check():
+        # RWKV-Curve chooses, whatever the learning steps are
+        conf = col.decks.config_dict_for_deck_id(1)
+        conf["new"]["delays"] = [0.5, 3, 10]
+        conf["lapse"]["delays"] = [1, 5, 9]
+        col.decks.save(conf)
+        with_steps = intervals()
+        conf["new"]["delays"] = []
+        conf["lapse"]["delays"] = []
+        col.decks.save(conf)
+        # the clock may have moved on
+        assert all(abs(a - b) <= 5 for a, b in zip(with_steps, intervals()))
+        assert 60 <= with_steps[0] <= with_steps[1] <= with_steps[2] < with_steps[3]
+        assert with_steps[3] >= 86400
+
+    # new cards
+    check()
     # cards in learning
-    ##################################################
-    assert ni(c, 1) == 30
-    assert ni(c, 2) == (30 + 180) // 2
-    assert ni(c, 3) == 180
-    assert ni(c, 4) >= 86400
-    col.sched.answerCard(c, 3)
-    assert ni(c, 1) == 30
-    assert ni(c, 2) == 180
-    assert ni(c, 3) == 600
-    assert ni(c, 4) >= 86400
-    col.sched.answerCard(c, 3)
-    # graduating takes at least a day
-    assert 86400 <= ni(c, 3) <= ni(c, 4)
+    c = col.sched.getCard()
+    col.sched.answerCard(c, 1)
+    check()
     # lapsed cards
-    ##################################################
     c.type = CARD_TYPE_RELEARNING
     c.ivl = 100
     c.flush()
-    assert ni(c, 1) == 60
-    assert 86400 <= ni(c, 3) <= ni(c, 4)
+    check()
     # review cards
-    ##################################################
     c.type = CARD_TYPE_REV
     c.queue = QUEUE_TYPE_REV
     c.ivl = 100
     c.flush()
-    # failing it should put it at 60s
-    assert ni(c, 1) == 60
-    # or when FSRS chooses, which may be today, if there are no steps
-    conf["lapse"]["delays"] = []
-    col.decks.save(conf)
-    assert 60 < ni(c, 1) <= ni(c, 2)
-    assert 86400 <= ni(c, 2) <= ni(c, 3) <= ni(c, 4)
+    check()
 
 
 def test_bury():
@@ -605,7 +555,8 @@ def test_filt_reviewing_early_normal():
     c.factor = STARTING_FACTOR
     c.start_timer()
     c.flush()
-    assert col.sched.counts() == (0, 0, 0)
+    # its predicted recall is low enough for it to be shown already
+    assert col.sched.counts() == (0, 0, 1)
     # create a dynamic deck and refresh it
     did = col.decks.new_filtered("Cram")
     col.sched.rebuild_filtered_deck(did)
@@ -616,7 +567,7 @@ def test_filt_reviewing_early_normal():
     # grab it and check estimates
     c = col.sched.getCard()
     assert col.sched.answerButtons(c) == 4
-    assert col.sched.nextIvl(c, 1) == 600
+    assert col.sched.nextIvl(c, 1) >= 60
     early = [col.sched.nextIvl(c, ease) for ease in (2, 3, 4)]
     assert 86400 <= early[0] < early[1] < early[2]
 
@@ -648,17 +599,9 @@ def test_filt_keep_lrn_state():
 
     # fail the card outside filtered deck
     c = col.sched.getCard()
-    conf = col.sched._cardConf(c)
-    conf["new"]["delays"] = [1, 10, 61]
-    col.decks.save(conf)
-
     col.sched.answerCard(c, 1)
-
     assert c.type == CARD_TYPE_LRN and c.queue == QUEUE_TYPE_LRN
-    assert c.left % 1000 == 3
-
-    col.sched.answerCard(c, 3)
-    assert c.type == CARD_TYPE_LRN and c.queue == QUEUE_TYPE_LRN
+    due = c.due
 
     # create a dynamic deck and refresh it
     did = col.decks.new_filtered("Cram")
@@ -666,20 +609,14 @@ def test_filt_keep_lrn_state():
 
     # card should still be in learning state
     c.load()
+    assert c.did == did
     assert c.type == CARD_TYPE_LRN and c.queue == QUEUE_TYPE_LRN
-    assert c.left % 1000 == 2
-
-    # should be able to advance learning steps
-    col.sched.answerCard(c, 3)
-    # should be due at least an hour in the future
-    assert c.due - int_time() > 60 * 60
 
     # emptying the deck preserves learning state
     col.sched.empty_filtered_deck(did)
     c.load()
     assert c.type == CARD_TYPE_LRN and c.queue == QUEUE_TYPE_LRN
-    assert c.left % 1000 == 1
-    assert c.due - int_time() > 60 * 60
+    assert c.due == due
 
 
 def test_preview():
@@ -778,69 +715,39 @@ def test_counts_idx_new():
     assert col.sched.countIdx(c) == 0
     # answer to move to learn queue
     col.sched.answerCard(c, 1)
-    assert col.sched.counts() == (1, 1, 0)
     assert col.sched.countIdx(c) == 1
+    # it counts again once its recall is low enough
+    assert col.sched.counts() == (1, 0, 0)
     # fetching next will not decrement the count
     c = col.sched.getCard()
-    assert col.sched.counts() == (1, 1, 0)
+    assert col.sched.counts() == (1, 0, 0)
     assert col.sched.countIdx(c) == 0
 
 
 def test_repCounts():
     col = getEmptyCol()
-    note = col.newNote()
-    note["Front"] = "one"
-    col.addNote(note)
-    note = col.newNote()
-    note["Front"] = "two"
-    col.addNote(note)
-    # lrnReps should be accurate on pass/fail
+    set_desired_retention(col, 0.99)
+    for name in ("one", "two"):
+        note = col.newNote()
+        note["Front"] = name
+        col.addNote(note)
     assert col.sched.counts() == (2, 0, 0)
     col.sched.answerCard(col.sched.getCard(), 1)
-    assert col.sched.counts() == (1, 1, 0)
+    # back once its recall is low enough, when the cards are picked again
+    assert col.sched.counts() == (1, 0, 0)
     col.sched.answerCard(col.sched.getCard(), 1)
     assert col.sched.counts() == (0, 2, 0)
-    col.sched.answerCard(col.sched.getCard(), 3)
-    assert col.sched.counts() == (0, 2, 0)
-    col.sched.answerCard(col.sched.getCard(), 1)
-    assert col.sched.counts() == (0, 2, 0)
-    col.sched.answerCard(col.sched.getCard(), 3)
-    assert col.sched.counts() == (0, 1, 0)
-    col.sched.answerCard(col.sched.getCard(), 4)
+    # a card that is answered three times is not shown again today
+    for _ in range(4):
+        assert col.sched.getCard()
+        col.sched.answerCard(col.sched.getCard(), 1)
     assert col.sched.counts() == (0, 0, 0)
-    note = col.newNote()
-    note["Front"] = "three"
-    col.addNote(note)
-    note = col.newNote()
-    note["Front"] = "four"
-    col.addNote(note)
-    # initial pass and immediate graduate should be correct too
-    assert col.sched.counts() == (2, 0, 0)
-    col.sched.answerCard(col.sched.getCard(), 3)
-    assert col.sched.counts() == (1, 1, 0)
-    col.sched.answerCard(col.sched.getCard(), 4)
-    assert col.sched.counts() == (0, 1, 0)
-    col.sched.answerCard(col.sched.getCard(), 4)
-    assert col.sched.counts() == (0, 0, 0)
-    # and failing a review should too
-    note = col.newNote()
-    note["Front"] = "five"
-    col.addNote(note)
-    c = note.cards()[0]
-    c.type = CARD_TYPE_REV
-    c.queue = QUEUE_TYPE_REV
-    c.due = col.sched.today
-    c.flush()
-    note = col.newNote()
-    note["Front"] = "six"
-    col.addNote(note)
-    assert col.sched.counts() == (1, 0, 1)
-    col.sched.answerCard(col.sched.getCard(), 1)
-    assert col.sched.counts() == (1, 1, 0)
+    assert not col.sched.getCard()
 
 
 def test_timing():
     col = getEmptyCol()
+    set_desired_retention(col, 0.99)
     # add a few review cards, due today
     for i in range(5):
         note = col.newNote()
@@ -857,15 +764,23 @@ def test_timing():
     # the next card should be another review
     c2 = col.sched.getCard()
     assert c2.queue == QUEUE_TYPE_REV
-    # if the failed card becomes due, it should show first
+
+    def position():
+        queued = col.sched.get_queued_cards(fetch_limit=10).cards
+        return [entry.card.id for entry in queued].index(c.id)
+
+    # when the failed card is due makes no difference to its place
     c.due = int_time() - 1
     c.flush()
-    c = col.sched.getCard()
-    assert c.queue == QUEUE_TYPE_LRN
+    overdue = position()
+    c.due = int_time() + 3600
+    c.flush()
+    assert position() == overdue
 
 
 def test_collapse():
     col = getEmptyCol()
+    set_desired_retention(col, 0.99)
     # add a note
     note = col.newNote()
     note["Front"] = "one"
@@ -883,12 +798,8 @@ def test_collapse():
     col.sched.answerCard(c2, 1)
     # first should become available again, despite it being due in the future
     c3 = col.sched.getCard()
+    assert c3.nid == c.nid
     assert c3.due > int_time()
-    col.sched.answerCard(c3, 4)
-    # answer other
-    c4 = col.sched.getCard()
-    col.sched.answerCard(c4, 4)
-    assert not col.sched.getCard()
 
 
 def test_deckDue():
@@ -1116,9 +1027,7 @@ def test_initial_repeat():
 
     c = col.sched.getCard()
     col.sched.answerCard(c, 2)
-    # should be due in ~ 5.5 mins
-    expected = time.time() + 5.5 * 60
-    assert expected - 10 < c.due < expected * 1.25
-
+    # should be due when RWKV-Curve says, later today
     ivl = col.db.scalar("select ivl from revlog")
-    assert ivl == -5.5 * 60
+    assert -86400 < ivl <= -60
+    assert -ivl - 10 < c.due - time.time() < -ivl * 1.25 + 10

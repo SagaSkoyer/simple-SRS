@@ -19,7 +19,11 @@ def test_stats():
     assert card_stats.note_id == note.id
     c = col.sched.getCard()
     col.sched.answerCard(c, 3)
-    col.sched.answerCard(c, 2)
+    # due again straight away
+    conf = col.decks.config_dict_for_deck_id(c.did)
+    conf["desiredRetention"] = 0.99
+    col.decks.save(conf)
+    col.sched.answerCard(col.sched.getCard(), 2)
     card_stats = col.card_stats_data(c.id)
     assert len(card_stats.revlog) == 2
 
@@ -39,7 +43,7 @@ def test_graphs():
     return
 
 
-def test_card_retrievability_is_none_without_a_prediction():
+def test_card_retrievability_needs_no_memory_state():
     col = getEmptyCol()
     note = col.newNote()
     note["Front"] = "foo"
@@ -47,6 +51,9 @@ def test_card_retrievability_is_none_without_a_prediction():
     card = note.cards()[0]
     # new
     assert col.card_retrievability(card.id) is None
-    # a review card FSRS has no memory state for
+    # RWKV-Instant predicts it without a memory state from FSRS
     col.sched.set_due_date([card.id], "0")
-    assert col.card_retrievability(card.id) is None
+    card.load()
+    assert card.memory_state is None
+    recall = col.card_retrievability(card.id)
+    assert recall is not None and 0 < recall < 1

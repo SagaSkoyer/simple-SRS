@@ -147,16 +147,9 @@ final class StudyTests: CollectionTestCase {
         XCTAssertEqual(try nextCard().newCount, 2)
     }
 
-    private func useRwkv() throws {
-        var options = RwkvOptions()
-        options.allDecks = true
-        try backend.save(options)
-    }
-
     /// The recall of a card right after it was reviewed is
     /// high, and only shown once asked for.
     func testRecallIsPredictedForReviewedCard() throws {
-        try useRwkv()
         try addNote(["a", "b"])
         let card = try nextCard()
         XCTAssertNil(card.recall)
@@ -171,7 +164,6 @@ final class StudyTests: CollectionTestCase {
     }
 
     func testRwkvStateIsSavedWhileCollectionIsOpen() throws {
-        try useRwkv()
         try addNote(["a", "b"])
         _ = try backend.answer(nextCard(), .good, milliseconds: 2000)
         let state = folder.url.appendingPathComponent("collection.rwkv")

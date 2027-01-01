@@ -27,6 +27,9 @@ use crate::scheduler::rwkv_options::RecallPull;
 use crate::scheduler::states::load_balancer::LoadBalancer;
 use crate::timestamp::TimestampSecs;
 
+/// An empty queue is filled again after this long, as recall drops with time.
+const REPICK_SECS: u64 = 30;
+
 #[derive(Debug)]
 pub(crate) struct CardQueues {
     counts: Counts,
@@ -46,8 +49,12 @@ pub(crate) struct CardQueues {
     /// [crate::scheduler::rwkv_options]. The queue is rebuilt when the
     /// setting no longer matches.
     pub(crate) pull: Option<RecallPull>,
+    /// Predicted recall decides when cards are shown, those due again today
+    /// included. Not the case if the model could not be used.
+    by_recall: bool,
     /// Answers given since the due cards were picked.
     pub(crate) answered: usize,
+    picked_at: TimestampSecs,
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -206,9 +213,13 @@ impl CardQueues {
     }
 
     /// Nothing but learning cards that are not due yet is left to show, and
-    /// answers were given since the due cards were picked.
+    /// answers or the time that passed since the due cards were picked may
+    /// have made more of them due.
     fn ran_out(&self) -> bool {
-        self.main.is_empty() && self.intraday_now_iter().next().is_none() && self.wants_refresh(1)
+        self.pull.is_some()
+            && self.main.is_empty()
+            && self.intraday_now_iter().next().is_none()
+            && (self.answered > 0 || self.picked_at.elapsed_secs() >= REPICK_SECS)
     }
 
     fn remove_from_main(&mut self, id: CardId) {
@@ -277,7 +288,10 @@ impl Collection {
         self.remove_from_time_budget_batch(card.id);
         if let Some(queues) = &mut self.state.card_queues {
             let entry = queues.pop_entry(card.id)?;
-            let requeued_learning = if is_finished_preview {
+            let requeued_learning = if is_finished_preview
+                // comes back once its recall is low enough
+                || (queues.by_recall && card.original_deck_id.0 == 0)
+            {
                 None
             } else {
                 queues.maybe_requeue_learning_card(card, timing)
@@ -329,8 +343,10 @@ impl Collection {
         let Some(old) = self.state.card_queues.take() else {
             return Ok(());
         };
-        queues.intraday_learning = old.intraday_learning;
-        queues.current_learning_cutoff = old.current_learning_cutoff;
+        if queues.by_recall == old.by_recall {
+            queues.intraday_learning = old.intraday_learning;
+            queues.current_learning_cutoff = old.current_learning_cutoff;
+        }
         queues.build_time = old.build_time;
         if let Some(front) = old.main.front() {
             if queues.main.iter().any(|entry| entry.id == front.id) {

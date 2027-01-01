@@ -20,9 +20,7 @@ public enum Onboarding {
         }
 
         var usedAnki: Bool
-        var useFSRS: Bool
         var timeBased: Bool
-        var learningSteps: Bool
         var defaultMinutes: Int
         var decks: [Deck]
         var oncePerDay: Bool
@@ -33,13 +31,10 @@ public enum Onboarding {
         public init?(json: String) {
             guard let json = try? JSONValue(data: Data(json.utf8)),
                 let usedAnki = json["usedAnki"]?.bool,
-                let useFSRS = json["useFsrs"]?.bool,
                 let timeBased = json["timeBased"]?.bool
             else { return nil }
             self.usedAnki = usedAnki
-            self.useFSRS = useFSRS
             self.timeBased = timeBased
-            learningSteps = json["learningSteps"]?.bool ?? false
             defaultMinutes = json["defaultMinutes"]?.int ?? TimeBudgetSettings.defaultMinutes
             decks = (json["decks"]?.array ?? []).compactMap { deck in
                 guard let id = deck["id"]?.int else { return nil }
@@ -123,8 +118,6 @@ extension Backend {
         }
         return .object([
             "usedAnki": JSONValue(setup.usedAnki),
-            "useFsrs": .bool(setup.useFSRS),
-            "learningSteps": .bool(setup.learningSteps),
             "timeBased": .bool(!(answered && suggestAll)),
             "defaultMinutes": JSONValue(defaultMinutes),
             "maxMinutes": JSONValue(TimeBudgetSettings.maxMinutes),
@@ -153,8 +146,6 @@ extension Backend {
 
         var setup = try studySetup()
         setup.usedAnki = answers.usedAnki
-        setup.useFSRS = answers.useFSRS
-        setup.learningSteps = answers.learningSteps && !answers.useFSRS
         var settings = try timeBudgetSettings()
         if !answers.timeBased {
             // the times are kept, in case the answer changes
@@ -179,16 +170,16 @@ extension Backend {
             setup.defaultMinutes = answers.defaultMinutes
         }
 
-        if answers.useFSRS {
-            // FSRS is always on, but a card only gets its memory state when it
-            // is answered. Saving the deck options works it out for all.
-            let current = try getCurrentDeck()
-            var id = current.id
-            if case .filtered = current.kind { id = 1 }
-            var request = try unchangedDeckConfigs(deck: id)
-            request.fsrs = true
-            _ = try updateDeckConfigs(request)
-        } else if !answers.timeBased {
+        // Apps that only know FSRS may review the cards too. Saving the deck
+        // options turns it on for them, and works out the memory state of every
+        // card, if that has not been done yet.
+        let current = try getCurrentDeck()
+        var id = current.id
+        if case .filtered = current.kind { id = 1 }
+        var request = try unchangedDeckConfigs(deck: id)
+        request.fsrs = true
+        _ = try updateDeckConfigs(request)
+        if !answers.timeBased {
             if hasDecks {
                 for (id, percent) in answers.retentions {
                     try setRetention(deck: id, percent: percent)
@@ -199,7 +190,6 @@ extension Backend {
             }
         }
         var options = RwkvOptions()
-        options.allDecks = !answers.useFSRS
         options.oncePerDay = answers.oncePerDay
         try save(options)
         // the new answers apply from now on, not from tomorrow
@@ -243,13 +233,6 @@ extension Backend {
             "usedAnki": tr.qtMiscOnboardingUsedAnki(),
             "yes": tr.qtMiscOnboardingYes(),
             "no": tr.qtMiscOnboardingNo(),
-            "prediction": tr.qtMiscOnboardingPrediction(),
-            "neuralNet": tr.qtMiscOnboardingNeuralNet(),
-            "neuralNetHelp": tr.qtMiscOnboardingNeuralNetHelp(),
-            "fsrs": tr.qtMiscOnboardingFsrs(),
-            "fsrsHelp": tr.qtMiscOnboardingFsrsHelp(),
-            "ordering": tr.qtMiscOnboardingOrdering(),
-            "orderingSteps": tr.qtMiscOnboardingOrderingSteps(),
             "target": tr.qtMiscOnboardingTarget(),
             "timeBased": tr.qtMiscOnboardingTimeBased(),
             "timeBasedHelp": tr.qtMiscOnboardingTimeBasedHelp(),

@@ -35,12 +35,10 @@ def _collection() -> Collection:
 def test_options_round_trip() -> None:
     col = _collection()
     try:
-        assert load_options(col) == RwkvOptions(all_decks=False)
-        save_options(col, RwkvOptions(all_decks=True))
-        assert load_options(col) == RwkvOptions(all_decks=True)
-        assert col.get_config("rwkvOptions") == {"allDecks": True, "oncePerDay": False}
-        save_options(col, RwkvOptions())
-        assert not load_options(col).all_decks
+        assert load_options(col) == RwkvOptions(once_per_day=False)
+        save_options(col, RwkvOptions(once_per_day=True))
+        assert load_options(col) == RwkvOptions(once_per_day=True)
+        assert col.get_config("rwkvOptions") == {"oncePerDay": True}
     finally:
         col.close()
 
@@ -55,36 +53,6 @@ def dialog_mw(qapp) -> Iterator[QWidget]:
     mw.on_onboarding = MagicMock()  # type: ignore[attr-defined]
     yield mw
     mw.col.close()  # type: ignore[attr-defined]
-
-
-@pytest.mark.parametrize("all_decks,shown", [(True, "RWKV"), (False, "FSRS")])
-def test_dropdown_starts_on_the_current_choice(
-    dialog_mw, all_decks: bool, shown: str
-) -> None:
-    # what is only asked in the onboarding is kept
-    options = RwkvOptions(all_decks=all_decks, once_per_day=True)
-    save_options(dialog_mw.col, options)
-    dialog = RwkvOptionsDialog(dialog_mw)
-    assert dialog.due_cards.currentText() == shown
-    dialog.accept()
-    assert load_options(dialog_mw.col) == options
-
-
-@pytest.mark.parametrize("all_decks,other", [(True, "FSRS"), (False, "RWKV")])
-def test_dropdown_choice_is_saved_only_with_ok(
-    dialog_mw, all_decks: bool, other: str
-) -> None:
-    save_options(dialog_mw.col, RwkvOptions(all_decks=all_decks))
-    dialog = RwkvOptionsDialog(dialog_mw)
-    dialog.due_cards.setCurrentText(other)
-    dialog.reject()
-    assert load_options(dialog_mw.col).all_decks == all_decks
-
-    dialog = RwkvOptionsDialog(dialog_mw)
-    dialog.due_cards.setCurrentText(other)
-    dialog.accept()
-    assert load_options(dialog_mw.col).all_decks != all_decks
-    dialog_mw.reset.assert_called_once()
 
 
 @pytest.mark.parametrize("shown", [True, False])
@@ -114,7 +82,7 @@ def test_advanced_options_are_collapsed_until_opened(dialog_mw) -> None:
 
 
 def test_endless_mode_can_be_switched_on_and_off(dialog_mw) -> None:
-    options = RwkvOptions(all_decks=False, once_per_day=True)
+    options = RwkvOptions(once_per_day=True)
     save_options(dialog_mw.col, options)
     for on in (True, False):
         dialog = RwkvOptionsDialog(dialog_mw)

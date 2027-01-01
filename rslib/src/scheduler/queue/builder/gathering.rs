@@ -26,7 +26,16 @@ impl QueueBuilder {
             self.context.timing.next_day_at,
             |card| {
                 self.get_and_update_bury_mode_for_note(card.into());
-                self.learning.push(card);
+                match &self.pulled {
+                    // shown by predicted recall, whenever it is due; like all
+                    // cards seen today, it is past the daily limits
+                    Some(pulled) if card.original_deck_id.0 == 0 => {
+                        if pulled.cards.contains_key(&card.id) {
+                            self.day_learning.push(card);
+                        }
+                    }
+                    _ => self.learning.push(card),
+                }
             },
         )?;
 
@@ -37,7 +46,7 @@ impl QueueBuilder {
         if self.limits.root_limit_reached(LimitKind::Review) {
             return Ok(());
         }
-        if let Some(pulled) = self.pulled.take_if(|pulled| pulled.picks(kind)) {
+        if let Some(pulled) = self.pulled.take() {
             let cards = self.pulled_due_cards(col, &pulled, kind)?;
             self.pulled = Some(pulled);
             for card in cards {
@@ -78,11 +87,8 @@ impl QueueBuilder {
                 Ok(true)
             },
         )?;
-        if !pulled.pull.learning_steps {
-            // before the limits are applied, so they keep the weakest cards
-            let recall = |card: &DueCard| pulled.cards[&card.id].recall;
-            cards.sort_by(|a, b| recall(a).total_cmp(&recall(b)).then(a.id.cmp(&b.id)));
-        }
+        // before the limits are applied, so they keep the weakest cards
+        cards.sort_by(|a, b| pulled.cmp_recall(a.id, b.id));
         Ok(cards)
     }
 

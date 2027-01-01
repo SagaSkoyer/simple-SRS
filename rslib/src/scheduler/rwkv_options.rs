@@ -3,17 +3,15 @@
 
 //! RWKV settings that apply outside of time budgets.
 //!
-//! With [RwkvOptions::all_decks], RWKV-Instant decides which cards are due
-//! in a deck no time budget covers: every review card with a predicted recall
-//! below its deck's desired retention, whatever its due date. Cards are so
-//! pulled forward when their recall drops, and held back while it is high.
-//! The deck's daily limits, burying and new card order all apply as usual,
-//! and cards in their learning steps are still shown when the step is due.
+//! RWKV-Instant decides which cards are due in a deck no time budget covers:
+//! every review card with a predicted recall below its deck's desired
+//! retention, whatever its due date. Cards are so pulled forward when their
+//! recall drops, and held back while it is high. The deck's daily limits,
+//! burying and new card order all apply as usual.
 //!
-//! The cards are shown lowest recall first, or in the deck's own review order
-//! if Anki's learning steps were chosen
-//! ([super::time_budget::StudySetup::learning_steps]); interday learning cards
-//! are then due by date, too.
+//! The cards are shown lowest recall first. That includes cards that are still
+//! being learnt or due again the same day: learning steps play no part, and
+//! such a card comes back once its recall is low enough.
 //!
 //! Which cards are below the desired retention changes with every answer. By
 //! default, a session keeps up with it: see
@@ -24,13 +22,13 @@
 //! Decks with a time budget are studied by
 //! [Collection::get_time_budget_queued_cards] instead.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::collections::HashSet;
 
 use serde::Deserialize;
 use serde::Serialize;
 
-use super::queue::DueCardKind;
 use crate::card::CardQueue;
 use crate::card::CardType;
 use crate::decks::DueCounts;
@@ -52,11 +50,8 @@ const DEFAULT_MAX_REVIEWS_PER_CARD: u32 = 3;
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct RwkvOptions {
-    /// Pick the due cards of every deck by predicted recall, not only of the
-    /// decks with a time budget.
-    pub all_decks: bool,
-    /// Pick them once, at the first session of the day, instead of keeping up
-    /// with the predictions as cards are answered.
+    /// Pick the due cards once, at the first session of the day, instead of
+    /// keeping up with the predictions as cards are answered.
     pub once_per_day: bool,
 }
 
@@ -64,9 +59,6 @@ pub(crate) struct RwkvOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RecallPull {
     pub once_per_day: bool,
-    /// Keep the deck's review order and due learning steps, instead of
-    /// showing the lowest recall first.
-    pub learning_steps: bool,
 }
 
 /// The cards picked by the first session of a day.
@@ -99,24 +91,20 @@ fn to_percent(retention: f32) -> u32 {
 pub(crate) struct PulledCard {
     pub deck_id: DeckId,
     pub recall: f32,
-    /// An interday learning card.
-    pub learning: bool,
+    pub queue: CardQueue,
 }
 
 /// The cards due by predicted recall.
 #[derive(Debug, Clone)]
 pub(crate) struct PulledCards {
-    pub pull: RecallPull,
     pub cards: HashMap<CardId, PulledCard>,
 }
 
 impl PulledCards {
-    /// Whether cards of this kind are due by recall rather than by date.
-    pub(crate) fn picks(&self, kind: DueCardKind) -> bool {
-        match kind {
-            DueCardKind::Review => true,
-            DueCardKind::Learning => !self.pull.learning_steps,
-        }
+    /// Orders two of the cards, lowest recall first.
+    pub(crate) fn cmp_recall(&self, a: CardId, b: CardId) -> Ordering {
+        let recall = |id| self.cards[&id].recall;
+        recall(a).total_cmp(&recall(b)).then(a.cmp(&b))
     }
 }
 
@@ -127,37 +115,23 @@ impl Collection {
     }
 
     fn recall_pull_settings(&self) -> Option<RecallPull> {
-        let options = self.rwkv_options();
-        options.all_decks.then(|| RecallPull {
-            once_per_day: options.once_per_day,
-            learning_steps: self.time_budget_config().setup.learning_steps,
+        self.state.rwkv_always_on.then(|| RecallPull {
+            once_per_day: self.rwkv_options().once_per_day,
         })
     }
 
-    /// The probability of recall of the card if shown now, by the algorithm
-    /// that picks the cards of its home deck. None for new cards, and if no
-    /// prediction can be made.
+    /// RWKV-Instant's probability of recall of the card if shown now. None for
+    /// new cards, and if no prediction can be made.
     pub(crate) fn card_retrievability(&mut self, card_id: CardId) -> Result<Option<f32>> {
         let card = self.storage.get_card(card_id)?.or_not_found(card_id)?;
         if card.ctype == CardType::New {
             return Ok(None);
         }
-        let use_fsrs = match self.active_time_budget(card.original_or_current_deck_id())? {
-            Some(active) => active.budget.use_fsrs,
-            None => !self.rwkv_options().all_decks,
-        };
-        let cards = std::slice::from_ref(&card);
-        let recall = if !use_fsrs {
-            // a missing or broken model should not get in the way of studying
-            self.predict_recall(cards).unwrap_or_else(|err| {
-                tracing::warn!(?err, "could not predict the recall of a card");
-                vec![]
-            })
-        } else if card.memory_state.is_some() {
-            self.fsrs_recall(cards)?
-        } else {
+        // a missing or broken model should not get in the way of studying
+        let recall = self.predict_recall(&[card]).unwrap_or_else(|err| {
+            tracing::warn!(?err, "could not predict the recall of a card");
             vec![]
-        };
+        });
         Ok(recall.first().copied())
     }
 
@@ -176,9 +150,9 @@ impl Collection {
     }
 
     /// The due cards of `deck_id` and its subdecks, picking the day's cards if
-    /// that is still to be done. None if they are due by date: either as set,
-    /// or because the model is missing or broken, as studying by date is
-    /// better than not studying at all.
+    /// that is still to be done. None if they are due by date: in the queue of
+    /// a filtered deck or time budget, or because the model is missing or
+    /// broken, as studying by date is better than not studying at all.
     pub(crate) fn pull_cards_for_queue(&mut self, deck_id: DeckId) -> Result<Option<PulledCards>> {
         let Some(pull) = self.recall_pull(deck_id)? else {
             return Ok(None);
@@ -224,20 +198,19 @@ impl Collection {
         for deck_id in &deck_ids {
             if let Some(counts) = counts.get_mut(deck_id) {
                 counts.review = 0;
-                if !pull.learning_steps {
-                    counts.interday_learning = 0;
-                    counts.learning = counts.intraday_learning;
-                }
+                counts.interday_learning = 0;
+                counts.intraday_learning = 0;
+                counts.learning = 0;
             }
         }
         for card in pulled.cards.values() {
             if let Some(counts) = counts.get_mut(&card.deck_id) {
-                if card.learning {
-                    counts.interday_learning += 1;
-                    counts.learning += 1;
-                } else {
-                    counts.review += 1;
+                match card.queue {
+                    CardQueue::Learn => counts.intraday_learning += 1,
+                    CardQueue::DayLearn => counts.interday_learning += 1,
+                    _ => counts.review += 1,
                 }
+                counts.learning = counts.intraday_learning + counts.interday_learning;
             }
         }
         Ok(())
@@ -317,8 +290,10 @@ impl Collection {
 
     /// The cards of `deck_ids` that are due by predicted recall: those below
     /// their deck's desired retention and not answered too often today, or
-    /// those picked today and not answered since. Cards in a filtered deck
-    /// among the subdecks are due as its search asked for.
+    /// those picked today and not answered since. Cards to be seen again the
+    /// same day are always due by their current recall, as they were not
+    /// known when the day's cards were picked. Cards in a filtered deck among
+    /// the subdecks are due as its search asked for.
     fn pulled_cards(&mut self, pull: RecallPull, deck_ids: &[DeckId]) -> Result<PulledCards> {
         let today = self.timing_today()?.days_elapsed;
         let retention = self.desired_retention_by_deck()?;
@@ -328,35 +303,44 @@ impl Collection {
             None
         };
         let max_answers = match self.time_budget_config().max_reviews_per_card {
-            _ if pull.once_per_day => 1,
             0 => DEFAULT_MAX_REVIEWS_PER_CARD,
             max => max,
         };
         let answers_today = self.answers_today_by_card()?;
 
-        let mut queues = vec![CardQueue::Review as i8];
-        if !pull.learning_steps {
-            queues.push(CardQueue::DayLearn as i8);
-        }
+        let queues = [
+            CardQueue::Learn as i8,
+            CardQueue::Review as i8,
+            CardQueue::DayLearn as i8,
+        ];
         let mut dids = String::new();
         ids_to_string(&mut dids, deck_ids);
         let mut queue_ids = String::new();
-        ids_to_string(&mut queue_ids, &queues);
+        ids_to_string(&mut queue_ids, queues);
         let card_ids: Vec<CardId> = self
             .storage
             .db
             .prepare(&format!(
-                "select id, odid != 0 from cards where did in {dids} and queue in {queue_ids}
-                 and (odid = 0 or due <= {today})"
+                "select id, odid != 0, queue = {} from cards where did in {dids} and queue in {queue_ids}
+                 and (odid = 0 or due <= {today})",
+                CardQueue::Learn as i8
             ))?
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .filter_map(|row: rusqlite::Result<(CardId, bool)>| match row {
-                Ok((id, filtered)) => (filtered
-                    || (answers_today.get(&id).copied().unwrap_or(0) < max_answers
-                        && picked.as_ref().map_or(true, |picked| picked.contains(&id))))
-                .then_some(Ok(id)),
-                Err(err) => Some(Err(err)),
-            })
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .filter_map(
+                |row: rusqlite::Result<(CardId, bool, bool)>| match row {
+                    Ok((id, filtered, same_day)) => {
+                        let answers = answers_today.get(&id).copied().unwrap_or(0);
+                        let wanted = if pull.once_per_day && !same_day {
+                            answers == 0
+                                && picked.as_ref().map_or(true, |picked| picked.contains(&id))
+                        } else {
+                            answers < max_answers
+                        };
+                        (filtered || wanted).then_some(Ok(id))
+                    }
+                    Err(err) => Some(Err(err)),
+                },
+            )
             .collect::<rusqlite::Result<_>>()?;
         let cards = if card_ids.is_empty() {
             vec![]
@@ -372,7 +356,7 @@ impl Collection {
             .iter()
             .zip(recalls)
             .filter(|(card, recall)| {
-                picked.is_some()
+                (picked.is_some() && card.queue != CardQueue::Learn)
                     || card.original_deck_id.0 != 0
                     || retention
                         .get(&card.deck_id)
@@ -382,12 +366,12 @@ impl Collection {
                 let pulled = PulledCard {
                     deck_id: card.deck_id,
                     recall,
-                    learning: card.queue == CardQueue::DayLearn,
+                    queue: card.queue,
                 };
                 (card.id, pulled)
             })
             .collect();
-        Ok(PulledCards { pull, cards })
+        Ok(PulledCards { cards })
     }
 }
 
@@ -462,18 +446,16 @@ mod test {
     }
 
     fn set_options(col: &mut Collection, options: RwkvOptions) {
+        col.state.rwkv_always_on = true;
+        col.state.fsrs_always_on = true;
         col.set_config(RWKV_OPTIONS_KEY, &options).unwrap();
         col.clear_study_queues();
     }
 
     const LIVE: RwkvOptions = RwkvOptions {
-        all_decks: true,
         once_per_day: false,
     };
-    const ONCE: RwkvOptions = RwkvOptions {
-        all_decks: true,
-        once_per_day: true,
-    };
+    const ONCE: RwkvOptions = RwkvOptions { once_per_day: true };
 
     /// Answered correctly for months, and lately after the failures of
     /// [WEAK], which would otherwise lower the predictions of every card.
@@ -552,30 +534,12 @@ mod test {
     }
 
     #[test]
-    fn card_retrievability_follows_the_algorithm_that_picks_the_cards() -> Result<()> {
+    fn card_retrievability_is_predicted_by_rwkv() -> Result<()> {
         let mut col = Collection::new();
         let deck = deck(&mut col, "Plain");
         let new = CardAdder::new().deck(deck.id).add(&mut col)[0].id;
         let id = review_card(&mut col, deck.id, 0, WEAK);
-        let mut card = col.storage.get_card(id)?.unwrap();
-        card.memory_state = None;
-        col.storage.update_card(&card)?;
-
-        // by FSRS, which needs a memory state
-        assert_eq!(col.card_retrievability(id)?, None);
-        card.memory_state = Some(crate::card::FsrsMemoryState {
-            stability: 10.0,
-            difficulty: 5.0,
-        });
-        card.last_review_time = Some(TimestampSecs::now().adding_secs(-10 * 86_400));
-        col.storage.update_card(&card)?;
-        // stability is the time after which recall is 90%
-        assert!((col.card_retrievability(id)?.unwrap() - 0.9).abs() < 0.001);
-
-        // by RWKV
-        set_options(&mut col, LIVE);
         let rwkv = recall(&mut col, id);
-        assert!((rwkv - 0.9).abs() > 0.01);
         assert!((col.card_retrievability(id)?.unwrap() - rwkv).abs() < 0.001);
         assert_eq!(col.card_retrievability(new)?, None);
         Ok(())
@@ -617,34 +581,33 @@ mod test {
     }
 
     #[test]
-    fn options_are_picked_up_without_clearing_the_queue() -> Result<()> {
+    fn a_choice_of_fsrs_by_an_earlier_version_is_ignored() -> Result<()> {
         let mut col = Collection::new();
+        col.state.rwkv_always_on = true;
         let deck = deck(&mut col, "Plain");
         let weak = review_card(&mut col, deck.id, -3, WEAK);
-        assert_eq!(queued_ids(&mut col), vec![]);
-        // as when synced in
-        col.set_config(RWKV_OPTIONS_KEY, &LIVE)?;
+        col.set_config(RWKV_OPTIONS_KEY, &serde_json::json!({ "allDecks": false }))?;
+        col.set_config(
+            crate::scheduler::time_budget::STUDY_SETUP_KEY,
+            &serde_json::json!({ "useFsrs": true }),
+        )?;
         assert_eq!(queued_ids(&mut col), vec![weak]);
         Ok(())
     }
 
     #[test]
-    fn learning_steps_keep_the_deck_order() -> Result<()> {
+    fn a_stored_choice_of_learning_steps_is_ignored() -> Result<()> {
         let mut col = Collection::new();
         let deck = deck(&mut col, "Plain");
         let weak = review_card(&mut col, deck.id, -3, WEAK);
         let strong = review_card(&mut col, deck.id, 2, STRONG);
         set_retention(&mut col, deck.id, 0.999);
         set_options(&mut col, LIVE);
+        col.set_config(
+            crate::scheduler::time_budget::STUDY_SETUP_KEY,
+            &serde_json::json!({ "learningSteps": true }),
+        )?;
         assert_eq!(queued_ids(&mut col), vec![weak, strong]);
-
-        let setup = crate::scheduler::time_budget::StudySetup {
-            learning_steps: true,
-            ..Default::default()
-        };
-        col.set_config(crate::scheduler::time_budget::STUDY_SETUP_KEY, &setup)?;
-        // still pulled forward, but in the order the deck is set to
-        assert_eq!(queued_ids(&mut col), vec![strong, weak]);
         assert_eq!(deck_counts(&mut col, deck.id), (0, 2));
         Ok(())
     }
@@ -680,12 +643,13 @@ mod test {
             // not enough answers yet
             assert!(!col.prefetch_time_budget_cards()?);
         }
-        assert_eq!(col.counts(), [0, 4, 1]);
+        // failed cards come back when the cards are picked again
+        assert_eq!(col.counts(), [0, 0, 1]);
         answer(&mut col, false);
         assert!(recall(&mut col, strong[0]) < retention);
         assert!(col.prefetch_time_budget_cards()?);
         // cards that were due in three days
-        assert!(strong.contains(&queued_ids(&mut col)[0]));
+        assert!(queued_ids(&mut col).iter().any(|id| strong.contains(id)));
         assert_eq!(col.counts(), [0, 5, 10]);
         assert_eq!(deck_counts(&mut col, deck.id), (5, 10));
 
@@ -694,7 +658,8 @@ mod test {
         assert!(weak.contains(&queued_ids(&mut col)[0]));
         assert_eq!(col.counts(), [0, 4, 11]);
         col.redo()?;
-        assert_eq!(col.counts(), [0, 5, 10]);
+        // it comes back with the next pick
+        assert_eq!(col.counts(), [0, 4, 10]);
         for _ in 0..5 {
             col.undo()?;
         }
@@ -718,11 +683,73 @@ mod test {
         set_options(&mut col, LIVE);
         assert_eq!(col.counts(), [0, 0, 2]);
         answer(&mut col, false);
-        assert_eq!(col.counts(), [0, 1, 1]);
+        assert_eq!(col.counts(), [0, 0, 1]);
         answer(&mut col, false);
         // without a prefetch
         assert_eq!(col.counts(), [0, 2, 6]);
-        assert!(strong.contains(&queued_ids(&mut col)[0]));
+        assert!(queued_ids(&mut col).iter().any(|id| strong.contains(id)));
+        Ok(())
+    }
+
+    /// Cards seen again the same day have no place or timer of their own.
+    #[test]
+    fn cards_being_learnt_are_ordered_by_recall_too() -> Result<()> {
+        for options in [LIVE, ONCE] {
+            let mut col = Collection::new();
+            let deck = deck(&mut col, "Plain");
+            let failed = review_card(&mut col, deck.id, 0, WEAK);
+            let weak = review_card(&mut col, deck.id, 0, WEAK);
+            let strong = review_card(&mut col, deck.id, 0, STRONG);
+            set_retention(&mut col, deck.id, 1.0);
+            set_options(&mut col, options);
+            // as if failed some time ago, and due again in an hour
+            let mut card = col.storage.get_card(failed)?.unwrap();
+            card.ctype = CardType::Relearn;
+            card.queue = CardQueue::Learn;
+            card.due = TimestampSecs::now().adding_secs(3600).0 as i32;
+            col.storage.update_card(&card)?;
+            col.clear_study_queues();
+
+            let queued = queued_ids(&mut col);
+            assert_eq!(queued.len(), 3);
+            let mut by_recall = vec![failed, weak, strong];
+            let recalls: HashMap<_, _> = by_recall
+                .iter()
+                .map(|id| (*id, recall(&mut col, *id)))
+                .collect();
+            by_recall.sort_by(|a, b| recalls[a].total_cmp(&recalls[b]).then(a.cmp(b)));
+            assert_eq!(queued, by_recall);
+            assert_eq!(col.counts(), [0, 1, 2]);
+            assert_eq!(deck_counts(&mut col, deck.id), (1, 2));
+
+            // not shown while the recall is high enough, even if it is due
+            card.due = TimestampSecs::now().0 as i32 - 60;
+            col.storage.update_card(&card)?;
+            set_retention(&mut col, deck.id, recalls[&failed] - 0.05);
+            col.clear_study_queues();
+            assert!(!queued_ids(&mut col).contains(&failed));
+            assert_eq!(deck_counts(&mut col, deck.id).0, 0);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_card_comes_back_when_its_recall_is_low() -> Result<()> {
+        for options in [LIVE, ONCE] {
+            let mut col = Collection::new();
+            let deck = deck(&mut col, "Plain");
+            let card = review_card(&mut col, deck.id, 0, WEAK);
+            set_retention(&mut col, deck.id, 1.0);
+            set_options(&mut col, options);
+            answer(&mut col, false);
+            assert_eq!(col.storage.get_card(card)?.unwrap().queue, CardQueue::Learn);
+            // no need to wait for the time it is due
+            assert_eq!(queued_ids(&mut col), vec![card]);
+            col.undo()?;
+            assert_eq!(queued_ids(&mut col), vec![card]);
+            col.redo()?;
+            assert_eq!(queued_ids(&mut col), vec![card]);
+        }
         Ok(())
     }
 

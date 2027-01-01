@@ -17,8 +17,6 @@ import com.ichi2.anki.R
 import com.ichi2.anki.RobolectricTest
 import com.ichi2.anki.libanki.DeckId
 import com.ichi2.anki.timebudget.OnboardingQuestion.MINUTES
-import com.ichi2.anki.timebudget.OnboardingQuestion.ORDERING
-import com.ichi2.anki.timebudget.OnboardingQuestion.PREDICTION
 import com.ichi2.anki.timebudget.OnboardingQuestion.PULL
 import com.ichi2.anki.timebudget.OnboardingQuestion.RETENTION
 import com.ichi2.anki.timebudget.OnboardingQuestion.TARGET
@@ -41,38 +39,10 @@ class OnboardingTest : RobolectricTest() {
     private fun budgets(): Map<DeckId, Int> = col.timeBudgetStatus().mapValues { it.value.budgetSecs / 60 }
 
     @Test
-    fun `only someone who has used Anki is asked how to pull and order cards`() {
-        val ankiUser = OnboardingAnswers(usedAnki = true)
-        assertEquals(listOf(USED_ANKI, PREDICTION, ORDERING, TARGET, MINUTES), ankiUser.questions)
-        assertEquals(listOf(USED_ANKI, TARGET, MINUTES), OnboardingAnswers(usedAnki = false).questions)
-    }
-
-    @Test
-    fun `a newcomer gets RWKV whatever was answered before`() {
-        for (useFsrs in listOf(true, false)) {
-            val answers = OnboardingAnswers(usedAnki = false, useFsrs = useFsrs, learningSteps = true).resolved()
-            assertFalse(answers.useFsrs)
-            assertFalse(answers.learningSteps)
-        }
-    }
-
-    @Test
-    fun `the order is only asked if RWKV was chosen`() {
-        val rwkv = OnboardingAnswers(usedAnki = true, learningSteps = true)
-        assertTrue(ORDERING in rwkv.questions)
-        assertTrue(rwkv.resolved().learningSteps)
-        val fsrs = rwkv.copy(useFsrs = true)
-        assertFalse(ORDERING in fsrs.questions)
-        assertFalse(fsrs.resolved().learningSteps)
-    }
-
-    @Test
-    fun `only RWKV without a study time asks how to calculate due cards`() {
-        val classic = OnboardingAnswers(usedAnki = true, timeBased = false)
-        assertEquals(listOf(USED_ANKI, PREDICTION, ORDERING, TARGET, PULL, RETENTION), classic.questions)
-        assertEquals(listOf(USED_ANKI, PREDICTION, TARGET), classic.copy(useFsrs = true).questions)
-        // an earlier choice of FSRS does not count for a newcomer
-        assertEquals(listOf(USED_ANKI, TARGET, PULL, RETENTION), classic.copy(usedAnki = false, useFsrs = true).questions)
+    fun `how to calculate due cards is asked without a study time`() {
+        val answers = OnboardingAnswers(usedAnki = true)
+        assertEquals(listOf(USED_ANKI, TARGET, MINUTES), answers.questions)
+        assertEquals(listOf(USED_ANKI, TARGET, PULL, RETENTION), answers.copy(timeBased = false).questions)
     }
 
     @Test
@@ -95,7 +65,7 @@ class OnboardingTest : RobolectricTest() {
         assertEquals(listOf(false, false, true, true, false), decks.map { it.follows })
         apply(start.copy(retentions = decks.withRetention(0, 85)))
 
-        assertEquals(RwkvOptions(allDecks = true, oncePerDay = true), col.loadRwkvOptions())
+        assertEquals(RwkvOptions(oncePerDay = true), col.loadRwkvOptions())
         assertEquals(0, col.config.getObject(PULLED_TODAY_KEY, JSONObject()).length())
 
         fun retentions() = listOf(one, same, sub, other, two).map { col.decks.getLegacy(it)!!.desiredRetention }
@@ -119,7 +89,7 @@ class OnboardingTest : RobolectricTest() {
         addDeck("One::Sub")
         withOnboarding { dialog ->
             dialog.pick(R.string.onboarding_yes)
-            repeat(3) { dialog.next.performClick() }
+            dialog.next.performClick()
             dialog.pick(R.string.onboarding_due_counts)
             repeat(2) { dialog.next.performClick() }
 
@@ -154,20 +124,11 @@ class OnboardingTest : RobolectricTest() {
     }
 
     @Test
-    fun `learning steps are kept with RWKV picking the cards`() {
-        apply(OnboardingAnswers(usedAnki = true, learningSteps = true))
-        assertTrue(col.loadStudySetup().learningSteps)
-        assertTrue(col.loadOnboardingAnswers().learningSteps)
-        assertTrue(col.loadRwkvOptions().allDecks)
-    }
-
-    @Test
-    fun `RWKV with classic study - every deck uses it and none has a time`() {
+    fun `classic study - no deck has a time`() {
         addDeck("One")
         apply(col.loadOnboardingAnswers().copy(usedAnki = true, timeBased = false))
 
-        assertTrue(col.loadRwkvOptions().allDecks)
-        assertEquals(StudySetup(usedAnki = true, useFsrs = false, defaultMinutes = null), col.loadStudySetup())
+        assertEquals(StudySetup(usedAnki = true, defaultMinutes = null), col.loadStudySetup())
         assertTrue(budgets().isEmpty())
         assertFalse(col.loadOnboardingAnswers().timeBased)
     }
@@ -213,26 +174,24 @@ class OnboardingTest : RobolectricTest() {
     }
 
     @Test
-    fun `choosing FSRS works out the memory of reviewed cards without rescheduling`() {
+    fun `the memory of reviewed cards is worked out for FSRS apps without rescheduling`() {
         val card = addBasicNote().firstCard()
         val reviewed = col.sched.dayCutoff * 1000 - 10 * 86_400_000L
         col.db.execute("insert into revlog values (?,?,-1,3,5,0,2500,5000,0)", reviewed, card.id)
         col.db.execute("update cards set type=2, queue=2, ivl=5, due=?, factor=2500, reps=1 where id=?", col.sched.today + 3, card.id)
         assertNull(col.getCard(card.id).memoryState)
 
-        apply(OnboardingAnswers(usedAnki = true, useFsrs = true))
+        apply(OnboardingAnswers(usedAnki = true))
 
         val updated = col.getCard(card.id)
         assertNotNull(updated.memoryState)
         assertEquals(col.sched.today + 3, updated.due)
-        assertTrue(col.loadStudySetup().useFsrs)
-        assertFalse(col.loadRwkvOptions().allDecks)
     }
 
     @Test
     fun `not needed once set up on any device`() {
         assertTrue(col.needsOnboarding())
-        col.saveRwkvOptions(RwkvOptions(allDecks = true))
+        col.saveRwkvOptions(RwkvOptions())
         assertFalse(col.needsOnboarding())
     }
 
@@ -242,8 +201,6 @@ class OnboardingTest : RobolectricTest() {
             assertFalse(dialog.next.isEnabled, "nothing is picked for the user")
             dialog.pick(R.string.onboarding_yes)
             dialog.next.performClick()
-            // RWKV pulls and orders the cards unless something else is picked
-            repeat(2) { dialog.next.performClick() }
             dialog.pick(R.string.onboarding_due_counts)
             dialog.next.performClick()
 
@@ -262,7 +219,7 @@ class OnboardingTest : RobolectricTest() {
             advanceRobolectricLooperUntil { !col.needsOnboarding() }
             advanceRobolectricLooperUntil { onboarding() == null }
 
-            assertEquals(RwkvOptions(allDecks = true, oncePerDay = true), col.loadRwkvOptions())
+            assertEquals(RwkvOptions(oncePerDay = true), col.loadRwkvOptions())
             assertEquals(85, col.loadOnboardingAnswers().defaultPresetRetention)
             assertNull(col.loadStudySetup().defaultMinutes)
         }
@@ -271,9 +228,9 @@ class OnboardingTest : RobolectricTest() {
     @Test
     fun `someone who logged in to AnkiWeb is not asked whether they used Anki`() {
         withOnboarding(hasAnkiWeb = true) { dialog ->
-            assertEquals(getString(R.string.onboarding_prediction), dialog.requireView().findViewById<TextView>(R.id.question).text)
-            // pulling, ordering, daily studying and its time
-            repeat(4) { dialog.next.performClick() }
+            assertEquals(getString(R.string.onboarding_target), dialog.requireView().findViewById<TextView>(R.id.question).text)
+            // daily studying and its time
+            repeat(2) { dialog.next.performClick() }
             advanceRobolectricLooperUntil { !col.needsOnboarding() }
             assertEquals(true, col.loadStudySetup().usedAnki)
 
@@ -292,9 +249,8 @@ class OnboardingTest : RobolectricTest() {
     fun `an unusable time is refused`() {
         withOnboarding { dialog ->
             dialog.pick(R.string.onboarding_yes)
-            dialog.next.performClick()
-            // past the questions on pulling and ordering cards, and daily studying
-            repeat(3) { dialog.next.performClick() }
+            // past this question and the one on daily studying
+            repeat(2) { dialog.next.performClick() }
             val field = dialog.views().filterIsInstance<EditText>().single()
             field.setText("0")
             dialog.next.performClick()
