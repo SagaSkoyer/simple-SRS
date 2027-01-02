@@ -51,16 +51,44 @@ DEFAULT_IDEAL_MAX = 90
 FIRST_REVIEW = "firstReview"
 NEW_CARDS = "new"
 RE_REVIEW = "reReview"
-DEFAULT_ORDER = (FIRST_REVIEW, NEW_CARDS, RE_REVIEW)
+RE_PASSED = "rePassed"
+DEFAULT_ORDER = (FIRST_REVIEW, NEW_CARDS, RE_REVIEW, RE_PASSED)
 
 
 def complete_order(order: Sequence[str]) -> list[str]:
-    """Each known group once: `order` first, then the rest in default order."""
+    """Each known group once: `order` first, then the rest in default order.
+    Passed cards follow the failed ones if left out, as the two were one group
+    before."""
     out: list[str] = []
     for group in [*order, *DEFAULT_ORDER]:
-        if group in DEFAULT_ORDER and group not in out:
-            out.append(group)
+        if group not in DEFAULT_ORDER or group in out:
+            continue
+        out.append(group)
+        if group == RE_REVIEW and RE_PASSED not in order:
+            out.append(RE_PASSED)
     return out
+
+
+def _without_passed(order: Sequence[str]) -> list[str]:
+    return [group for group in complete_order(order) if group != RE_PASSED]
+
+
+def order_from_json(data: dict[str, Any]) -> list[str] | None:
+    """The stored order, if any; see stored_order() in rslib. "orderWithPassed"
+    is out of date if an older version has changed "order" since."""
+    order = data.get("order")
+    if not isinstance(order, list):
+        return None
+    full = data.get("orderWithPassed")
+    if isinstance(full, list) and _without_passed(full) == _without_passed(order):
+        return complete_order(full)
+    return complete_order(order)
+
+
+def order_to_json(order: Sequence[str]) -> dict[str, list[str]]:
+    """Versions that do not know passed cards as a group fail to read all of the
+    settings if "order" has them, so they are only in a key of their own."""
+    return {"order": _without_passed(order), "orderWithPassed": complete_order(order)}
 
 
 def group_label(group: str) -> str:
@@ -68,6 +96,7 @@ def group_label(group: str) -> str:
         FIRST_REVIEW: tr.qt_misc_time_budget_first_review,
         NEW_CARDS: tr.qt_misc_time_budget_new_cards,
         RE_REVIEW: tr.qt_misc_time_budget_re_review,
+        RE_PASSED: tr.qt_misc_time_budget_re_review_passed,
     }[group]()
 
 
@@ -97,6 +126,7 @@ class DeckOverrides:
             "idealMin",
             "idealMax",
             "order",
+            "orderWithPassed",
             "weekdayMinutes",
         }
     )
@@ -139,14 +169,13 @@ class DeckOverrides:
             except (TypeError, ValueError):
                 return None
 
-        order = data.get("order")
         return cls(
             max_passes_per_card=number("dailyPassLimit"),
             min_dr=number("minDr"),
             max_dr=number("maxDr"),
             ideal_min=number("idealMin"),
             ideal_max=number("idealMax"),
-            order=complete_order(order) if isinstance(order, list) else None,
+            order=order_from_json(data),
             unknown={
                 key: value
                 for key, value in data.items()
@@ -165,10 +194,11 @@ class DeckOverrides:
             ("maxDr", self.max_dr),
             ("idealMin", self.ideal_min),
             ("idealMax", self.ideal_max),
-            ("order", self.order),
         ):
             if value is not None:
                 out[key] = value
+        if self.order is not None:
+            out.update(order_to_json(self.order))
         return out
 
 
@@ -228,6 +258,8 @@ class TimeBudgetSettings:
     ideal_min: int = DEFAULT_IDEAL_MIN
     ideal_max: int = DEFAULT_IDEAL_MAX
     order: list[str] = field(default_factory=lambda: list(DEFAULT_ORDER))
+    # new cards, then all reviews by predicted recall, in place of `order`
+    new_then_by_recall: bool = False
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> TimeBudgetSettings:
@@ -250,7 +282,8 @@ class TimeBudgetSettings:
             max_dr=int(data.get("maxDr", default.max_dr)),
             ideal_min=int(data.get("idealMin", default.ideal_min)),
             ideal_max=int(data.get("idealMax", default.ideal_max)),
-            order=complete_order(data.get("order") or []),
+            order=order_from_json(data) or list(DEFAULT_ORDER),
+            new_then_by_recall=bool(data.get("newThenByRecall", False)),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -262,7 +295,8 @@ class TimeBudgetSettings:
             "maxDr": self.max_dr,
             "idealMin": self.ideal_min,
             "idealMax": self.ideal_max,
-            "order": self.order,
+            **order_to_json(self.order),
+            "newThenByRecall": self.new_then_by_recall,
         }
 
 
@@ -747,7 +781,7 @@ class TimeBudgetDialog(QDialog):
         row_height = self.order.sizeHintForRow(0)
         self.order.setFixedHeight(row_height * self.order.count() + 6)
         self.order.setFixedWidth(self.order.sizeHintForColumn(0) + 40)
-        order_label = QLabel(tr.qt_misc_time_budget_order())
+        order_label = QLabel(tr.qt_misc_time_budget_default_order())
         order_label.setToolTip(tr.qt_misc_time_budget_order_help())
         hint = QLabel(tr.qt_misc_time_budget_order_drag())
         hint.setEnabled(False)
@@ -760,6 +794,15 @@ class TimeBudgetDialog(QDialog):
         order_labels.setContentsMargins(0, 0, 0, 0)
         top.addRow(order_row, self.order)
         layout.addLayout(top)
+        self.new_then_by_recall = QCheckBox(
+            tr.qt_misc_time_budget_new_then_by_recall(), self
+        )
+        self.new_then_by_recall.setToolTip(
+            tr.qt_misc_time_budget_new_then_by_recall_help()
+        )
+        qconnect(self.new_then_by_recall.toggled, self.order.setDisabled)
+        self.new_then_by_recall.setChecked(self.settings.new_then_by_recall)
+        layout.addWidget(self.new_then_by_recall)
 
         self.table = QTableWidget(len(self.limits), 5, self)
         self.table.setStyleSheet(arrows_on_the_left())
@@ -1139,6 +1182,7 @@ class TimeBudgetDialog(QDialog):
             ideal_min=self.ideal_min.value(),
             ideal_max=self.ideal_max.value(),
             order=self.selected_order(),
+            new_then_by_recall=self.new_then_by_recall.isChecked(),
         )
 
     def _show_overrides(self, index: int) -> None:
@@ -1246,6 +1290,7 @@ class TimeBudgetDialog(QDialog):
             ideal_min=self.ideal_min.value(),
             ideal_max=self.ideal_max.value(),
             order=self.selected_order(),
+            new_then_by_recall=self.new_then_by_recall.isChecked(),
         )
 
     def accept(self) -> None:

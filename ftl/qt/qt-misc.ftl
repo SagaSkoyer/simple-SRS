@@ -131,11 +131,20 @@ qt-misc-time-budget-show-advanced = Show advanced settings
 qt-misc-time-budget-hide-advanced = Hide advanced settings
 qt-misc-time-budget-advanced-intro = These apply to all decks studied by time.
 qt-misc-time-budget-order = Card order
+# The order used by the decks without one of their own.
+qt-misc-time-budget-default-order = Default card order
+# Checkbox below the default card order, which is not used while it is ticked. "R%" is
+# the predicted chance of recalling a card.
+qt-misc-time-budget-new-then-by-recall = Override default card order: New cards until daily count reached → strictly ascending R% reviews
+qt-misc-time-budget-new-then-by-recall-help = New cards come first, up to each deck's daily limit. Then all reviews follow, lowest predicted recall first, whether or not they were already answered today. Decks with a card order of their own keep it.
 qt-misc-time-budget-order-drag = Drag to reorder.
-qt-misc-time-budget-order-help = Drag to choose which cards are shown first. Reviews are shown lowest predicted recall first; new cards follow the deck's order, and are only shown while time is left.
+qt-misc-time-budget-order-help = Drag to choose which cards are shown first, whether a deck is studied by time, by its desired retention or in ∞ mode. Reviews are shown lowest predicted recall first; new cards follow the deck's order. In a deck studied by time, new cards are only shown while time is left.
 qt-misc-time-budget-first-review = First daily review
 qt-misc-time-budget-new-cards = New cards (until max)
+# Cards already answered today whose latest answer was Again.
 qt-misc-time-budget-re-review = Re-review failed cards
+# Cards already answered today whose latest answer was not Again.
+qt-misc-time-budget-re-review-passed = Re-review passed cards
 qt-misc-time-budget-minutes-left = { $minutes } min
 qt-misc-time-budget-time-left = Time left
 qt-misc-time-budget-cards-below-target = Cards to study

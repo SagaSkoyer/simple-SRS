@@ -27,6 +27,7 @@ use crate::decks::limits::LimitTreeMap;
 use crate::prelude::*;
 use crate::scheduler::rwkv_options::PulledCards;
 use crate::scheduler::states::load_balancer::LoadBalancer;
+use crate::scheduler::time_budget::CardGroup;
 use crate::scheduler::timing::SchedTimingToday;
 
 /// Temporary holder for review cards that will be built into a queue.
@@ -203,19 +204,19 @@ impl QueueBuilder {
         let new_count = self.new.len();
 
         // merge interday and new cards into main
-        let with_interday_learn = match &self.pulled {
-            Some(pulled) => merge_by_recall(self.review, self.day_learning, pulled),
-            None => merge_day_learning(
-                self.review,
-                self.day_learning,
-                self.context.sort_options.day_learn_mix,
-            ),
+        let main = match &self.pulled {
+            Some(pulled) => merge_by_card_order(self.review, self.day_learning, self.new, pulled),
+            None => merge_new(
+                merge_day_learning(
+                    self.review,
+                    self.day_learning,
+                    self.context.sort_options.day_learn_mix,
+                ),
+                self.new,
+                self.context.sort_options.new_review_mix,
+            )
+            .collect(),
         };
-        let main_iter = merge_new(
-            with_interday_learn,
-            self.new,
-            self.context.sort_options.new_review_mix,
-        );
 
         CardQueues {
             counts: Counts {
@@ -223,7 +224,7 @@ impl QueueBuilder {
                 review: review_count,
                 learning: learn_count,
             },
-            main: main_iter.collect(),
+            main,
             intraday_learning,
             learn_ahead_secs,
             current_day: self.context.timing.days_elapsed,
@@ -259,15 +260,27 @@ fn sort_options(deck: &Deck, config_map: &HashMap<DeckConfigId, DeckConfig>) -> 
         })
 }
 
-/// Lowest predicted recall first, whether a card is still being learnt or not.
-fn merge_by_recall(
+/// The cards in the configured order. Reviews of the same rank are shown lowest
+/// predicted recall first, whether a card is still being learnt or not.
+fn merge_by_card_order(
     reviews: Vec<DueCard>,
     learning: Vec<DueCard>,
+    new: Vec<NewCard>,
     pulled: &PulledCards,
-) -> Box<dyn ExactSizeIterator<Item = MainQueueEntry>> {
-    let mut cards = [reviews, learning].concat();
-    cards.sort_by(|a, b| pulled.cmp_recall(a.id, b.id));
-    Box::new(cards.into_iter().map(Into::into))
+) -> VecDeque<MainQueueEntry> {
+    let mut reviews = [reviews, learning].concat();
+    reviews.sort_by(|a, b| pulled.cmp_recall(a.id, b.id));
+    let mut main: Vec<(usize, MainQueueEntry)> = new
+        .into_iter()
+        .map(|card| (pulled.order.rank(CardGroup::New), card.into()))
+        .chain(reviews.into_iter().map(|card| {
+            let group = pulled.cards[&card.id].group;
+            (pulled.order.rank(group), card.into())
+        }))
+        .collect();
+    // stable, so the cards of each rank stay sorted as above
+    main.sort_by_key(|(rank, _)| *rank);
+    main.into_iter().map(|(_, entry)| entry).collect()
 }
 
 fn merge_day_learning(

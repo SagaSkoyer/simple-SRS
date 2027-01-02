@@ -17,7 +17,8 @@ that, the app has:
   set up on another device, and can be answered again from the deck list's menu.
 - **Deck Review Options** in the deck list's menu (⋮) and in each deck's long-press menu, as on the
   desktop: for each top-level deck, whether it is studied for a time or by its desired retention,
-  with that study target; new cards per day for each deck and subdeck; and the card order. Under
+  with that study target; new cards per day for each deck and subdeck; and the card order, which
+  applies to every deck. Under
   advanced settings are the limits on passes and on total reviews per card per day, and the
   minimum/maximum and ideal DR. The settings are stored in the collection (config key
   `rwkvTimeBudget`), so they sync through AnkiWeb with the desktop app.

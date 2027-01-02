@@ -42,16 +42,20 @@ class TimeBudgetSettingsTest {
             DeckOverrides(
                 minDr = 50,
                 idealMax = 85,
-                order = listOf(CardGroup.NEW_CARDS, CardGroup.RE_REVIEW, CardGroup.FIRST_REVIEW),
+                order = listOf(CardGroup.NEW_CARDS, CardGroup.RE_REVIEW, CardGroup.FIRST_REVIEW, CardGroup.RE_PASSED),
                 weekdayMinutes = listOf(13, 20, 20, 20, 20, 30, 30),
             )
         val written = settingsWith(overrides).deckJson().getJSONObject("overrides")
 
-        assertEquals(4, written.length(), "the settings that follow the shared ones are left out")
+        assertEquals(5, written.length(), "the settings that follow the shared ones are left out")
         assertEquals(50, written.getInt("minDr"))
         assertEquals(85, written.getInt("idealMax"))
         assertFalse(written.has("idealMin"), "the deck follows the shared ideal minimum")
         assertEquals(listOf("new", "reReview", "firstReview"), written.getJSONArray("order").toList())
+        assertEquals(
+            listOf("new", "reReview", "firstReview", "rePassed"),
+            written.getJSONArray("orderWithPassed").toList(),
+        )
         assertEquals(listOf(13, 20, 20, 20, 20, 30, 30), written.getJSONArray("weekdayMinutes").toList())
     }
 
@@ -64,7 +68,7 @@ class TimeBudgetSettingsTest {
                 maxDr = 90,
                 idealMin = 75,
                 idealMax = 85,
-                order = listOf(CardGroup.NEW_CARDS, CardGroup.RE_REVIEW, CardGroup.FIRST_REVIEW),
+                order = listOf(CardGroup.NEW_CARDS, CardGroup.RE_REVIEW, CardGroup.FIRST_REVIEW, CardGroup.RE_PASSED),
                 weekdayMinutes = listOf(13, 20, 20, 20, 20, 30, 30),
             )
         val stored = settingsWith(overrides).saved().overrides
@@ -113,9 +117,20 @@ class TimeBudgetSettingsTest {
     fun `a partial order is filled out with the groups it leaves out`() {
         val overrides = DeckOverrides.fromJson(JSONObject().put("order", JSONArray(listOf("reReview"))))
         assertEquals(
-            listOf(CardGroup.RE_REVIEW, CardGroup.FIRST_REVIEW, CardGroup.NEW_CARDS),
+            listOf(CardGroup.RE_REVIEW, CardGroup.RE_PASSED, CardGroup.FIRST_REVIEW, CardGroup.NEW_CARDS),
             overrides.order,
         )
+    }
+
+    @Test
+    fun `the place of passed cards is kept until an older version changes the order`() {
+        val order = listOf(CardGroup.RE_PASSED, CardGroup.NEW_CARDS, CardGroup.FIRST_REVIEW, CardGroup.RE_REVIEW)
+        val settings = TimeBudgetSettings(order = order, newThenByRecall = true)
+        val written = settings.toJson()
+        assertEquals(settings, TimeBudgetSettings.fromJson(written))
+
+        written.put("order", JSONArray(listOf("firstReview", "new", "reReview")))
+        assertEquals(CardGroup.DEFAULT_ORDER, TimeBudgetSettings.fromJson(written).order)
     }
 
     @Test

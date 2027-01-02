@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -104,6 +105,7 @@ private class TimeBudgetDialog(
     private lateinit var idealMax: EditText
     private lateinit var orderList: LinearLayout
     private val order = settings.order.toMutableList()
+    private lateinit var newThenByRecall: CheckBox
 
     /**
      * Each deck's overrides, edited in a dialog of their own. They are held here until this
@@ -145,14 +147,22 @@ private class TimeBudgetDialog(
             content.addView(context.paragraph(context.getString(R.string.time_budget_no_decks)))
         }
         content.addView(
-            context.paragraph(context.getString(R.string.time_budget_order)).apply {
+            context.paragraph(context.getString(R.string.time_budget_default_order)).apply {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             },
         )
         content.addView(context.helpText(R.string.time_budget_order_help))
         orderList = context.column()
         content.addView(orderList)
-        fillOrderList(context, orderList, order) { renderOrder() }
+        newThenByRecall =
+            CheckBox(context).apply {
+                setText(R.string.time_budget_new_then_by_recall)
+                isChecked = settings.newThenByRecall
+                setOnCheckedChangeListener { _, _ -> renderOrder() }
+            }
+        content.addView(newThenByRecall)
+        content.addView(context.helpText(R.string.time_budget_new_then_by_recall_help))
+        renderOrder()
 
         val parents = limits.flatMap { it.parentNames }.toSet()
         for (deck in limits) {
@@ -508,6 +518,7 @@ private class TimeBudgetDialog(
             idealMin = idealMin.intOr(settings.idealMin, 1, IDEAL_MIN_LIMIT),
             idealMax = idealMax.intOr(settings.idealMax, 1, IDEAL_MAX_LIMIT),
             order = CardGroup.completeOrder(order),
+            newThenByRecall = newThenByRecall.isChecked,
         )
 
     /** The deck's single daily time, which seeds the week's times until they are set. */
@@ -536,7 +547,7 @@ private class TimeBudgetDialog(
     }
 
     // the return type is explicit because the body refers to this function again
-    private fun renderOrder(): Unit = fillOrderList(context, orderList, order) { renderOrder() }
+    private fun renderOrder(): Unit = fillOrderList(context, orderList, order, enabled = !newThenByRecall.isChecked) { renderOrder() }
 
     private fun setAdvancedVisible(visible: Boolean) {
         advanced.isVisible = visible
@@ -638,6 +649,7 @@ private class TimeBudgetDialog(
             idealMin = idealMinValue,
             idealMax = idealMaxValue,
             order = CardGroup.completeOrder(order),
+            newThenByRecall = newThenByRecall.isChecked,
         )
     }
 }
@@ -660,6 +672,7 @@ internal val CardGroup.label: Int
             CardGroup.FIRST_REVIEW -> R.string.time_budget_first_review
             CardGroup.NEW_CARDS -> R.string.time_budget_new_cards
             CardGroup.RE_REVIEW -> R.string.time_budget_re_review
+            CardGroup.RE_PASSED -> R.string.time_budget_re_review_passed
         }
 
 /**

@@ -54,6 +54,8 @@ def test_settings_round_trip_with_shared_limits() -> None:
             "idealMin": 80,
             "idealMax": 90,
             "order": ["firstReview", "new", "reReview"],
+            "orderWithPassed": ["firstReview", "new", "reReview", "rePassed"],
+            "newThenByRecall": False,
         }
     finally:
         col.close()
@@ -96,7 +98,7 @@ def test_deck_overrides_round_trip() -> None:
         overrides = DeckOverrides(
             min_dr=50,
             ideal_max=85,
-            order=["new", "reReview", "firstReview"],
+            order=["new", "reReview", "firstReview", "rePassed"],
             weekdays=[True, False, True, True, True, False, False],
         )
         save_settings(
@@ -107,6 +109,7 @@ def test_deck_overrides_round_trip() -> None:
             "minDr": 50,
             "idealMax": 85,
             "order": ["new", "reReview", "firstReview"],
+            "orderWithPassed": ["new", "reReview", "firstReview", "rePassed"],
             "weekdayMinutes": [30, 0, 30, 30, 30, 0, 0],
         }
         stored = load_settings(col).decks[parent].overrides
@@ -115,6 +118,7 @@ def test_deck_overrides_round_trip() -> None:
         # a partial order is filled out with the groups it leaves out
         assert DeckOverrides.from_json({"order": ["reReview"]}).order == [
             "reReview",
+            "rePassed",
             "firstReview",
             "new",
         ]
@@ -277,16 +281,29 @@ def test_endless_mode_shows_the_lowest_recall() -> None:
 def test_card_order_is_completed_and_kept() -> None:
     from aqt.time_budget import complete_order
 
-    assert complete_order([]) == ["firstReview", "new", "reReview"]
+    assert complete_order([]) == ["firstReview", "new", "reReview", "rePassed"]
     assert complete_order(["reReview", "bogus", "reReview"]) == [
         "reReview",
+        "rePassed",
         "firstReview",
         "new",
     ]
     col = _collection()
     try:
-        save_settings(col, TimeBudgetSettings(order=["new", "firstReview", "reReview"]))
-        assert load_settings(col).order == ["new", "firstReview", "reReview"]
+        order = ["rePassed", "new", "firstReview", "reReview"]
+        save_settings(col, TimeBudgetSettings(order=order))
+        assert load_settings(col).order == order
+        # an older version reads "order" alone, and may change it
+        stored = col.get_config("rwkvTimeBudget")
+        assert stored["order"] == ["new", "firstReview", "reReview"]
+        stored["order"] = ["firstReview", "new", "reReview"]
+        col.set_config("rwkvTimeBudget", stored)
+        assert load_settings(col).order == [
+            "firstReview",
+            "new",
+            "reReview",
+            "rePassed",
+        ]
     finally:
         col.close()
 
@@ -594,6 +611,19 @@ def test_times_for_each_weekday_become_days(week, minutes, weekdays) -> None:
         {"enabled": True, "minutes": 25, "overrides": {"weekdayMinutes": week}}
     )
     assert (budget.minutes, budget.overrides.weekdays) == (minutes, weekdays)
+
+
+def test_the_default_card_order_is_kept_while_overridden(dialog) -> None:
+    passed = dialog.order.takeItem(3)
+    dialog.order.insertItem(0, passed)
+    order = ["rePassed", "firstReview", "new", "reReview"]
+    assert dialog.order.isEnabled()
+
+    dialog.new_then_by_recall.click()
+    assert not dialog.order.isEnabled()
+    dialog.accept()
+    settings = load_settings(dialog.mw.col)
+    assert (settings.order, settings.new_then_by_recall) == (order, True)
 
 
 def test_no_limit_on_reviews_is_shown_as_infinity(dialog) -> None:
