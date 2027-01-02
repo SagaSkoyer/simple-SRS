@@ -152,6 +152,11 @@ class RwkvOptionsDialog(QDialog):
         assert col is not None
 
         layout = QVBoxLayout(self)
+        self.show_retrievability = QCheckBox(
+            tr.qt_misc_rwkv_show_retrievability(), self
+        )
+        self.show_retrievability.setChecked(show_retrievability(col))
+        layout.addWidget(self.show_retrievability)
         self.advanced_toggle = QToolButton(self)
         self.advanced_toggle.setText(tr.qt_misc_rwkv_advanced_options())
         self.advanced_toggle.setCheckable(True)
@@ -165,11 +170,6 @@ class RwkvOptionsDialog(QDialog):
         self.advanced = QWidget(self)
         advanced_layout = QVBoxLayout(self.advanced)
         advanced_layout.setContentsMargins(20, 0, 0, 0)
-        self.show_retrievability = QCheckBox(
-            tr.qt_misc_rwkv_show_retrievability(), self.advanced
-        )
-        self.show_retrievability.setChecked(show_retrievability(col))
-        advanced_layout.addWidget(self.show_retrievability)
         self.endless_mode = QCheckBox(tr.qt_misc_rwkv_endless_mode(), self.advanced)
         self.endless_mode.setChecked(endless_mode(col))
         advanced_layout.addWidget(self.endless_mode)

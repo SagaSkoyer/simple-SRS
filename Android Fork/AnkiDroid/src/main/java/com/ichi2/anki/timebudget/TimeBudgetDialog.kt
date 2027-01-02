@@ -141,7 +141,6 @@ private class TimeBudgetDialog(
             context.column().apply {
                 setPadding(padding, padding / 2, padding, 0)
             }
-        content.addView(context.paragraph(context.getString(R.string.time_budget_intro)))
 
         if (decks.isEmpty()) {
             content.addView(context.paragraph(context.getString(R.string.time_budget_no_decks)))

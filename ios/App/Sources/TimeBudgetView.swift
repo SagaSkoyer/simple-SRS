@@ -32,8 +32,6 @@ struct TimeBudgetView: View {
                     }
                 } header: {
                     Text(tr.qtMiscTimeBudgetMinutes())
-                } footer: {
-                    Text(tr.qtMiscTimeBudgetIntro())
                 }
                 Section {
                     DisclosureGroup(
