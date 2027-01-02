@@ -458,10 +458,21 @@ def remaining_for_deck(col: Collection, deck_id: DeckId) -> int | None:
 
 
 class NumberSpinBox(QSpinBox):
-    """Its arrows change the number without highlighting it."""
+    """Its arrows change the number without highlighting it, and Enter enters
+    the number without pressing the dialog's default button."""
 
     def stepBy(self, steps: int) -> None:
         super().stepBy(steps)
+        self._deselect()
+
+    def keyPressEvent(self, event: QKeyEvent | None) -> None:
+        super().keyPressEvent(event)
+        if event is not None and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self._deselect()
+            # Qt leaves it to the dialog, which would save and close
+            event.accept()
+
+    def _deselect(self) -> None:
         if (line_edit := self.lineEdit()) is not None:
             line_edit.deselect()
 
@@ -727,9 +738,6 @@ class TimeBudgetDialog(QDialog):
         outer.addWidget(self.stack)
         main_page = QWidget(self)
         layout = QVBoxLayout(main_page)
-        intro = QLabel(tr.qt_misc_time_budget_intro())
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
 
         parent_names = {name for deck in self.limits for name in deck.parent_names}
 

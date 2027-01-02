@@ -422,6 +422,26 @@ def test_the_arrows_change_a_number_without_highlighting_it(dialog) -> None:
     assert not retention.lineEdit().hasSelectedText()
 
 
+def test_enter_keeps_the_dialog_open_with_the_typed_number(dialog) -> None:
+    from PyQt6.QtTest import QTest
+
+    from aqt.qt import Qt
+
+    dialog.rows[1].method.set_by_time(True)
+    for key, spin in (
+        (Qt.Key.Key_Return, dialog.rows[1].minutes),
+        (Qt.Key.Key_Enter, dialog.limit_cells[_row_of(dialog, "Other")].spin),
+        (Qt.Key.Key_Return, dialog.retentions[_row_of(dialog, "Languages")].spin),
+    ):
+        spin.lineEdit().selectAll()
+        QTest.keyClicks(spin, "75")
+        QTest.keyClick(spin, key)
+        assert spin.value() == 75
+        assert not spin.lineEdit().hasSelectedText()
+        assert dialog.isVisible()
+    assert _saved(dialog)["Other"].override is None
+
+
 def test_limits_are_only_saved_with_the_dialog(dialog) -> None:
     dialog.arrows["Languages"].click()
     parent = dialog.limit_cells[_row_of(dialog, "Languages")]
