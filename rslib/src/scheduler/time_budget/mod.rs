@@ -112,6 +112,8 @@ pub(crate) struct AnswersToday {
     pub total: u32,
     /// Any answer but Again.
     pub passes: u32,
+    /// The latest answer was Again.
+    pub failed_last: bool,
 }
 
 /// What was chosen in the onboarding; see qt/aqt/onboarding.py.
@@ -154,8 +156,15 @@ pub(crate) struct TimeBudgetConfig {
     pub max_dr: u32,
     pub ideal_min: u32,
     pub ideal_max: u32,
-    /// Which group of cards is shown first.
+    /// Which group of cards is shown first. Written without
+    /// [CardGroup::RePassed], as versions that do not know it fail to read the
+    /// settings otherwise.
     pub order: Vec<CardGroup>,
+    /// `order` with [CardGroup::RePassed] in its place; see [stored_order].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_with_passed: Option<Vec<CardGroup>>,
+    /// Use [CardOrder::NewThenRecall] in place of `order`, which is kept.
+    pub new_then_by_recall: bool,
     /// Stored under a key of its own.
     #[serde(skip)]
     pub setup: StudySetup,
@@ -169,23 +178,91 @@ pub(crate) enum CardGroup {
     FirstReview,
     /// New cards, within the deck's new card limit, in the deck's order.
     New,
-    /// Cards answered earlier today, lowest predicted recall first.
+    /// Cards answered earlier today whose latest answer was Again, lowest
+    /// predicted recall first.
     ReReview,
+    /// Cards answered earlier today whose latest answer was a pass, lowest
+    /// predicted recall first.
+    RePassed,
 }
 
-pub(crate) const DEFAULT_ORDER: [CardGroup; 3] =
-    [CardGroup::FirstReview, CardGroup::New, CardGroup::ReReview];
-
-/// Every group exactly once: `order` first, then any it leaves out in the
-/// default order.
-fn complete_order(order: &[CardGroup]) -> Vec<CardGroup> {
-    let mut out: Vec<CardGroup> = vec![];
-    for group in order.iter().chain(DEFAULT_ORDER.iter()) {
-        if !out.contains(group) {
-            out.push(*group);
+impl CardGroup {
+    /// The group of a card that is not new, given its answers today.
+    pub(crate) fn of_review(answers: Option<&AnswersToday>) -> Self {
+        match answers {
+            None => Self::FirstReview,
+            Some(answers) if answers.failed_last => Self::ReReview,
+            Some(_) => Self::RePassed,
         }
     }
-    out
+}
+
+/// Which cards are shown first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CardOrder {
+    /// One group after the other. Has every group exactly once.
+    Groups([CardGroup; 4]),
+    /// New cards, then all reviews by predicted recall, whatever their group.
+    NewThenRecall,
+}
+
+impl CardOrder {
+    /// Cards of a lower rank are shown first; those of the same rank are
+    /// sorted among themselves.
+    pub(crate) fn rank(&self, group: CardGroup) -> usize {
+        match self {
+            Self::Groups(groups) => groups
+                .iter()
+                .position(|other| *other == group)
+                .unwrap_or(groups.len()),
+            Self::NewThenRecall => (group != CardGroup::New) as usize,
+        }
+    }
+}
+
+impl Default for CardOrder {
+    fn default() -> Self {
+        Self::Groups(DEFAULT_ORDER)
+    }
+}
+
+pub(crate) const DEFAULT_ORDER: [CardGroup; 4] = [
+    CardGroup::FirstReview,
+    CardGroup::New,
+    CardGroup::ReReview,
+    CardGroup::RePassed,
+];
+
+/// Every group exactly once: `order` first, then any it leaves out in the
+/// default order. Passed cards follow the failed ones if left out, as the two
+/// were one group before.
+fn complete_order(order: &[CardGroup]) -> [CardGroup; 4] {
+    let mut out: Vec<CardGroup> = vec![];
+    for group in order.iter().chain(DEFAULT_ORDER.iter()) {
+        if out.contains(group) {
+            continue;
+        }
+        out.push(*group);
+        if *group == CardGroup::ReReview && !order.contains(&CardGroup::RePassed) {
+            out.push(CardGroup::RePassed);
+        }
+    }
+    out.try_into().unwrap_or(DEFAULT_ORDER)
+}
+
+/// The order that was stored as `order` and, by versions that know of passed
+/// cards, as `with_passed`. The latter is out of date if the two disagree: an
+/// older version has changed `order` since.
+fn stored_order(order: &[CardGroup], with_passed: Option<&[CardGroup]>) -> CardOrder {
+    let known_before = |groups: &[CardGroup]| {
+        let mut groups = complete_order(groups).to_vec();
+        groups.retain(|group| *group != CardGroup::RePassed);
+        groups
+    };
+    CardOrder::Groups(match with_passed {
+        Some(groups) if known_before(groups) == known_before(order) => complete_order(groups),
+        _ => complete_order(order),
+    })
 }
 
 impl Default for TimeBudgetConfig {
@@ -200,6 +277,8 @@ impl Default for TimeBudgetConfig {
             ideal_min: defaults.ideal_min,
             ideal_max: defaults.ideal_max,
             order: DEFAULT_ORDER.to_vec(),
+            order_with_passed: None,
+            new_then_by_recall: false,
             setup: StudySetup::default(),
         }
     }
@@ -247,6 +326,9 @@ pub(crate) struct DeckOverrides {
     /// Which group of cards this deck shows first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<Vec<CardGroup>>,
+    /// As [TimeBudgetConfig::order_with_passed].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_with_passed: Option<Vec<CardGroup>>,
     /// Study time for each day of the week, Monday first, in place of the
     /// deck's single [DeckBudgetEntry::minutes].
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -261,6 +343,15 @@ impl DeckOverrides {
 }
 
 impl TimeBudgetConfig {
+    /// The order shared by the decks without one of their own.
+    pub(crate) fn shared_order(&self) -> CardOrder {
+        if self.new_then_by_recall {
+            CardOrder::NewThenRecall
+        } else {
+            stored_order(&self.order, self.order_with_passed.as_deref())
+        }
+    }
+
     /// The active budget of a deck on `weekday` (0 is Monday), with the
     /// shared limits applied where the deck does not override them.
     fn budget_for(&self, deck_id: DeckId, weekday: usize) -> Option<DeckTimeBudget> {
@@ -300,7 +391,10 @@ impl TimeBudgetConfig {
             max_dr: overrides.max_dr.unwrap_or(self.max_dr),
             ideal_min: overrides.ideal_min.unwrap_or(self.ideal_min),
             ideal_max: overrides.ideal_max.unwrap_or(self.ideal_max),
-            order: complete_order(overrides.order.as_deref().unwrap_or(&self.order)),
+            order: match &overrides.order {
+                Some(order) => stored_order(order, overrides.order_with_passed.as_deref()),
+                None => self.shared_order(),
+            },
             max_reviews_first_day: None,
             endless: false,
         })
@@ -339,7 +433,7 @@ pub(crate) struct DeckTimeBudget {
     /// cards a session shows.
     pub ideal_min: u32,
     pub ideal_max: u32,
-    pub order: Vec<CardGroup>,
+    pub order: CardOrder,
     /// Not a budget: reviews never end, whatever their predicted recall.
     pub endless: bool,
 }
@@ -356,7 +450,7 @@ impl Default for DeckTimeBudget {
             max_dr: 95,
             ideal_min: 80,
             ideal_max: 90,
-            order: DEFAULT_ORDER.to_vec(),
+            order: CardOrder::default(),
             endless: false,
         }
     }
@@ -364,7 +458,7 @@ impl Default for DeckTimeBudget {
 
 impl DeckTimeBudget {
     /// What every deck is studied with in the endless mode.
-    fn endless(caps: EndlessCaps, order: Vec<CardGroup>) -> Self {
+    fn endless(caps: EndlessCaps, order: CardOrder) -> Self {
         Self {
             minutes: 0,
             max_passes_per_card: 0,
@@ -457,22 +551,24 @@ impl Candidate {
     fn eligible(&self, threshold: f32, new_allowed: bool) -> bool {
         match self.group {
             CardGroup::New => new_allowed,
-            CardGroup::FirstReview | CardGroup::ReReview => self.retrievability < threshold,
+            CardGroup::FirstReview | CardGroup::ReReview | CardGroup::RePassed => {
+                self.retrievability < threshold
+            }
         }
     }
 }
 
-/// Cards to show: the groups in `order`; reviews lowest recall first, new
+/// Cards to show, by their rank in `order`; reviews lowest recall first, new
 /// cards in the order given. The card answered last is not repeated
 /// straight away when another card can be shown instead.
 fn select_candidates(
     candidates: Vec<Candidate>,
     threshold: f32,
     new_allowed: bool,
-    order: &[CardGroup],
+    order: CardOrder,
     last_answered: Option<CardId>,
 ) -> Vec<Candidate> {
-    let (new_cards, mut reviews): (Vec<Candidate>, Vec<Candidate>) = candidates
+    let (mut selected, mut reviews): (Vec<Candidate>, Vec<Candidate>) = candidates
         .into_iter()
         .filter(|candidate| candidate.eligible(threshold, new_allowed))
         .partition(|candidate| candidate.group == CardGroup::New);
@@ -481,15 +577,9 @@ fn select_candidates(
             .total_cmp(&b.retrievability)
             .then(a.card_id.cmp(&b.card_id))
     });
-    let mut selected: Vec<Candidate> = vec![];
-    for group in complete_order(order) {
-        let source = if group == CardGroup::New {
-            &new_cards
-        } else {
-            &reviews
-        };
-        selected.extend(source.iter().filter(|card| card.group == group));
-    }
+    selected.append(&mut reviews);
+    // stable, so the cards of each rank stay sorted as above
+    selected.sort_by_key(|card| order.rank(card.group));
     if selected.len() > 1 && Some(selected[0].card_id) == last_answered {
         selected.swap(0, 1);
     }
@@ -643,7 +733,7 @@ impl Collection {
             // a deck with a budget may have an order of its own
             let order = match self.configured_time_budget(deck_id)? {
                 Some(active) => active.budget.order,
-                None => complete_order(&self.time_budget_config().order),
+                None => self.time_budget_config().shared_order(),
             };
             let budget = DeckTimeBudget::endless(self.endless_caps(), order);
             return Ok(Some(ActiveTimeBudget { root, budget }));
@@ -893,7 +983,7 @@ impl Collection {
             let deck_ids: Vec<DeckId> = normal_decks.iter().map(|deck| deck.id).collect();
             let mut cards = self.cards_in_queues(&deck_ids, &REVIEW_QUEUES)?;
             // the order makes no difference to the lowest
-            let budget = DeckTimeBudget::endless(self.endless_caps(), vec![]);
+            let budget = DeckTimeBudget::endless(self.endless_caps(), CardOrder::default());
             self.drop_cards_at_cap(&mut cards, &budget)?;
             let recalls = if cards.is_empty() {
                 vec![]
@@ -1046,7 +1136,7 @@ impl Collection {
             candidates,
             session.threshold(&active.budget),
             session.new_allowed(),
-            &active.budget.order,
+            active.budget.order,
             last_answered,
         );
         let new_count = selected
@@ -1121,11 +1211,7 @@ impl Collection {
             let group = match card.queue {
                 CardQueue::New => CardGroup::New,
                 CardQueue::Learn | CardQueue::Review | CardQueue::DayLearn => {
-                    if answers_today.contains_key(&card_id) {
-                        CardGroup::ReReview
-                    } else {
-                        CardGroup::FirstReview
-                    }
+                    CardGroup::of_review(answers_today.get(&card_id))
                 }
                 _ => continue,
             };
@@ -1252,11 +1338,7 @@ impl Collection {
                 card_id: card.id,
                 retrievability,
                 learning: matches!(card.queue, CardQueue::Learn | CardQueue::DayLearn),
-                group: if answers_today.contains_key(&card.id) {
-                    CardGroup::ReReview
-                } else {
-                    CardGroup::FirstReview
-                },
+                group: CardGroup::of_review(answers_today.get(&card.id)),
             })
             .chain(new_cards)
             .collect())
@@ -1452,16 +1534,18 @@ impl Collection {
 
     pub(crate) fn answers_today_by_card(&mut self) -> Result<HashMap<CardId, AnswersToday>> {
         let day_start = self.day_start_millis()?;
+        // with max(), sqlite takes the bare `r.ease` from the latest answer
         self.storage
             .db
             .prepare(&format!(
-                "select r.cid, count(), sum(r.ease > 1) from revlog r
+                "select r.cid, count(), sum(r.ease > 1), r.ease = 1, max(r.id) from revlog r
                  where r.id >= ? and {STUDIED_CONDITION} group by r.cid"
             ))?
             .query_map([day_start], |row| {
                 let answers = AnswersToday {
                     total: row.get(1)?,
                     passes: row.get(2)?,
+                    failed_last: row.get(3)?,
                 };
                 Ok((row.get(0)?, answers))
             })?
@@ -1552,8 +1636,12 @@ mod test {
             max_dr: budget.max_dr,
             ideal_min: budget.ideal_min,
             ideal_max: budget.ideal_max,
-            order: budget.order,
-            setup: StudySetup::default(),
+            order: match budget.order {
+                CardOrder::Groups(groups) => groups.to_vec(),
+                CardOrder::NewThenRecall => DEFAULT_ORDER.to_vec(),
+            },
+            new_then_by_recall: budget.order == CardOrder::NewThenRecall,
+            ..Default::default()
         };
         col.set_config(TIME_BUDGET_CONFIG_KEY, &config).unwrap();
     }
@@ -1948,7 +2036,7 @@ mod test {
                 max_dr: 90,
                 ideal_min: 80,
                 ideal_max: 90,
-                order: DEFAULT_ORDER.to_vec(),
+                order: CardOrder::default(),
                 endless: false,
             }
         );
@@ -1988,7 +2076,12 @@ mod test {
                 ideal_min: 80,
                 ideal_max: 85,
                 // the deck's own order, with the group it leaves out last
-                order: vec![CardGroup::New, CardGroup::ReReview, CardGroup::FirstReview],
+                order: CardOrder::Groups([
+                    CardGroup::New,
+                    CardGroup::ReReview,
+                    CardGroup::RePassed,
+                    CardGroup::FirstReview,
+                ]),
                 endless: false,
             }
         );
@@ -2001,7 +2094,7 @@ mod test {
             (30, 2, 60)
         );
         assert_eq!(plain.ideal_band(), (80, 90));
-        assert_eq!(plain.order, DEFAULT_ORDER.to_vec());
+        assert_eq!(plain.order, CardOrder::default());
         // a week with fewer days than expected falls back to the deck's time
         let short: TimeBudgetConfig = serde_json::from_str(
             r#"{"decks": {"1": {"minutes": 45, "overrides": {"weekdayMinutes": [10]}}}}"#,
@@ -2017,6 +2110,65 @@ mod test {
         assert_eq!(skipped.budget_for(DeckId(1), 0).unwrap().minutes, 0);
         assert_eq!(skipped.active_deck_ids(0).count(), 1);
         assert_eq!(skipped.budget_for(DeckId(1), 1).unwrap().minutes, 20);
+    }
+
+    #[test]
+    fn stored_order_keeps_the_place_of_passed_cards_unless_outdated() {
+        use CardGroup::*;
+        let order = |json: &str| {
+            serde_json::from_str::<TimeBudgetConfig>(json)
+                .unwrap()
+                .shared_order()
+        };
+        // stored before passed cards were a group: they follow the failed ones
+        assert_eq!(
+            order(r#"{"order": ["reReview", "new", "firstReview"]}"#),
+            CardOrder::Groups([ReReview, RePassed, New, FirstReview])
+        );
+        assert_eq!(
+            order(
+                r#"{"order": ["firstReview", "new", "reReview"],
+                    "orderWithPassed": ["rePassed", "firstReview", "new", "reReview"]}"#
+            ),
+            CardOrder::Groups([RePassed, FirstReview, New, ReReview])
+        );
+        // an older version moved the new cards first since
+        assert_eq!(
+            order(
+                r#"{"order": ["new", "firstReview", "reReview"],
+                    "orderWithPassed": ["rePassed", "firstReview", "new", "reReview"]}"#
+            ),
+            CardOrder::Groups([New, FirstReview, ReReview, RePassed])
+        );
+    }
+
+    #[test]
+    fn new_then_by_recall_replaces_the_shared_order_only() {
+        let config: TimeBudgetConfig = serde_json::from_str(
+            r#"{"decks": {"1": {}, "2": {"overrides": {"order": ["new"]}}},
+                "order": ["reReview"], "newThenByRecall": true}"#,
+        )
+        .unwrap();
+        let order = |deck| config.budget_for(DeckId(deck), 0).unwrap().order;
+        assert_eq!(config.shared_order(), CardOrder::NewThenRecall);
+        assert_eq!(order(1), CardOrder::NewThenRecall);
+        assert_eq!(order(2), stored_order(&[CardGroup::New], None));
+    }
+
+    #[test]
+    fn answers_today_tell_failed_from_passed_by_the_latest_answer() -> Result<()> {
+        use RevlogReviewKind::*;
+        let mut col = Collection::new();
+        let deck = DeckAdder::new("Deck").add(&mut col);
+        let unseen = review_card(&mut col, deck.id, &[(1, 1, Review)]);
+        let recovered = review_card(&mut col, deck.id, &[(0, 1, Review), (0, 3, Review)]);
+        let failed = review_card(&mut col, deck.id, &[(0, 3, Review), (0, 1, Review)]);
+        let answers = col.answers_today_by_card()?;
+        let group = |id| CardGroup::of_review(answers.get(&id));
+        assert_eq!(group(unseen), CardGroup::FirstReview);
+        assert_eq!(group(recovered), CardGroup::RePassed);
+        assert_eq!(group(failed), CardGroup::ReReview);
+        Ok(())
     }
 
     #[test]
@@ -2162,7 +2314,12 @@ mod test {
         assert_eq!((queue.new_count, queue.review_count), (2, 1));
         assert_eq!(queue.cards[1].kind, QueueEntryKind::New);
 
-        budget.order = vec![CardGroup::New, CardGroup::FirstReview, CardGroup::ReReview];
+        budget.order = CardOrder::Groups([
+            CardGroup::New,
+            CardGroup::FirstReview,
+            CardGroup::ReReview,
+            CardGroup::RePassed,
+        ]);
         set_budget(&mut col, deck.id, budget);
         assert_eq!(
             queued_ids(&mut col),
@@ -2604,7 +2761,7 @@ mod test {
     }
 
     fn select(candidates: Vec<Candidate>, last_answered: Option<CardId>) -> Vec<Candidate> {
-        select_candidates(candidates, 0.95, true, &DEFAULT_ORDER, last_answered)
+        select_candidates(candidates, 0.95, true, CardOrder::default(), last_answered)
     }
 
     #[test]
@@ -2635,31 +2792,55 @@ mod test {
             grouped(4, 0.5, FirstReview),
             grouped(5, 0.0, New),
             grouped(6, 0.99, ReReview),
+            grouped(7, 0.2, RePassed),
         ];
         let ids = |selected: Vec<Candidate>| -> Vec<i64> {
             selected.iter().map(|card| card.card_id.0).collect()
         };
         // default: first reviews by recall, new cards in deck order, then re-reviews
-        assert_eq!(ids(select(cards.clone(), None)), vec![4, 2, 3, 5, 1]);
+        assert_eq!(ids(select(cards.clone(), None)), vec![4, 2, 3, 5, 1, 7]);
         assert_eq!(
             ids(select_candidates(
                 cards.clone(),
                 0.95,
                 true,
-                &[ReReview, New, FirstReview],
+                CardOrder::Groups([RePassed, New, FirstReview, ReReview]),
                 None
             )),
-            vec![1, 3, 5, 4, 2]
+            vec![7, 3, 5, 4, 2, 1]
         );
         // an incomplete order falls back to the default for the rest
         assert_eq!(
-            ids(select_candidates(cards.clone(), 0.95, true, &[New], None)),
-            vec![3, 5, 4, 2, 1]
+            ids(select_candidates(
+                cards.clone(),
+                0.95,
+                true,
+                stored_order(&[New], None),
+                None
+            )),
+            vec![3, 5, 4, 2, 1, 7]
+        );
+        // new cards, then every review by recall
+        assert_eq!(
+            ids(select_candidates(
+                cards.clone(),
+                0.95,
+                true,
+                CardOrder::NewThenRecall,
+                None
+            )),
+            vec![3, 5, 7, 1, 4, 2]
         );
         // no new cards once the time is used up
         assert_eq!(
-            ids(select_candidates(cards, 0.95, false, &DEFAULT_ORDER, None)),
-            vec![4, 2, 1]
+            ids(select_candidates(
+                cards,
+                0.95,
+                false,
+                CardOrder::default(),
+                None
+            )),
+            vec![4, 2, 1, 7]
         );
     }
 

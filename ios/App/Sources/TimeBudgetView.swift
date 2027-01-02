@@ -225,7 +225,11 @@ private struct SharedSettings: View {
             NumberRow(title: tr.qtMiscTimeBudgetIdealMax(), value: $settings.idealMax, range: 0...100)
         }
         Helped(tr.qtMiscTimeBudgetOrderHelp()) {
-            OrderEditor(order: $settings.order)
+            OrderEditor(title: tr.qtMiscTimeBudgetDefaultOrder(), order: $settings.order)
+                .disabled(settings.newThenByRecall)
+        }
+        Helped(tr.qtMiscTimeBudgetNewThenByRecallHelp()) {
+            Toggle(tr.qtMiscTimeBudgetNewThenByRecall(), isOn: $settings.newThenByRecall)
         }
     }
 }
@@ -250,11 +254,12 @@ private struct Helped<Content: View>: View {
 
 private struct OrderEditor: View {
     @Environment(AppModel.self) private var model
+    let title: String
     @Binding var order: [CardGroup]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(model.tr.qtMiscTimeBudgetOrder())
+            Text(title)
             ForEach(Array(order.enumerated()), id: \.element) { index, group in
                 HStack {
                     Text("\(index + 1).").foregroundStyle(.secondary).monospacedDigit()
@@ -319,7 +324,7 @@ private struct DeckBudgetView: View {
                     number(tr.qtMiscTimeBudgetIdealMin(), \.idealMin, settings.idealMin, 0...100)
                     number(tr.qtMiscTimeBudgetIdealMax(), \.idealMax, settings.idealMax, 0...100)
                     override(tr.qtMiscTimeBudgetOrder(), \.order, settings.order) {
-                        OrderEditor(order: $0)
+                        OrderEditor(title: tr.qtMiscTimeBudgetOrder(), order: $0)
                     }
                 } header: {
                     Text(tr.qtMiscTimeBudgetOverrides())

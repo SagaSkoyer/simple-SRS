@@ -7,11 +7,12 @@
 //! every review card with a predicted recall below its deck's desired
 //! retention, whatever its due date. Cards are so pulled forward when their
 //! recall drops, and held back while it is high. The deck's daily limits,
-//! burying and new card order all apply as usual.
+//! burying and the order of the new cards among themselves apply as usual.
 //!
-//! The cards are shown lowest recall first. That includes cards that are still
-//! being learnt or due again the same day: learning steps play no part, and
-//! such a card comes back once its recall is low enough.
+//! Like in a time budget, the cards are shown by the card order of Deck Review
+//! Options ([CardGroup]), reviews lowest recall first. That includes cards that
+//! are still being learnt or due again the same day: learning steps play no
+//! part, and such a card comes back once its recall is low enough.
 //!
 //! Which cards are below the desired retention changes with every answer. By
 //! default, a session keeps up with it: see
@@ -29,6 +30,8 @@ use std::collections::HashSet;
 use serde::Deserialize;
 use serde::Serialize;
 
+use super::time_budget::CardGroup;
+use super::time_budget::CardOrder;
 use crate::card::CardQueue;
 use crate::card::CardType;
 use crate::decks::DueCounts;
@@ -59,6 +62,8 @@ pub(crate) struct RecallPull {
     /// How often a card may be answered in a day, passed or failed.
     /// 0 is no limit.
     max_total_reviews: u32,
+    /// Which group of cards is shown first.
+    order: CardOrder,
 }
 
 /// The cards picked by the first session of a day.
@@ -92,12 +97,15 @@ pub(crate) struct PulledCard {
     pub deck_id: DeckId,
     pub recall: f32,
     pub queue: CardQueue,
+    pub group: CardGroup,
 }
 
 /// The cards due by predicted recall.
 #[derive(Debug, Clone)]
 pub(crate) struct PulledCards {
     pub cards: HashMap<CardId, PulledCard>,
+    /// Which group of cards is shown first.
+    pub order: CardOrder,
 }
 
 impl PulledCards {
@@ -121,6 +129,7 @@ impl Collection {
                 once_per_day: self.rwkv_options().once_per_day,
                 max_passes: limits.max_passes_per_card,
                 max_total_reviews: limits.max_total_reviews_per_card,
+                order: limits.shared_order(),
             }
         })
     }
@@ -370,17 +379,22 @@ impl Collection {
                     deck_id: card.deck_id,
                     recall,
                     queue: card.queue,
+                    group: CardGroup::of_review(answers_today.get(&card.id)),
                 };
                 (card.id, pulled)
             })
             .collect();
-        Ok(PulledCards { cards })
+        Ok(PulledCards {
+            cards,
+            order: pull.order,
+        })
     }
 }
 
 #[cfg(test)]
 mod test {
     use anki_proto::deck_config::deck_config::config::ReviewCardOrder;
+    use anki_proto::deck_config::deck_config::config::ReviewMix;
 
     use super::*;
     use crate::decks::NativeDeckName;
@@ -613,6 +627,60 @@ mod test {
         )?;
         assert_eq!(queued_ids(&mut col), vec![weak, strong]);
         assert_eq!(deck_counts(&mut col, deck.id), (0, 2));
+        Ok(())
+    }
+
+    #[test]
+    fn the_card_order_applies_to_cards_due_by_recall() -> Result<()> {
+        use RevlogReviewKind::Review;
+        let mut col = Collection::new();
+        // the preset's own mix of new cards and reviews is not used
+        let deck = DeckAdder::new("Plain")
+            .with_config(|config| {
+                config.inner.new_mix = ReviewMix::BeforeReviews as i32;
+                config.inner.new_per_day = 2;
+            })
+            .add(&mut col);
+        col.set_current_deck(deck.id)?;
+        set_retention(&mut col, deck.id, 1.0);
+        let unseen = review_card(&mut col, deck.id, 0, STRONG);
+        let failed = review_card(&mut col, deck.id, 0, &[(9, 3, Review), (0, 1, Review)]);
+        let passed = review_card(&mut col, deck.id, 0, &[(9, 1, Review), (0, 3, Review)]);
+        // the card answered last is not shown first if there is another
+        review_card(&mut col, DeckId(1), 0, &[(0, 3, Review)]);
+        let new: Vec<_> = (0..3)
+            .map(|_| CardAdder::new().deck(deck.id).add(&mut col)[0].id)
+            .collect();
+        set_options(&mut col, LIVE);
+
+        assert_eq!(
+            queued_ids(&mut col),
+            vec![unseen, new[0], new[1], failed, passed]
+        );
+        // a built queue follows a change of the order
+        col.set_config(
+            TIME_BUDGET_CONFIG_KEY,
+            &serde_json::json!({
+                "order": ["reReview", "new", "firstReview"],
+                "orderWithPassed": ["rePassed", "reReview", "new", "firstReview"],
+            }),
+        )?;
+        assert_eq!(
+            queued_ids(&mut col),
+            vec![passed, failed, new[0], new[1], unseen]
+        );
+        // new cards, then all reviews by recall alone
+        col.set_config(
+            TIME_BUDGET_CONFIG_KEY,
+            &serde_json::json!({"newThenByRecall": true}),
+        )?;
+        let mut by_recall: Vec<_> = [unseen, failed, passed]
+            .map(|id| (recall(&mut col, id), id))
+            .to_vec();
+        by_recall.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut expected = new[..2].to_vec();
+        expected.extend(by_recall.into_iter().map(|(_, id)| id));
+        assert_eq!(queued_ids(&mut col), expected);
         Ok(())
     }
 

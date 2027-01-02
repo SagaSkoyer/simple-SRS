@@ -29,7 +29,10 @@
     <string name="time_budget_show_advanced">Show advanced settings</string>
     <string name="time_budget_hide_advanced">Hide advanced settings</string>
     <string name="time_budget_order">Card order</string>
-    <string name="time_budget_order_help">Choose which cards are shown first. Reviews are shown lowest predicted recall first; new cards follow the deck\'s order, and are only shown while time is left.</string>
+    <string name="time_budget_default_order">Default card order</string>
+    <string name="time_budget_new_then_by_recall">Override default card order: New cards until daily count reached → strictly ascending R% reviews</string>
+    <string name="time_budget_new_then_by_recall_help">New cards come first, up to each deck\'s daily limit. Then all reviews follow, lowest predicted recall first, whether or not they were already answered today. Decks with a card order of their own keep it.</string>
+    <string name="time_budget_order_help">Choose which cards are shown first, whether a deck is studied by time, by its desired retention or in ∞ mode. Reviews are shown lowest predicted recall first; new cards follow the deck\'s order. In a deck studied by time, new cards are only shown while time is left.</string>
     <string name="time_budget_overrides_for">Deck overrides: %s</string>
     <string name="time_budget_overrides_open">Deck overrides for %s</string>
     <string name="time_budget_overrides_intro">Ticked settings replace the shared ones for this deck. The rest follow the shared settings.</string>
@@ -42,6 +45,7 @@
     <string name="time_budget_first_review">First daily review</string>
     <string name="time_budget_new_cards">New cards (until max)</string>
     <string name="time_budget_re_review">Re-review failed cards</string>
+    <string name="time_budget_re_review_passed">Re-review passed cards</string>
     <string name="time_budget_minutes_left">%d min</string>
     <string name="time_budget_time_left">Time left</string>
     <string name="time_budget_cards_below_target">Cards to study</string>

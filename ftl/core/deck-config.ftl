@@ -174,7 +174,7 @@ deck-config-new-card-sort-order-tooltip-2 =
     
     `Random`: Shows cards in a random order.
 deck-config-new-review-priority = New/review order
-deck-config-new-review-priority-tooltip = When to show new cards in relation to review cards.
+deck-config-new-review-priority-tooltip = When to show new cards in relation to review cards. Simple SRS uses the card order in Deck Review Options instead whenever it picks cards by predicted recall.
 deck-config-interday-step-priority = Interday learning/review order
 deck-config-interday-step-priority-tooltip =
     When to show (re)learning cards that cross a day boundary.

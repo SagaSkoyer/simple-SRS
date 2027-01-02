@@ -12,21 +12,49 @@ import Foundation
 public enum CardGroup: String, CaseIterable, Sendable, Identifiable {
     case firstReview
     case newCards = "new"
+    /// Cards already answered today whose latest answer was Again.
     case reReview
+    /// Cards already answered today whose latest answer was a pass.
+    case rePassed
 
     public var id: String { rawValue }
 
-    /// Each group once: those in `order` first, then the rest.
+    /// Each group once: those in `order` first, then the rest. Passed cards
+    /// follow the failed ones if left out, as the two were one group before.
     public static func complete(_ order: [CardGroup]) -> [CardGroup] {
         var out: [CardGroup] = []
         for group in order + allCases where !out.contains(group) {
             out.append(group)
+            if group == .reReview && !order.contains(.rePassed) {
+                out.append(.rePassed)
+            }
         }
         return out
     }
 
-    static func order(from json: JSONValue?) -> [CardGroup]? {
-        json?.array.map { complete($0.compactMap { $0.string.flatMap(CardGroup.init) }) }
+    private static func withoutPassed(_ order: [CardGroup]) -> [CardGroup] {
+        complete(order).filter { $0 != .rePassed }
+    }
+
+    private static func groups(from json: JSONValue?) -> [CardGroup]? {
+        json?.array.map { $0.compactMap { $0.string.flatMap { CardGroup(rawValue: $0) } } }
+    }
+
+    /// The stored order, if any; see `stored_order` in rslib. `withPassed` is
+    /// out of date if an older version has changed `order` since.
+    static func order(from json: JSONValue?, withPassed: JSONValue?) -> [CardGroup]? {
+        guard let order = groups(from: json) else { return nil }
+        if let full = groups(from: withPassed), withoutPassed(full) == withoutPassed(order) {
+            return complete(full)
+        }
+        return complete(order)
+    }
+
+    /// Versions that do not know passed cards as a group fail to read all of
+    /// the settings if "order" has them, so they are only in a key of their own.
+    static func json(of order: [CardGroup]) -> (order: JSONValue, withPassed: JSONValue) {
+        func array(_ groups: [CardGroup]) -> JSONValue { .array(groups.map { .string($0.rawValue) }) }
+        return (array(withoutPassed(order)), array(complete(order)))
     }
 
     public func label(_ tr: Tr) -> String {
@@ -34,6 +62,7 @@ public enum CardGroup: String, CaseIterable, Sendable, Identifiable {
         case .firstReview: tr.qtMiscTimeBudgetFirstReview()
         case .newCards: tr.qtMiscTimeBudgetNewCards()
         case .reReview: tr.qtMiscTimeBudgetReReview()
+        case .rePassed: tr.qtMiscTimeBudgetReReviewPassed()
         }
     }
 }
@@ -65,7 +94,7 @@ public struct DeckOverrides: Equatable, Sendable {
         maxDR = take("maxDr")?.int
         idealMin = take("idealMin")?.int
         idealMax = take("idealMax")?.int
-        order = CardGroup.order(from: take("order"))
+        order = CardGroup.order(from: take("order"), withPassed: take("orderWithPassed"))
         if let days = take("weekdayMinutes")?.array?.prefix(7) {
             let minutes = days.compactMap(\.int)
             weekdayMinutes = minutes.count == days.count ? minutes : nil
@@ -82,7 +111,11 @@ public struct DeckOverrides: Equatable, Sendable {
         out["maxDr"] = maxDR.map { JSONValue($0) }
         out["idealMin"] = idealMin.map { JSONValue($0) }
         out["idealMax"] = idealMax.map { JSONValue($0) }
-        out["order"] = order.map { .array($0.map { .string($0.rawValue) }) }
+        if let order {
+            let json = CardGroup.json(of: order)
+            out["order"] = json.order
+            out["orderWithPassed"] = json.withPassed
+        }
         out["weekdayMinutes"] = weekdayMinutes.map { .array($0.map { JSONValue($0) }) }
         return out
     }
@@ -132,6 +165,8 @@ public struct TimeBudgetSettings: Equatable, Sendable {
     public var idealMin = 80
     public var idealMax = 90
     public var order = CardGroup.allCases
+    /// New cards, then all reviews by predicted recall, in place of `order`.
+    public var newThenByRecall = false
 
     public init() {}
 
@@ -150,7 +185,8 @@ public struct TimeBudgetSettings: Equatable, Sendable {
         maxDR = json["maxDr"]?.int ?? maxDR
         idealMin = json["idealMin"]?.int ?? idealMin
         idealMax = json["idealMax"]?.int ?? idealMax
-        order = CardGroup.order(from: json["order"]) ?? order
+        order = CardGroup.order(from: json["order"], withPassed: json["orderWithPassed"]) ?? order
+        newThenByRecall = json["newThenByRecall"]?.bool ?? false
     }
 
     var json: JSONValue {
@@ -164,6 +200,7 @@ public struct TimeBudgetSettings: Equatable, Sendable {
             }
             return (String(id), JSONValue.object(out))
         }
+        let order = CardGroup.json(of: order)
         return .object([
             "decks": .object(Dictionary(uniqueKeysWithValues: decks)),
             "dailyPassLimit": JSONValue(maxPassesPerCard),
@@ -172,7 +209,9 @@ public struct TimeBudgetSettings: Equatable, Sendable {
             "maxDr": JSONValue(maxDR),
             "idealMin": JSONValue(idealMin),
             "idealMax": JSONValue(idealMax),
-            "order": .array(order.map { .string($0.rawValue) }),
+            "order": order.order,
+            "orderWithPassed": order.withPassed,
+            "newThenByRecall": .bool(newThenByRecall),
         ])
     }
 

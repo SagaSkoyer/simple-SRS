@@ -47,16 +47,56 @@ enum class CardGroup(
 ) {
     FIRST_REVIEW("firstReview"),
     NEW_CARDS("new"),
+
+    /** Cards already answered today whose latest answer was Again. */
     RE_REVIEW("reReview"),
+
+    /** Cards already answered today whose latest answer was a pass. */
+    RE_PASSED("rePassed"),
     ;
 
     companion object {
-        val DEFAULT_ORDER = listOf(FIRST_REVIEW, NEW_CARDS, RE_REVIEW)
+        val DEFAULT_ORDER = listOf(FIRST_REVIEW, NEW_CARDS, RE_REVIEW, RE_PASSED)
 
         fun fromKey(key: String): CardGroup? = entries.firstOrNull { it.key == key }
 
-        /** Each known group once: [order] first, then the rest in the default order. */
-        fun completeOrder(order: List<CardGroup>): List<CardGroup> = (order + DEFAULT_ORDER).distinct()
+        /**
+         * Each known group once: [order] first, then the rest in the default order. Passed cards
+         * follow the failed ones if left out, as the two were one group before.
+         */
+        fun completeOrder(order: List<CardGroup>): List<CardGroup> =
+            (order + DEFAULT_ORDER)
+                .flatMap { if (it == RE_REVIEW && RE_PASSED !in order) listOf(it, RE_PASSED) else listOf(it) }
+                .distinct()
+
+        private fun withoutPassed(order: List<CardGroup>) = completeOrder(order) - RE_PASSED
+
+        /**
+         * The order stored in [data], if any; see `stored_order` in
+         * rslib/src/scheduler/time_budget. `orderWithPassed` is out of date if an older version
+         * has changed `order` since.
+         */
+        fun orderFromJson(data: JSONObject): List<CardGroup>? {
+            fun groups(key: String) =
+                data.optJSONArray(key)?.let { array ->
+                    (0 until array.length()).mapNotNull { fromKey(array.optString(it)) }
+                }
+            val order = groups("order") ?: return null
+            val full = groups("orderWithPassed")
+            return completeOrder(if (full != null && withoutPassed(full) == withoutPassed(order)) full else order)
+        }
+
+        /**
+         * Versions that do not know passed cards as a group fail to read all of the settings if
+         * `order` has them, so they are only in a key of their own.
+         */
+        fun putOrder(
+            data: JSONObject,
+            order: List<CardGroup>,
+        ) {
+            data.put("order", JSONArray(withoutPassed(order).map { it.key }))
+            data.put("orderWithPassed", JSONArray(completeOrder(order).map { it.key }))
+        }
     }
 }
 
@@ -114,7 +154,7 @@ data class DeckOverrides(
         maxDr?.let { out.put("maxDr", it) }
         idealMin?.let { out.put("idealMin", it) }
         idealMax?.let { out.put("idealMax", it) }
-        order?.let { groups -> out.put("order", JSONArray(groups.map { it.key })) }
+        order?.let { CardGroup.putOrder(out, it) }
         weekdayMinutes?.let { out.put("weekdayMinutes", JSONArray(it)) }
         return out
     }
@@ -131,6 +171,7 @@ data class DeckOverrides(
                 "idealMin",
                 "idealMax",
                 "order",
+                "orderWithPassed",
                 "weekdayMinutes",
             )
 
@@ -145,12 +186,7 @@ data class DeckOverrides(
                 maxDr = data.optIntOrNull("maxDr"),
                 idealMin = data.optIntOrNull("idealMin"),
                 idealMax = data.optIntOrNull("idealMax"),
-                order =
-                    data.optJSONArray("order")?.let { array ->
-                        CardGroup.completeOrder(
-                            (0 until array.length()).mapNotNull { CardGroup.fromKey(array.optString(it)) },
-                        )
-                    },
+                order = CardGroup.orderFromJson(data),
                 weekdayMinutes = data.optJSONArray("weekdayMinutes")?.let { array -> parseWeekdayMinutes(array) },
                 unknown = unknown.takeIf { it.length() > 0 }?.toString(),
             )
@@ -202,6 +238,8 @@ data class TimeBudgetSettings(
     val idealMin: Int = DEFAULT_IDEAL_MIN,
     val idealMax: Int = DEFAULT_IDEAL_MAX,
     val order: List<CardGroup> = CardGroup.DEFAULT_ORDER,
+    /** New cards, then all reviews by predicted recall, in place of [order]. */
+    val newThenByRecall: Boolean = false,
 ) {
     /**
      * Writes these settings into [original], so keys this version does not know about (eg.
@@ -225,7 +263,8 @@ data class TimeBudgetSettings(
             .put("maxDr", maxDr)
             .put("idealMin", idealMin)
             .put("idealMax", idealMax)
-            .put("order", JSONArray(order.map { it.key }))
+            .put("newThenByRecall", newThenByRecall)
+            .also { CardGroup.putOrder(it, order) }
     }
 
     companion object {
@@ -243,10 +282,6 @@ data class TimeBudgetSettings(
                         )
                 }
             }
-            val order =
-                data.optJSONArray("order")?.let { array ->
-                    (0 until array.length()).mapNotNull { CardGroup.fromKey(array.optString(it)) }
-                } ?: emptyList()
             return TimeBudgetSettings(
                 decks = decks,
                 maxPassesPerCard = data.optInt("dailyPassLimit", DEFAULT_MAX_PASSES_PER_CARD),
@@ -255,7 +290,8 @@ data class TimeBudgetSettings(
                 maxDr = data.optInt("maxDr", DEFAULT_MAX_DR),
                 idealMin = data.optInt("idealMin", DEFAULT_IDEAL_MIN),
                 idealMax = data.optInt("idealMax", DEFAULT_IDEAL_MAX),
-                order = CardGroup.completeOrder(order),
+                order = CardGroup.orderFromJson(data) ?: CardGroup.DEFAULT_ORDER,
+                newThenByRecall = data.optBoolean("newThenByRecall", false),
             )
         }
     }

@@ -15,7 +15,8 @@ final class SettingsTests: CollectionTestCase {
         deck.overrides.weekdayMinutes = [10, 20, 30, 40, 50, 60, 0]
         settings.decks[1] = deck
         settings.maxDR = 97
-        settings.order = [.newCards, .reReview, .firstReview]
+        settings.order = [.rePassed, .newCards, .reReview, .firstReview]
+        settings.newThenByRecall = true
 
         try backend.save(settings)
         XCTAssertEqual(try backend.timeBudgetSettings(), settings)
@@ -30,10 +31,25 @@ final class SettingsTests: CollectionTestCase {
         let settings = TimeBudgetSettings(json: try JSONValue(data: Data(json.utf8)))
         XCTAssertEqual(Array(settings.decks.keys), [5])
         XCTAssertEqual(settings.minDR, 60)
-        XCTAssertEqual(settings.order, [.newCards, .firstReview, .reReview])
+        XCTAssertEqual(settings.order, [.newCards, .firstReview, .reReview, .rePassed])
         XCTAssertFalse(settings.decks[5]!.overrides.anySet)
         XCTAssertEqual(
             settings.json["decks"]?["5"]?["overrides"], .object(["future": .array([.int(1)])]))
+    }
+
+    func testPlaceOfPassedCardsIsKeptUntilAnOlderVersionChangesTheOrder() throws {
+        func order(_ stored: String) throws -> [CardGroup] {
+            let json = """
+                {"order": \(stored), "orderWithPassed": ["rePassed", "new", "firstReview", "reReview"]}
+                """
+            return TimeBudgetSettings(json: try JSONValue(data: Data(json.utf8))).order
+        }
+        XCTAssertEqual(
+            try order(#"["new", "firstReview", "reReview"]"#),
+            [.rePassed, .newCards, .firstReview, .reReview])
+        XCTAssertEqual(
+            try order(#"["firstReview", "new", "reReview"]"#),
+            [.firstReview, .newCards, .reReview, .rePassed])
     }
 
     func testBandProblemTakesOverridesIntoAccount() {
