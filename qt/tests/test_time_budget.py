@@ -91,7 +91,7 @@ def test_deck_overrides_round_trip() -> None:
         # a deck that overrides nothing does not grow an overrides key
         save_settings(col, TimeBudgetSettings(decks={parent: DeckBudget()}))
         assert "overrides" not in col.get_config("rwkvTimeBudget")["decks"][str(parent)]
-        assert not load_settings(col).decks[parent].overrides.any_set()
+        assert load_settings(col).decks[parent].overrides == DeckOverrides()
 
         overrides = DeckOverrides(
             min_dr=50,
@@ -111,7 +111,6 @@ def test_deck_overrides_round_trip() -> None:
         }
         stored = load_settings(col).decks[parent].overrides
         assert stored == overrides
-        assert stored.any_set()
         # a partial order is filled out with the groups it leaves out
         assert DeckOverrides.from_json({"order": ["reReview"]}).order == [
             "reReview",
@@ -124,7 +123,7 @@ def test_deck_overrides_round_trip() -> None:
             "rwkvTimeBudget",
             {"decks": {str(parent): {"enabled": True, "minutes": 30, "minDr": 10}}},
         )
-        assert not load_settings(col).decks[parent].overrides.any_set()
+        assert load_settings(col).decks[parent].overrides == DeckOverrides()
     finally:
         col.close()
 
@@ -160,10 +159,8 @@ def test_unknown_override_keys_survive_a_save() -> None:
             "somethingNewer": 7,
         }
 
-        # an unknown key alone overrides nothing this version shows, but is
-        # still written, so the overrides object is not dropped
+        # an unknown key alone is still written, so the overrides object is not dropped
         only_unknown = DeckOverrides.from_json({"somethingNewer": 7})
-        assert not only_unknown.any_set()
         assert only_unknown.to_json() == {"somethingNewer": 7}
         save_settings(
             col, TimeBudgetSettings(decks={parent: DeckBudget(overrides=only_unknown)})
@@ -628,14 +625,19 @@ def test_no_limit_on_reviews_is_shown_as_infinity(dialog) -> None:
     assert limits() == (2, 4)
 
 
-def test_a_deck_can_lift_the_shared_limit_on_passes(dialog) -> None:
-    dialog.max_reviews.setValue(2)
+def test_overrides_that_are_not_shown_are_kept(dialog) -> None:
+    deck_id = dialog.rows[0].deck_id
+    overrides = DeckOverrides(max_passes_per_card=3, min_dr=50, unknown={"newer": 7})
+    dialog.overrides[deck_id] = overrides
     dialog._show_overrides(0)
-    page = dialog.stack.currentWidget()
-    assert page.max_reviews.text() == "2"
-    page.override_max_reviews.setChecked(True)
-    page.max_reviews.setValue(0)
-    assert page.overrides_from_page().max_passes_per_card == 9999
+    dialog.stack.currentWidget().weekdays[0].click()
+    dialog._close_overrides(0)
+    assert dialog.overrides[deck_id] == DeckOverrides(
+        max_passes_per_card=3,
+        min_dr=50,
+        weekdays=[False] + [True] * 6,
+        unknown={"newer": 7},
+    )
 
 
 def test_a_decks_own_retention_replaces_its_presets() -> None:

@@ -140,6 +140,7 @@ qt-misc-time-budget-time-left = Time left
 qt-misc-time-budget-cards-below-target = Cards to study
 qt-misc-time-budget-overrides = Deck overrides
 qt-misc-time-budget-overrides-for = Deck overrides: { $deck }
+# This is only used by the mobile apps.
 qt-misc-time-budget-overrides-intro = Ticked settings replace the shared ones for this deck. The rest follow the shared settings.
 qt-misc-time-budget-overrides-open = Deck overrides for { $deck }
 qt-misc-time-budget-overrides-back = Back

@@ -115,22 +115,6 @@ class DeckOverrides:
     # kept verbatim so saving here does not drop them
     unknown: dict[str, Any] = field(default_factory=dict)
 
-    def any_set(self) -> bool:
-        """Whether the deck replaces any of the shared settings this
-        version knows about; drives the cog."""
-        return any(
-            value is not None
-            for value in (
-                self.max_passes_per_card,
-                self.min_dr,
-                self.max_dr,
-                self.ideal_min,
-                self.ideal_max,
-                self.order,
-                self.weekdays,
-            )
-        )
-
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> DeckOverrides:
         def number(key: str) -> int | None:
@@ -693,7 +677,7 @@ class DialogData:
 
 class TimeBudgetDialog(QDialog):
     """Time per top-level deck and new cards per deck, with the shared limits
-    behind a toggle and each deck's overrides behind its cog.
+    behind a toggle and each deck's study days behind its cog.
 
     New card limits and desired retentions belong to the decks, not to these
     settings. Like the rest, they are only saved with the dialog."""
@@ -705,7 +689,7 @@ class TimeBudgetDialog(QDialog):
     COL_OVERRIDES = 4
     INDENT = 20
     GEOMETRY_KEY = "timeBudgets2"
-    # the cog only stands out for a deck that overrides something
+    # the cog only stands out for a deck that is not studied every day
     COG_UNSET_OPACITY = 0.3
 
     def __init__(self, mw: aqt.main.AnkiQt, data: DialogData) -> None:
@@ -1133,7 +1117,7 @@ class TimeBudgetDialog(QDialog):
         # with the rest of the row's settings
         row.cog.setVisible(by_time)
         cog_effect = QGraphicsOpacityEffect(row.cog)
-        cog_effect.setOpacity(1.0 if overrides.any_set() else self.COG_UNSET_OPACITY)
+        cog_effect.setOpacity(1.0 if overrides.weekdays else self.COG_UNSET_OPACITY)
         row.cog.setGraphicsEffect(cog_effect)
 
     def shared_from_dialog(self) -> TimeBudgetSettings:
@@ -1155,7 +1139,6 @@ class TimeBudgetDialog(QDialog):
             self,
             deck_name=row.name,
             overrides=self.overrides[row.deck_id],
-            shared=self.shared_from_dialog(),
             on_back=lambda: self._close_overrides(index),
         )
         self.stack.addWidget(page)
@@ -1166,10 +1149,7 @@ class TimeBudgetDialog(QDialog):
         page = self.stack.currentWidget()
         if not isinstance(page, DeckOverridesPage):
             return
-        overrides = page.overrides_from_page()
-        if overrides is None:
-            return
-        self.overrides[self.rows[index].deck_id] = overrides
+        self.overrides[self.rows[index].deck_id] = page.overrides_from_page()
         self.stack.setCurrentIndex(0)
         self.stack.removeWidget(page)
         page.deleteLater()
@@ -1205,7 +1185,7 @@ class TimeBudgetDialog(QDialog):
                 showWarning(message, parent=self)
                 return None
         shared = self.shared_from_dialog()
-        for index, row in enumerate(self.rows):
+        for row in self.rows:
             # a deck that overrides only one end of a band can fall foul of
             # a later change to the shared one
             overrides = self.overrides[row.deck_id]
@@ -1228,8 +1208,9 @@ class TimeBudgetDialog(QDialog):
                 low = low_shared if low_override is None else low_override
                 high = high_shared if high_override is None else high_override
                 if low > high:
-                    self._show_overrides(index)
-                    showWarning(message, parent=self)
+                    # only the shared end can be changed here
+                    self.advanced_toggle.setChecked(True)
+                    showWarning(f"{row.name}: {message}", parent=self)
                     return None
         decks = dict(self.settings.decks)
         for row in self.rows:
@@ -1275,7 +1256,7 @@ class TimeBudgetDialog(QDialog):
 
 
 class DeckOverridesPage(QWidget):
-    """What one deck uses in place of the shared settings.
+    """The days of the week one deck is studied on.
 
     Shown in place of the deck list, and read back into the dialog when it
     is closed; nothing is saved until the dialog itself is accepted.
@@ -1286,108 +1267,21 @@ class DeckOverridesPage(QWidget):
         parent: TimeBudgetDialog,
         deck_name: str,
         overrides: DeckOverrides,
-        shared: TimeBudgetSettings,
         on_back: Callable[[], None],
     ) -> None:
         super().__init__(parent)
-        self.shared = shared
-        self.unknown = overrides.unknown
+        self.overrides = overrides
 
-        # The settings outgrow a dialog sized for the deck list, so they
-        # scroll and Back stays in view.
         layout = QVBoxLayout(self)
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        content = QWidget()
-        inner = QVBoxLayout(content)
         heading = QLabel(tr.qt_misc_time_budget_overrides_for(deck=deck_name))
         font = heading.font()
         font.setBold(True)
         heading.setFont(font)
         heading.setWordWrap(True)
-        inner.addWidget(heading)
-        intro = QLabel(tr.qt_misc_time_budget_overrides_intro())
-        intro.setWordWrap(True)
-        inner.addWidget(intro)
+        layout.addWidget(heading)
 
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
-        max_passes = overrides.max_passes_per_card
-        self.max_reviews = ReviewCapSpinBox(
-            shared.max_passes_per_card if max_passes is None else max_passes
-        )
-        self.override_max_reviews = self._override_row(
-            form,
-            tr.qt_misc_time_budget_max_reviews(),
-            tr.qt_misc_time_budget_help_max_reviews(),
-            max_passes is not None,
-            self.max_reviews,
-        )
-        self.override_min_dr, self.min_dr = self._number(
-            form,
-            tr.qt_misc_time_budget_min_dr(),
-            tr.qt_misc_time_budget_help_min_dr(),
-            overrides.min_dr,
-            shared.min_dr,
-            1,
-            99,
-            "%",
-        )
-        self.override_max_dr, self.max_dr = self._number(
-            form,
-            tr.qt_misc_time_budget_max_dr(),
-            tr.qt_misc_time_budget_help_max_dr(),
-            overrides.max_dr,
-            shared.max_dr,
-            1,
-            100,
-            "%",
-        )
-        self.override_ideal_min, self.ideal_min = self._number(
-            form,
-            tr.qt_misc_time_budget_ideal_min(),
-            tr.qt_misc_time_budget_help_ideal_min(),
-            overrides.ideal_min,
-            shared.ideal_min,
-            1,
-            99,
-            "%",
-        )
-        self.override_ideal_max, self.ideal_max = self._number(
-            form,
-            tr.qt_misc_time_budget_ideal_max(),
-            tr.qt_misc_time_budget_help_ideal_max(),
-            overrides.ideal_max,
-            shared.ideal_max,
-            1,
-            100,
-            "%",
-        )
-
-        # an order of its own: drag to reorder, as in the shared settings
-        self.override_order = QCheckBox(tr.qt_misc_time_budget_order(), self)
-        self.override_order.setChecked(overrides.order is not None)
-        self.order = QListWidget(self)
-        self.order.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
-        self.order.setDefaultDropAction(Qt.DropAction.MoveAction)
-        for group in complete_order(overrides.order or shared.order):
-            item = QListWidgetItem(group_label(group))
-            item.setData(Qt.ItemDataRole.UserRole, group)
-            self.order.addItem(item)
-        row_height = self.order.sizeHintForRow(0)
-        self.order.setFixedHeight(row_height * self.order.count() + 6)
-        self.order.setFixedWidth(self.order.sizeHintForColumn(0) + 40)
-        order_help = tr.qt_misc_time_budget_order_help()
-        self.override_order.setToolTip(order_help)
-        self.order.setToolTip(order_help)
-        self.order.setEnabled(self.override_order.isChecked())
-        qconnect(self.override_order.toggled, self.order.setEnabled)
-        form.addRow(self.override_order, self.order)
-        drag_hint = QLabel(tr.qt_misc_time_budget_order_drag())
-        drag_hint.setEnabled(False)
-        form.addRow("", drag_hint)
-
         # the days the deck is studied on; no cards on the others, unless the
         # user continues
         days = QWidget(self)
@@ -1409,10 +1303,8 @@ class DeckOverridesPage(QWidget):
         for widget in (days_label, *self.weekdays):
             widget.setToolTip(tr.qt_misc_time_budget_help_weekdays())
         form.addRow(days_label, days)
-        inner.addLayout(form)
-        inner.addStretch(1)
-        scroll.setWidget(content)
-        layout.addWidget(scroll)
+        layout.addLayout(form)
+        layout.addStretch(1)
 
         buttons = QDialogButtonBox()
         back = buttons.addButton(
@@ -1423,101 +1315,11 @@ class DeckOverridesPage(QWidget):
         qconnect(back.clicked, on_back)
         layout.addWidget(buttons)
 
-    def _number(
-        self,
-        form: QFormLayout,
-        label: str,
-        help_text: str,
-        value: int | None,
-        shared_value: int,
-        minimum: int,
-        maximum: int,
-        suffix: str = "",
-    ) -> tuple[QCheckBox, QSpinBox]:
-        """A setting the deck may override, shown with the shared value
-        until it does."""
-        spin = NumberSpinBox(self)
-        spin.setRange(minimum, maximum)
-        spin.setValue(
-            max(minimum, min(maximum, shared_value if value is None else value))
-        )
-        if suffix:
-            spin.setSuffix(suffix)
-        box = self._override_row(form, label, help_text, value is not None, spin)
-        return (box, spin)
-
-    def _override_row(
-        self,
-        form: QFormLayout,
-        label: str,
-        help_text: str,
-        overridden: bool,
-        spin: QSpinBox,
-    ) -> QCheckBox:
-        box = QCheckBox(label, self)
-        box.setChecked(overridden)
-        spin.setEnabled(overridden)
-        qconnect(box.toggled, spin.setEnabled)
-        for widget in (box, spin):
-            widget.setToolTip(help_text)
-        form.addRow(box, spin)
-        return box
-
-    def selected_order(self) -> list[str]:
-        return complete_order(
-            [
-                item.data(Qt.ItemDataRole.UserRole)
-                for row in range(self.order.count())
-                if (item := self.order.item(row)) is not None
-            ]
-        )
-
-    def overrides_from_page(self) -> DeckOverrides | None:
-        """The chosen overrides, or None (after warning) if invalid."""
-
-        def value(box: QCheckBox, spin: QSpinBox, shared: int) -> int:
-            """The end of a band as it will apply: the deck's own, or the
-            shared one it still follows."""
-            return spin.value() if box.isChecked() else shared
-
-        for low, high, message in (
-            (
-                value(self.override_min_dr, self.min_dr, self.shared.min_dr),
-                value(self.override_max_dr, self.max_dr, self.shared.max_dr),
-                tr.qt_misc_time_budget_min_above_max(),
-            ),
-            (
-                value(self.override_ideal_min, self.ideal_min, self.shared.ideal_min),
-                value(self.override_ideal_max, self.ideal_max, self.shared.ideal_max),
-                tr.qt_misc_time_budget_ideal_min_above_max(),
-            ),
-        ):
-            if low > high:
-                showWarning(message, parent=self)
-                return None
-        return DeckOverrides(
-            max_passes_per_card=(
-                self.max_reviews.cap()
-                if self.override_max_reviews.isChecked()
-                else None
-            ),
-            min_dr=self.min_dr.value() if self.override_min_dr.isChecked() else None,
-            max_dr=self.max_dr.value() if self.override_max_dr.isChecked() else None,
-            ideal_min=(
-                self.ideal_min.value() if self.override_ideal_min.isChecked() else None
-            ),
-            ideal_max=(
-                self.ideal_max.value() if self.override_ideal_max.isChecked() else None
-            ),
-            order=self.selected_order() if self.override_order.isChecked() else None,
-            weekdays=(
-                None
-                if all(day.isChecked() for day in self.weekdays)
-                else [day.isChecked() for day in self.weekdays]
-            ),
-            # keys a newer version of the fork set, which this page does not show
-            unknown=dict(self.unknown),
-        )
+    def overrides_from_page(self) -> DeckOverrides:
+        """The deck's overrides with the chosen days. The others, which the
+        mobile apps can set, are kept."""
+        days = [day.isChecked() for day in self.weekdays]
+        return replace(self.overrides, weekdays=None if all(days) else days)
 
 
 def open_time_budget_dialog(mw: aqt.main.AnkiQt) -> None:
