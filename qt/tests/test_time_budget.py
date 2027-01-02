@@ -402,6 +402,35 @@ def _saved(dialog) -> dict[str, DeckNewLimit]:
     return {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
 
 
+def test_the_arrows_change_a_number_without_highlighting_it(dialog) -> None:
+    from PyQt6.QtTest import QTest
+
+    from aqt.qt import QStyle, QStyleOptionSpinBox, Qt
+
+    row = _row_of(dialog, "Other")
+    dialog.rows[1].method.set_by_time(True)
+    minutes = dialog.rows[1].minutes
+    limit = dialog.limit_cells[row].spin
+    for spin in (minutes, limit):
+        option = QStyleOptionSpinBox()
+        spin.initStyleOption(option)
+        arrow = spin.style().subControlRect(
+            QStyle.ComplexControl.CC_SpinBox,
+            option,
+            QStyle.SubControl.SC_SpinBoxUp,
+            spin,
+        )
+        before = spin.value()
+        QTest.mouseClick(spin, Qt.MouseButton.LeftButton, pos=arrow.center())
+        assert spin.value() == before + 1
+        assert not spin.lineEdit().hasSelectedText()
+
+    dialog.rows[1].method.set_by_time(False)
+    retention = dialog.retentions[row].spin
+    retention.stepBy(-1)
+    assert not retention.lineEdit().hasSelectedText()
+
+
 def test_limits_are_only_saved_with_the_dialog(dialog) -> None:
     dialog.arrows["Languages"].click()
     parent = dialog.limit_cells[_row_of(dialog, "Languages")]

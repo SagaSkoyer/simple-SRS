@@ -456,7 +456,16 @@ def remaining_for_deck(col: Collection, deck_id: DeckId) -> int | None:
     return None
 
 
-class LimitSpinBox(QSpinBox):
+class NumberSpinBox(QSpinBox):
+    """Its arrows change the number without highlighting it."""
+
+    def stepBy(self, steps: int) -> None:
+        super().stepBy(steps)
+        if (line_edit := self.lineEdit()) is not None:
+            line_edit.deselect()
+
+
+class LimitSpinBox(NumberSpinBox):
     """A number field in the deck table."""
 
     clicked = pyqtSignal()
@@ -475,7 +484,7 @@ class LimitSpinBox(QSpinBox):
             event.ignore()
 
 
-class ReviewCapSpinBox(QSpinBox):
+class ReviewCapSpinBox(NumberSpinBox):
     """A limit on a card's reviews per day. Below 1 it shows ∞, which is none."""
 
     def __init__(self, cap: int) -> None:
@@ -936,7 +945,7 @@ class TimeBudgetDialog(QDialog):
     def _spin(
         self, minimum: int, maximum: int, value: int, suffix: str = ""
     ) -> QSpinBox:
-        spin = QSpinBox(self)
+        spin = NumberSpinBox(self)
         spin.setRange(minimum, maximum)
         spin.setValue(max(minimum, min(maximum, value)))
         if suffix:
@@ -1460,7 +1469,7 @@ class DeckOverridesPage(QWidget):
     ) -> tuple[QCheckBox, QSpinBox]:
         """A setting the deck may override, shown with the shared value
         until it does."""
-        spin = QSpinBox(self)
+        spin = NumberSpinBox(self)
         spin.setRange(minimum, maximum)
         spin.setValue(
             max(minimum, min(maximum, shared_value if value is None else value))
