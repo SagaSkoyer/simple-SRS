@@ -15,9 +15,11 @@ that, the app has:
 - **Onboarding**: the desktop's first-use questions, without AnkiConnect, once the deck list is first
   shown (and after the first sync, if logging in, without asking whether you have used Anki). They are skipped if the collection was already
   set up on another device, and can be answered again from the deck list's menu.
-- **RWKV Time Budgets** in the deck list's menu (⋮) and in each deck's long-press menu: minutes
-  per day for each top-level deck, new cards per day for each deck and subdeck, and, under advanced settings, max correct reviews per card per day,
-  minimum/maximum DR and the card order. The settings are stored in the collection (config key
+- **Deck Review Options** in the deck list's menu (⋮) and in each deck's long-press menu, as on the
+  desktop: for each top-level deck, whether it is studied for a time or by its desired retention,
+  with that study target; new cards per day for each deck and subdeck; and the card order. Under
+  advanced settings are the limits on passes and on total reviews per card per day, and the
+  minimum/maximum and ideal DR. The settings are stored in the collection (config key
   `rwkvTimeBudget`), so they sync through AnkiWeb with the desktop app.
 - **Deck list**: decks with a budget show the minutes left instead of the due counts, and 0 min
   once nothing is left today (worked out in the background, as on the desktop).
@@ -31,9 +33,6 @@ that, the app has:
 - **R% while reviewing**: "Display R% on card while reviewing" in Simple SRS Options, off by default,
   shows each card's predicted recall ("new" for new cards): above the answer buttons in the new study
   screen, and next to the card counts in the classic one. Synced as the config key `showRetrievability`.
-- **Monthly FSRS optimization**: once a month, the deck list offers to optimize all presets (without
-  rescheduling), or to snooze until next month. Both are stored in the collection (config keys
-  `lastFsrsOptimize` and `fsrsOptimizeSnoozedMonth`), so an answer on one device counts for all.
 - **Study screen**: "Time left" and "Cards to study" instead of new/learning/review counts.
 - **Reviewer**: the next batch of cards is scored while a question is shown, in both the classic
   and the new study screen.
@@ -52,9 +51,8 @@ as on the desktop. It is not synced: each device replays its review log once.
 | File | Role |
 | --- | --- |
 | `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/` | Settings, the dialog, status helpers |
-| `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/Onboarding.kt`, `OnboardingDialog.kt` | First-use questions |
-| `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/MonthlyOptimize.kt` | Monthly FSRS optimization |
-| `AnkiDroid/src/main/res/values/time_budget.xml`, `onboarding.xml`, `monthly_optimize.xml` | Strings (English) |
+| `AnkiDroid/src/main/java/com/ichi2/anki/timebudget/Onboarding.kt`, `OnboardingDialog.kt`, `OnboardingPrompt.kt` | First-use questions |
+| `AnkiDroid/src/main/res/values/time_budget.xml`, `onboarding.xml` | Strings (English) |
 | `deckpicker/DisplayDeckNode.kt`, `deckpicker/DeckPickerViewModel.kt`, `widgets/DeckAdapter.kt` | Deck list |
 | `DeckPicker.kt`, `dialogs/DeckPickerContextMenu.kt`, `contextmenu/DeckPickerMenuContentProvider.kt`, `res/menu*/deck_picker.xml` | Menu entries |
 | `StudyOptionsViewModel.kt`, `StudyOptionsFragment.kt` | Study screen |

@@ -268,3 +268,24 @@ extension Backend {
         return .object(strings.mapValues { .string($0) })
     }
 }
+
+extension Backend {
+    /// A request to save a deck's options as they are.
+    func unchangedDeckConfigs(deck id: Int64) throws -> Anki_DeckConfig_UpdateDeckConfigsRequest {
+        let current = try getDeckConfigsForUpdate(.with { $0.did = id })
+        var limits = current.currentDeck.limits
+        // limits of a past day would otherwise be applied to today
+        if !limits.newTodayActive { limits.clearNewToday() }
+        if !limits.reviewTodayActive { limits.clearReviewToday() }
+        return .with {
+            $0.targetDeckID = id
+            $0.configs = current.allConfig.map(\.config).filter { $0.id == current.currentDeck.configID }
+            $0.cardStateCustomizer = current.cardStateCustomizer
+            $0.limits = limits
+            $0.newCardsIgnoreReviewLimit = current.newCardsIgnoreReviewLimit
+            $0.applyAllParentLimits = current.applyAllParentLimits
+            $0.fsrs = current.fsrs
+            $0.fsrsHealthCheck = current.fsrsHealthCheck
+        }
+    }
+}

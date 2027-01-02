@@ -197,8 +197,8 @@ import com.ichi2.anki.study.currentDeckStudyState
 import com.ichi2.anki.sync.MeteredSyncPermission
 import com.ichi2.anki.sync.MeteredSyncPolicy
 import com.ichi2.anki.sync.launchCatchingRequiringOneWaySyncDiscardUndo
-import com.ichi2.anki.timebudget.MonthlyOptimizeReminder
 import com.ichi2.anki.timebudget.OnboardingDialog
+import com.ichi2.anki.timebudget.OnboardingPrompt
 import com.ichi2.anki.timebudget.showRwkvOptionsDialog
 import com.ichi2.anki.timebudget.showTimeBudgetDialog
 import com.ichi2.anki.ui.BottomFadeFrameLayout
@@ -676,7 +676,6 @@ open class DeckPicker :
                 onBackPressedDispatcher.onBackPressed()
             }
         }
-        monthlyOptimize.register()
         setFragmentResultListener(OnboardingDialog.REQUEST_KEY) { _, _ ->
             fragment?.refreshInterface()
             updateDeckList()
@@ -1651,7 +1650,7 @@ open class DeckPicker :
         ExportDialogFragment.newInstance().show(supportFragmentManager, "exportDialog")
     }
 
-    private val monthlyOptimize = MonthlyOptimizeReminder(this)
+    private val onboardingPrompt = OnboardingPrompt(this)
 
     private fun processReviewResults(resultCode: Int) {
         if (resultCode == AbstractFlashcardViewer.RESULT_NO_MORE_CARDS) {
@@ -1679,7 +1678,7 @@ open class DeckPicker :
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        monthlyOptimize.onWindowFocusChanged(hasFocus)
+        onboardingPrompt.onWindowFocusChanged(hasFocus)
     }
 
     override fun onResumeFragments() {
@@ -1985,7 +1984,7 @@ open class DeckPicker :
             if (!automaticSync()) {
                 BackupPromptDialog.showIfAvailable(this@DeckPicker)
             }
-            monthlyOptimize.onStartupFinished()
+            onboardingPrompt.onStartupFinished()
         }
     }
 

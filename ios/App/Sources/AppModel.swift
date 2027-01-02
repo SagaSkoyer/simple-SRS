@@ -33,7 +33,6 @@ final class AppModel {
     let settings = AppSettings()
     let folder: CollectionFolder
     private var cancelled = false
-    private var askedToOptimize = false
     private var lastSync: Date?
     private var refreshCount = 0
 
@@ -275,8 +274,6 @@ final class AppModel {
         do {
             if try await core.background({ try $0.needsOnboarding() }) {
                 showsOnboarding = true
-            } else {
-                try await askToOptimize()
             }
         } catch {
             show(error)
@@ -290,35 +287,6 @@ final class AppModel {
             showsOnboarding = false
         } catch {
             showsOnboarding = false
-            show(error)
-        }
-        await refresh()
-    }
-
-    /// Once per start, as long as it is not answered for this month.
-    private func askToOptimize() async throws {
-        guard !askedToOptimize, try await core.background({ try $0.isOptimizationDue() }) else {
-            return
-        }
-        askedToOptimize = true
-        let optimizes = await Dialog.ask(
-            title: tr.qtMiscMonthlyOptimizeTitle(), tr.qtMiscMonthlyOptimizeMessage(),
-            [
-                .init(title: tr.qtMiscMonthlyOptimizeOptimize(), answer: true),
-                .init(title: tr.qtMiscMonthlyOptimizeSnooze(), style: .cancel, answer: false),
-            ])
-        switch optimizes {
-        case true?: await optimize()
-        case false?: await change { try $0.snoozeOptimization() }
-        case nil: break
-        }
-    }
-
-    private func optimize() async {
-        do {
-            try await withProgress(tr.qtMiscMonthlyOptimizeTitle()) { try $0.optimizeAllPresets() }
-            show(tr.qtMiscMonthlyOptimizeDone())
-        } catch {
             show(error)
         }
         await refresh()

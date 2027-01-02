@@ -165,33 +165,4 @@ final class SettingsTests: CollectionTestCase {
         let page = try backend.onboardingPage(theme: PageTheme(night: false))
         XCTAssertFalse(page.contains("</script><b>"))
     }
-
-    func testOptimizationIsAskedForOncePerMonthAfterReviews() throws {
-        XCTAssertFalse(try backend.isOptimizationDue())
-        try addNote(["a", "b"])
-        _ = try backend.answer(nextCard(), .good, milliseconds: 1000)
-        XCTAssertTrue(try backend.isOptimizationDue())
-
-        try backend.snoozeOptimization()
-        XCTAssertFalse(try backend.isOptimizationDue())
-    }
-
-    func testOptimizingAllPresetsCountsAsThisMonths() throws {
-        try addNote(["a", "b"])
-        _ = try backend.answer(nextCard(), .good, milliseconds: 1000)
-        try backend.optimizeAllPresets()
-        XCTAssertFalse(try backend.isOptimizationDue())
-    }
-
-    func testMonthIsThatOfTheStudyDay() {
-        // the study day ending at 4:00 on March 1 began in February
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        let end = calendar.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 4))!
-        let nextDayAt = Int64(end.timeIntervalSince1970)
-        XCTAssertEqual(
-            MonthlyOptimize.month(nextDayAt: nextDayAt, daysAgo: 0, calendar: calendar), "2026-02")
-        XCTAssertEqual(
-            MonthlyOptimize.month(nextDayAt: nextDayAt, daysAgo: 28, calendar: calendar), "2026-01")
-    }
 }

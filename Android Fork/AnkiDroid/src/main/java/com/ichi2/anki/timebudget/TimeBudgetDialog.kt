@@ -7,16 +7,20 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
+import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.FragmentActivity
+import com.ichi2.anki.CollectionManager.TR
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.CommonString
 import com.ichi2.anki.R
@@ -36,7 +40,8 @@ import com.ichi2.anki.observability.undoableOp
 fun FragmentActivity.showTimeBudgetDialog(onSaved: () -> Unit) {
     launchCatchingTask {
         val (settings, limits) = withCol { loadTimeBudgetSettings() to newCardLimits() }
-        TimeBudgetDialog(this@showTimeBudgetDialog, settings, limits) { updated ->
+        val setup = withCol { loadStudySetup() }
+        TimeBudgetDialog(this@showTimeBudgetDialog, settings, setup, limits) { updated ->
             launchCatchingTask {
                 withCol { saveTimeBudgetSettings(updated) }
                 onSaved()
@@ -45,22 +50,29 @@ fun FragmentActivity.showTimeBudgetDialog(onSaved: () -> Unit) {
     }
 }
 
-/** The widgets of one deck's row, which the cog and the Enabled tickbox both update. */
+/** Whether a deck is studied for a time or by its desired retention, in the order listed. */
+private const val METHOD_TIME = 0
+private const val METHOD_RETENTION = 1
+
+/** The widgets of one top-level deck, which its method and its overrides both update. */
 private class DeckRowViews(
-    val enabled: CheckBox,
-    val minutesLabel: TextView,
+    val method: Spinner,
     val minutes: EditText,
+    val minutesUnit: TextView,
     /** Shown in the minutes column instead when a week of times is set. */
     val minutesRange: TextView,
     val cog: ImageButton,
-)
+) {
+    val byTime: Boolean
+        get() = method.selectedItemPosition == METHOD_TIME
+}
 
 /** The widgets that show one deck's new card limit, for top-level decks and subdecks alike. */
 private class NewLimitViews(
     /** The whole of a subdeck's row, or the block of a top-level deck. */
     val row: View,
-    /** The deck's name, faded with its top-level deck. Null for that deck itself. */
-    val name: View?,
+    /** The deck's desired retention, shown while it isn't studied for a time. */
+    val retention: TextView,
     val value: Button,
     val note: TextView,
     /** Shows and hides the subdecks. Null for a deck without any. */
@@ -70,6 +82,7 @@ private class NewLimitViews(
 private class TimeBudgetDialog(
     private val context: FragmentActivity,
     private val settings: TimeBudgetSettings,
+    private val setup: StudySetup,
     private var limits: List<DeckNewLimit>,
     private val onSave: (TimeBudgetSettings) -> Unit,
 ) {
@@ -84,6 +97,7 @@ private class TimeBudgetDialog(
     private lateinit var advanced: LinearLayout
     private lateinit var advancedToggle: TextView
     private lateinit var maxReviews: EditText
+    private lateinit var maxTotalReviews: EditText
     private lateinit var minDr: EditText
     private lateinit var maxDr: EditText
     private lateinit var idealMin: EditText
@@ -130,12 +144,22 @@ private class TimeBudgetDialog(
         if (decks.isEmpty()) {
             content.addView(context.paragraph(context.getString(R.string.time_budget_no_decks)))
         }
+        content.addView(
+            context.paragraph(context.getString(R.string.time_budget_order)).apply {
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            },
+        )
+        content.addView(context.helpText(R.string.time_budget_order_help))
+        orderList = context.column()
+        content.addView(orderList)
+        fillOrderList(context, orderList, order) { renderOrder() }
+
         val parents = limits.flatMap { it.parentNames }.toSet()
         for (deck in limits) {
             val hasSubdecks = deck.name in parents
             content.addView(
                 if (deck.parentNames.isEmpty()) {
-                    deckBlock(deck, settings.decks[deck.deckId], hasSubdecks)
+                    deckBlock(deck, budgetOf(deck.deckId), hasSubdecks)
                 } else {
                     subdeckRow(deck, hasSubdecks)
                 },
@@ -159,8 +183,8 @@ private class TimeBudgetDialog(
         content.addView(advancedToggle)
 
         advanced = context.column()
-        advanced.addView(context.paragraph(context.getString(R.string.time_budget_advanced_intro)))
         maxReviews = context.reviewCapField(settings.maxPassesPerCard)
+        maxTotalReviews = context.reviewCapField(settings.maxTotalReviewsPerCard)
         minDr = context.numberField(settings.minDr)
         maxDr = context.numberField(settings.maxDr)
         advanced.addView(
@@ -170,6 +194,12 @@ private class TimeBudgetDialog(
                 maxReviews,
             ),
         )
+        advanced.addView(
+            context.labelledField(TR.qtMiscTimeBudgetMaxTotalReviews(), null, maxTotalReviews),
+        )
+        advanced.addView(context.paragraph(TR.qtMiscTimeBudgetHelpMaxTotalReviews()).apply { alpha = HELP_ALPHA })
+        // the two above apply to every deck, whatever its method
+        advanced.addView(context.paragraph(TR.qtMiscTimeBudgetAdvancedIntro()))
         advanced.addView(
             context.labelledField(context.getString(R.string.time_budget_min_dr), R.string.time_budget_help_min_dr, minDr),
         )
@@ -192,23 +222,16 @@ private class TimeBudgetDialog(
                 idealMax,
             ),
         )
-        advanced.addView(
-            context.paragraph(context.getString(R.string.time_budget_order)).apply {
-                setPadding(0, padding, 0, 0)
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-            },
-        )
-        advanced.addView(context.helpText(R.string.time_budget_order_help))
-        orderList = context.column()
-        advanced.addView(orderList)
-        fillOrderList(context, orderList, order) { renderOrder() }
         content.addView(advanced)
         setAdvancedVisible(false)
 
         return ScrollView(context).apply { addView(content) }
     }
 
-    /** A top-level deck: its name, with its time and its new card limit on lines below. */
+    /** The deck's own budget, or the default one if there is one. */
+    private fun budgetOf(did: DeckId): DeckBudget? = settings.decks[did] ?: setup.defaultMinutes?.let { DeckBudget(minutes = it) }
+
+    /** A top-level deck: its name, with its method, study target and new card limit below. */
     private fun deckBlock(
         limit: DeckNewLimit,
         deck: DeckBudget?,
@@ -219,40 +242,75 @@ private class TimeBudgetDialog(
         val block = context.column()
         val row = context.row()
         val arrow = if (hasSubdecks) subdecksButton(limit) else null
-        val enabled =
-            CheckBox(context).apply {
-                text = name
-                isChecked = deck != null && deck.enabled
-                contentDescription = context.getString(R.string.time_budget_enabled) + ": " + name
+        val method =
+            Spinner(context).apply {
+                adapter =
+                    ArrayAdapter(
+                        context,
+                        android.R.layout.simple_spinner_item,
+                        listOf(TR.qtMiscTimeBudgetMethodTime(), TR.qtMiscTimeBudgetMethodRetention()),
+                    ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                setSelection(if (deck != null && deck.enabled) METHOD_TIME else METHOD_RETENTION)
+                contentDescription = TR.qtMiscTimeBudgetMethod() + ": " + name
             }
         val minutes =
             context.numberField((deck ?: DeckBudget()).minutes).apply {
                 contentDescription = context.getString(R.string.time_budget_minutes) + ": " + name
             }
-        val minutesLabel = context.helpText(R.string.time_budget_minutes)
-        val minutesRange = context.paragraph("").apply { alpha = FADED_ALPHA }
+        val minutesUnit = context.paragraph("")
+        minutes.doOnTextChanged { _, _, _, _ -> showUnit(minutes, minutesUnit) }
+        showUnit(minutes, minutesUnit)
+        val minutesRange = context.paragraph("")
+        val retention = retentionText(limit)
         val cog =
             context.iconButton(
                 R.drawable.ic_settings_black,
                 context.getString(R.string.time_budget_overrides_open, name),
             ) { showOverrides(did, name) }
 
-        rows[did] = DeckRowViews(enabled, minutesLabel, minutes, minutesRange, cog)
-        enabled.setOnCheckedChangeListener { _, _ -> updateRow(did) }
+        rows[did] = DeckRowViews(method, minutes, minutesUnit, minutesRange, cog)
+        method.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long,
+                ) = updateRow(did)
 
-        row.addView(enabled, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+
+        row.addView(
+            context.paragraph(name).apply { setTypeface(typeface, android.graphics.Typeface.BOLD) },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+        )
         row.addView(cog, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         if (arrow != null) {
             row.addView(arrow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         block.addView(row)
 
-        val minutesRow = context.row()
-        minutesRow.setPaddingRelative(indent(1), 0, 0, 0)
-        minutesRow.addView(minutesLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        minutesRow.addView(minutes, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
-        minutesRow.addView(minutesRange, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        block.addView(minutesRow)
+        val methodRow = context.row()
+        methodRow.setPaddingRelative(indent(1), 0, 0, 0)
+        methodRow.addView(
+            context.paragraph(TR.qtMiscTimeBudgetMethod()).apply { alpha = HELP_ALPHA },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+        )
+        methodRow.addView(method, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        block.addView(methodRow)
+
+        val targetRow = context.row()
+        targetRow.setPaddingRelative(indent(1), 0, 0, 0)
+        targetRow.addView(
+            context.paragraph(TR.qtMiscTimeBudgetConfiguration()).apply { alpha = HELP_ALPHA },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+        )
+        targetRow.addView(minutes, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
+        targetRow.addView(minutesUnit, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        targetRow.addView(minutesRange, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        targetRow.addView(retention, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        block.addView(targetRow)
 
         val value = limitButton(limit)
         val note = context.paragraph("").apply { gravity = Gravity.END }
@@ -265,7 +323,7 @@ private class TimeBudgetDialog(
         limitRow.addView(value, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
         block.addView(limitRow)
         block.addView(note)
-        limitViews[did] = NewLimitViews(row = block, name = null, value = value, note = note, arrow = arrow)
+        limitViews[did] = NewLimitViews(row = block, retention = retention, value = value, note = note, arrow = arrow)
         return block
     }
 
@@ -278,6 +336,7 @@ private class TimeBudgetDialog(
         val row = context.row()
         block.setPaddingRelative(indent(limit.parentNames.size + 1), 0, 0, 0)
         val name = context.paragraph(limit.basename)
+        val retention = retentionText(limit).apply { setPaddingRelative(0, 0, padding / 2, 0) }
         val arrow = if (hasSubdecks) subdecksButton(limit) else null
         val value = limitButton(limit)
         val note = context.paragraph("").apply { gravity = Gravity.END }
@@ -285,11 +344,22 @@ private class TimeBudgetDialog(
         if (arrow != null) {
             row.addView(arrow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
+        row.addView(retention, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         row.addView(value, LinearLayout.LayoutParams(context.numberFieldWidth, WRAP_CONTENT))
         block.addView(row)
         block.addView(note)
-        limitViews[limit.deckId] = NewLimitViews(row = block, name = name, value = value, note = note, arrow = arrow)
+        limitViews[limit.deckId] = NewLimitViews(row = block, retention = retention, value = value, note = note, arrow = arrow)
         return block
+    }
+
+    private fun retentionText(limit: DeckNewLimit) =
+        context.paragraph(TR.qtMiscTimeBudgetConfigurationRetention(limit.retention.toString()))
+
+    private fun showUnit(
+        minutes: EditText,
+        unit: TextView,
+    ) {
+        unit.text = TR.qtMiscTimeBudgetConfigurationMinutes(minutes.intOr(DEFAULT_MINUTES, 1, MAX_MINUTES))
     }
 
     private fun indent(level: Int) = (INDENT_DP * level).dp.toPx(context)
@@ -394,37 +464,34 @@ private class TimeBudgetDialog(
     }
 
     /**
-     * Fades a deck that is not enabled and hides its settings, and shows its time as a range
-     * when a week of times replaces the single daily one.
+     * Shows a deck's time, or its desired retention and those of its subdecks, depending on its
+     * method. The time is shown as a range when a week of times replaces the single daily one.
      */
     private fun updateRow(did: DeckId) {
         val row = rows.getValue(did)
-        val checked = row.enabled.isChecked
+        val byTime = row.byTime
         val span = overrides.getValue(did).minutesRange()
-        // unticked rows are faded, and time only applies to enabled decks
-        val alpha = if (checked) 1f else DISABLED_ROW_ALPHA
-        row.enabled.alpha = alpha
         val name = decks.first { it.first == did }.second
         for (limit in limits) {
-            if (limit.parentNames.firstOrNull() == name) {
-                limitViews.getValue(limit.deckId).name?.alpha = alpha
+            if (limit.name == name || limit.parentNames.firstOrNull() == name) {
+                limitViews.getValue(limit.deckId).retention.isVisible = !byTime
             }
         }
-        row.minutesLabel.isVisible = checked
-        row.minutes.isVisible = checked && span == null
-        row.minutesRange.isVisible = checked && span != null
+        row.minutes.isVisible = byTime && span == null
+        row.minutesUnit.isVisible = byTime && span == null
+        row.minutesRange.isVisible = byTime && span != null
         if (span != null) {
             val (low, high) = span
             row.minutesRange.text =
                 if (low == high) {
-                    low.toString()
+                    "$low ${TR.qtMiscTimeBudgetConfigurationMinutes(low)}"
                 } else {
-                    context.getString(R.string.time_budget_minutes_range, low, high)
+                    TR.qtMiscTimeBudgetConfigurationRange(low.toString(), high.toString())
                 }
         }
-        // overrides only apply to a deck with a budget, so the cog goes with the rest of the
-        // row's settings, and only stands out for a deck that overrides something
-        row.cog.isVisible = checked
+        // overrides only apply to a deck with a budget, so the cog goes with the time, and only
+        // stands out for a deck that overrides something
+        row.cog.isVisible = byTime
         row.cog.alpha = if (overrides.getValue(did).anySet()) 1f else FADED_ALPHA
     }
 
@@ -435,6 +502,7 @@ private class TimeBudgetDialog(
     private fun sharedFromDialog() =
         TimeBudgetSettings(
             maxPassesPerCard = maxReviews.intOr(NO_REVIEW_CAP, 1, MAX_REVIEWS_LIMIT),
+            maxTotalReviewsPerCard = maxTotalReviews.intOr(NO_REVIEW_CAP, 1, MAX_REVIEWS_LIMIT),
             minDr = minDr.intOr(settings.minDr, 1, MIN_DR_LIMIT),
             maxDr = maxDr.intOr(settings.maxDr, 1, MAX_DR_LIMIT),
             idealMin = idealMin.intOr(settings.idealMin, 1, IDEAL_MIN_LIMIT),
@@ -480,7 +548,7 @@ private class TimeBudgetDialog(
         val updatedDecks = settings.decks.toMutableMap()
         for ((did, _) in decks) {
             val row = rows.getValue(did)
-            val enabled = row.enabled.isChecked
+            val enabled = row.byTime
             val minutes =
                 if (enabled && row.minutes.isVisible) {
                     row.minutes.intIn(context.getString(R.string.time_budget_minutes), 1, MAX_MINUTES) ?: return null
@@ -488,14 +556,18 @@ private class TimeBudgetDialog(
                     // hidden: keep what was there, if it was valid
                     minutesOf(did)
                 }
-            if (enabled || did in updatedDecks) {
-                updatedDecks[did] =
-                    DeckBudget(
-                        enabled = enabled,
-                        minutes = minutes,
-                        overrides = overrides.getValue(did),
-                    )
+            val budget =
+                DeckBudget(
+                    enabled = enabled,
+                    minutes = minutes,
+                    overrides = overrides.getValue(did),
+                )
+            if (did !in updatedDecks) {
+                // an untouched deck keeps following the default time
+                if (budget == (budgetOf(did) ?: DeckBudget(enabled = false))) continue
+                if (!enabled && setup.defaultMinutes == null) continue
             }
+            updatedDecks[did] = budget
         }
 
         fun advancedField(
@@ -510,6 +582,11 @@ private class TimeBudgetDialog(
         }
         val maxReviewsValue = maxReviews.reviewCap(context.getString(R.string.time_budget_max_reviews))
         if (maxReviewsValue == null) {
+            setAdvancedVisible(true)
+            return null
+        }
+        val maxTotalValue = maxTotalReviews.reviewCap(TR.qtMiscTimeBudgetMaxTotalReviews())
+        if (maxTotalValue == null) {
             setAdvancedVisible(true)
             return null
         }
@@ -555,6 +632,7 @@ private class TimeBudgetDialog(
         return TimeBudgetSettings(
             decks = updatedDecks,
             maxPassesPerCard = maxReviewsValue,
+            maxTotalReviewsPerCard = maxTotalValue,
             minDr = minDrValue,
             maxDr = maxDrValue,
             idealMin = idealMinValue,
