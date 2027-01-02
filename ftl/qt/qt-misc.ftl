@@ -93,7 +93,7 @@ qt-misc-time-budget-configuration-minutes =
         [one] min
        *[other] mins
     }
-# The least and most minutes of any day of the week, eg "0-3 mins".
+# Only used by the mobile apps. The least and most minutes of any day of the week, eg "0-3 mins".
 qt-misc-time-budget-configuration-range = { $min }-{ $max } mins
 # Shown after the desired retention (DR) of a deck without a time, eg "90% DR".
 qt-misc-time-budget-configuration-retention-unit = % DR
@@ -142,6 +142,10 @@ qt-misc-time-budget-overrides-for = Deck overrides: { $deck }
 qt-misc-time-budget-overrides-intro = Ticked settings replace the shared ones for this deck. The rest follow the shared settings.
 qt-misc-time-budget-overrides-open = Deck overrides for { $deck }
 qt-misc-time-budget-overrides-back = Back
+# Label of a checkbox for each day, Monday to Sunday.
+qt-misc-time-budget-weekdays = Days of the week
+qt-misc-time-budget-help-weekdays = The deck is studied for its daily time on the ticked days, and skipped on the others.
+# This and the next two are only used by the mobile apps.
 qt-misc-time-budget-weekday-minutes = Minutes per day per week
 qt-misc-time-budget-help-weekday-minutes = Set the time aside for each day of the week, in place of the deck's single daily time. Set a day to 0 to skip the deck that day.
 qt-misc-time-budget-minutes-range = { $min }-{ $max }

@@ -97,7 +97,7 @@ def test_deck_overrides_round_trip() -> None:
             min_dr=50,
             ideal_max=85,
             order=["new", "reReview", "firstReview"],
-            weekday_minutes=[13, 20, 20, 20, 20, 30, 30],
+            weekdays=[True, False, True, True, True, False, False],
         )
         save_settings(
             col, TimeBudgetSettings(decks={parent: DeckBudget(overrides=overrides)})
@@ -107,14 +107,11 @@ def test_deck_overrides_round_trip() -> None:
             "minDr": 50,
             "idealMax": 85,
             "order": ["new", "reReview", "firstReview"],
-            "weekdayMinutes": [13, 20, 20, 20, 20, 30, 30],
+            "weekdayMinutes": [30, 0, 30, 30, 30, 0, 0],
         }
         stored = load_settings(col).decks[parent].overrides
         assert stored == overrides
         assert stored.any_set()
-        # the main dialog shows the week as the range it covers
-        assert stored.minutes_range() == (13, 30)
-        assert DeckOverrides().minutes_range() is None
         # a partial order is filled out with the groups it leaves out
         assert DeckOverrides.from_json({"order": ["reReview"]}).order == [
             "reReview",
@@ -231,9 +228,7 @@ def test_a_day_with_zero_minutes_still_has_a_budget() -> None:
     col = _collection()
     try:
         deck = DeckId(col.decks.id("Skipped"))
-        budget = DeckBudget(
-            minutes=25, overrides=DeckOverrides(weekday_minutes=[0] * 7)
-        )
+        budget = DeckBudget(minutes=25, overrides=DeckOverrides(weekdays=[False] * 7))
         save_settings(col, TimeBudgetSettings(decks={deck: budget}))
         # listed with 0 min, rather than falling back to the due counts
         [status] = col.sched.time_budget_status()
@@ -518,10 +513,42 @@ def test_the_configuration_shows_the_time_or_the_desired_retention(dialog) -> No
     assert parent.minutes.text() == "1 min"
     assert retentions[0].isHidden() and retentions[child].isHidden()
 
-    week = [0, 3, 3, 3, 3, 3, 3]
-    dialog.overrides[parent.deck_id] = DeckOverrides(weekday_minutes=week)
-    dialog._update_row(0)
-    assert _plain(parent.minutes_range.text()) == "0-3 mins"
+
+def test_a_deck_is_studied_on_the_ticked_days(dialog) -> None:
+    row = dialog.rows[0]
+    row.method.set_by_time(True)
+    row.minutes.setValue(15)
+    dialog._show_overrides(0)
+    page = dialog.stack.currentWidget()
+    # every day, unless changed
+    assert page.overrides_from_page().weekdays is None
+    page.weekdays[0].click()
+    page.weekdays[6].click()
+    dialog._close_overrides(0)
+    # the time can still be changed in the list
+    assert row.minutes.isVisible()
+    row.minutes.setValue(20)
+    col = dialog.mw.col
+    dialog.accept()
+    stored = col.get_config("rwkvTimeBudget")["decks"][str(row.deck_id)]
+    assert stored["overrides"] == {"weekdayMinutes": [0, 20, 20, 20, 20, 20, 0]}
+
+
+@pytest.mark.parametrize(
+    ("week", "minutes", "weekdays"),
+    [
+        ([0, 15, 0, 15, 0, 0, 15], 15, [False, True, False, True, False, False, True]),
+        ([13, 20, 20, 20, 20, 30, 30], 30, None),
+        ([0] * 7, 25, [False] * 7),
+        ([0], 25, [False] + [True] * 6),
+        ("x", 25, None),
+    ],
+)
+def test_times_for_each_weekday_become_days(week, minutes, weekdays) -> None:
+    budget = DeckBudget.from_json(
+        {"enabled": True, "minutes": 25, "overrides": {"weekdayMinutes": week}}
+    )
+    assert (budget.minutes, budget.overrides.weekdays) == (minutes, weekdays)
 
 
 def test_no_limit_on_reviews_is_shown_as_infinity(dialog) -> None:

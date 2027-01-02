@@ -162,7 +162,6 @@ def page_state(col: Collection) -> dict[str, Any]:
     decks = []
     for did, name in top_level_decks(col):
         deck = settings.decks.get(did)
-        span = deck.overrides.minutes_range() if deck else None
         decks.append(
             {
                 "id": str(did),
@@ -170,12 +169,7 @@ def page_state(col: Collection) -> dict[str, Any]:
                 "enabled": suggest_all
                 or (deck.enabled if deck else setup.default_minutes is not None),
                 "minutes": deck.minutes if deck else default_minutes,
-                # a week of times, which is set elsewhere
-                "week": tr.qt_misc_time_budget_minutes_range(
-                    min=str(span[0]), max=str(span[1])
-                )
-                if span
-                else None,
+                "skipsDays": deck is not None and deck.overrides.weekdays is not None,
             }
         )
     return {

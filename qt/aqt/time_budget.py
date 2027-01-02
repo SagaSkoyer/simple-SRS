@@ -107,9 +107,9 @@ class DeckOverrides:
     ideal_max: int | None = None
     # which group of cards this deck shows first
     order: list[str] | None = None
-    # study time for each day of the week, Monday first, in place of the
-    # deck's single daily time
-    weekday_minutes: list[int] | None = None
+    # whether the deck is studied on each day of the week, Monday first; None
+    # is every day. Stored by DeckBudget, as the minutes of each day.
+    weekdays: list[bool] | None = None
     # keys a newer version of the fork wrote that this one does not know,
     # kept verbatim so saving here does not drop them
     unknown: dict[str, Any] = field(default_factory=dict)
@@ -126,7 +126,7 @@ class DeckOverrides:
                 self.ideal_min,
                 self.ideal_max,
                 self.order,
-                self.weekday_minutes,
+                self.weekdays,
             )
         )
 
@@ -138,13 +138,6 @@ class DeckOverrides:
             except (TypeError, ValueError):
                 return None
 
-        minutes = data.get("weekdayMinutes")
-        weekday_minutes = None
-        if isinstance(minutes, list):
-            try:
-                weekday_minutes = [int(value) for value in minutes[:WEEKDAYS]]
-            except (TypeError, ValueError):
-                weekday_minutes = None
         order = data.get("order")
         return cls(
             max_passes_per_card=number("dailyPassLimit"),
@@ -153,7 +146,6 @@ class DeckOverrides:
             ideal_min=number("idealMin"),
             ideal_max=number("idealMax"),
             order=complete_order(order) if isinstance(order, list) else None,
-            weekday_minutes=weekday_minutes,
             unknown={
                 key: value
                 for key, value in data.items()
@@ -173,17 +165,10 @@ class DeckOverrides:
             ("idealMin", self.ideal_min),
             ("idealMax", self.ideal_max),
             ("order", self.order),
-            ("weekdayMinutes", self.weekday_minutes),
         ):
             if value is not None:
                 out[key] = value
         return out
-
-    def minutes_range(self) -> tuple[int, int] | None:
-        """The least and most time any day of the week is given."""
-        if not self.weekday_minutes:
-            return None
-        return (min(self.weekday_minutes), max(self.weekday_minutes))
 
 
 @dataclass
@@ -191,6 +176,39 @@ class DeckBudget:
     enabled: bool = True
     minutes: int = DEFAULT_MINUTES
     overrides: DeckOverrides = field(default_factory=DeckOverrides)
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> DeckBudget:
+        overrides = data.get("overrides") or {}
+        budget = cls(
+            enabled=bool(data.get("enabled", True)),
+            minutes=int(data.get("minutes", DEFAULT_MINUTES)),
+            overrides=DeckOverrides.from_json(overrides),
+        )
+        try:
+            week = [int(value) for value in overrides.get("weekdayMinutes") or []]
+        except (TypeError, ValueError):
+            week = []
+        if week:
+            # days that are left out have the deck's single time
+            week = (week + [budget.minutes] * WEEKDAYS)[:WEEKDAYS]
+            # each day could have a time of its own before: the longest is kept
+            budget.minutes = max(week) or budget.minutes
+            if 0 in week:
+                budget.overrides.weekdays = [minutes > 0 for minutes in week]
+        return budget
+
+    def to_json(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"enabled": self.enabled, "minutes": self.minutes}
+        overrides = self.overrides.to_json()
+        if (weekdays := self.overrides.weekdays) is not None:
+            overrides["weekdayMinutes"] = [
+                self.minutes if studied else 0 for studied in weekdays
+            ]
+        # left out entirely when the deck follows every shared setting
+        if overrides:
+            out["overrides"] = overrides
+        return out
 
 
 @dataclass
@@ -216,11 +234,7 @@ class TimeBudgetSettings:
         decks: dict[DeckId, DeckBudget] = {}
         for deck_id, deck in (data.get("decks") or {}).items():
             try:
-                decks[DeckId(int(deck_id))] = DeckBudget(
-                    enabled=bool(deck.get("enabled", True)),
-                    minutes=int(deck.get("minutes", DEFAULT_MINUTES)),
-                    overrides=DeckOverrides.from_json(deck.get("overrides") or {}),
-                )
+                decks[DeckId(int(deck_id))] = DeckBudget.from_json(deck)
             except (AttributeError, TypeError, ValueError):
                 continue
         return cls(
@@ -239,15 +253,8 @@ class TimeBudgetSettings:
         )
 
     def to_json(self) -> dict[str, Any]:
-        def deck_json(deck: DeckBudget) -> dict[str, Any]:
-            out: dict[str, Any] = {"enabled": deck.enabled, "minutes": deck.minutes}
-            # left out entirely when the deck follows every shared setting
-            if overrides := deck.overrides.to_json():
-                out["overrides"] = overrides
-            return out
-
         return {
-            "decks": {str(did): deck_json(deck) for did, deck in self.decks.items()},
+            "decks": {str(did): deck.to_json() for did, deck in self.decks.items()},
             "dailyPassLimit": self.max_passes_per_card,
             "dailyReviewLimit": self.max_total_reviews_per_card,
             "minDr": self.min_dr,
@@ -679,8 +686,6 @@ class DeckRow:
     name: str
     method: MethodComboBox
     minutes: QSpinBox
-    # shown in the minutes column instead when a week of times is set
-    minutes_range: QLabel
     cog: QToolButton
 
 
@@ -1111,13 +1116,10 @@ class TimeBudgetDialog(QDialog):
 
         show_unit(minutes.value())
         qconnect(minutes.valueChanged, show_unit)
-        minutes_range = QLabel()
-        minutes_range.setContentsMargins(CONFIGURATION_INDENT, 0, 0, 0)
-        minutes_range.setToolTip(tr.qt_misc_time_budget_help_weekday_minutes())
         self.table.setCellWidget(
             table_row,
             self.COL_MINUTES,
-            container(minutes, minutes_range, self.retentions[table_row]),
+            container(minutes, self.retentions[table_row]),
         )
 
         cog = QToolButton()
@@ -1135,7 +1137,6 @@ class TimeBudgetDialog(QDialog):
                 name=name,
                 method=method,
                 minutes=minutes,
-                minutes_range=minutes_range,
                 cog=cog,
             )
         )
@@ -1143,8 +1144,7 @@ class TimeBudgetDialog(QDialog):
 
     def _update_row(self, index: int) -> None:
         """Shows a deck's time, or its desired retention and those of its
-        subdecks, depending on its method. The time is shown as a range when a
-        week of times replaces the single daily one."""
+        subdecks, depending on its method."""
         row = self.rows[index]
         by_time = row.method.by_time()
         for deck, retention in zip(self.limits, self.retentions):
@@ -1152,18 +1152,7 @@ class TimeBudgetDialog(QDialog):
                 retention.setVisible(not by_time)
 
         overrides = self.overrides[row.deck_id]
-        span = overrides.minutes_range()
-        row.minutes.setVisible(by_time and span is None)
-        row.minutes_range.setVisible(by_time and span is not None)
-        if span is not None:
-            low, high = span
-            row.minutes_range.setText(
-                f"{low} {tr.qt_misc_time_budget_configuration_minutes(count=low)}"
-                if low == high
-                else tr.qt_misc_time_budget_configuration_range(
-                    min=str(low), max=str(high)
-                )
-            )
+        row.minutes.setVisible(by_time)
         # overrides only apply to a deck with a budget, so the cog goes
         # with the rest of the row's settings
         row.cog.setVisible(by_time)
@@ -1191,7 +1180,6 @@ class TimeBudgetDialog(QDialog):
             deck_name=row.name,
             overrides=self.overrides[row.deck_id],
             shared=self.shared_from_dialog(),
-            minutes=row.minutes.value(),
             on_back=lambda: self._close_overrides(index),
         )
         self.stack.addWidget(page)
@@ -1323,7 +1311,6 @@ class DeckOverridesPage(QWidget):
         deck_name: str,
         overrides: DeckOverrides,
         shared: TimeBudgetSettings,
-        minutes: int,
         on_back: Callable[[], None],
     ) -> None:
         super().__init__(parent)
@@ -1425,37 +1412,27 @@ class DeckOverridesPage(QWidget):
         drag_hint.setEnabled(False)
         form.addRow("", drag_hint)
 
-        # a time of its own for each day of the week, in place of the
-        # deck's single daily time
-        self.override_weekday_minutes = QCheckBox(
-            tr.qt_misc_time_budget_weekday_minutes(), self
-        )
-        self.override_weekday_minutes.setChecked(overrides.weekday_minutes is not None)
-        self.override_weekday_minutes.setToolTip(
-            tr.qt_misc_time_budget_help_weekday_minutes()
-        )
+        # the days the deck is studied on; no cards on the others, unless the
+        # user continues
         days = QWidget(self)
-        grid = QGridLayout(days)
-        grid.setContentsMargins(0, 0, 0, 0)
-        self.weekday_minutes: list[QSpinBox] = []
-        set_minutes = overrides.weekday_minutes or []
+        days_layout = QHBoxLayout(days)
+        days_layout.setContentsMargins(0, 0, 0, 0)
+        # so that each box is clearly closer to its own day
+        days_layout.setSpacing(18)
         locale = QLocale()
-        for day in range(WEEKDAYS):
-            spin = QSpinBox(days)
-            # 0 skips the deck that day: no cards unless the user continues
-            spin.setRange(0, MAX_MINUTES)
-            spin.setValue(set_minutes[day] if day < len(set_minutes) else minutes)
+        self.weekdays: list[QCheckBox] = []
+        for day, studied in enumerate(overrides.weekdays or [True] * WEEKDAYS):
             # QLocale counts Monday as 1 and Sunday as 7
-            label = QLabel(
+            box = QCheckBox(
                 locale.standaloneDayName(day + 1, QLocale.FormatType.ShortFormat), days
             )
-            grid.addWidget(label, 0, day, Qt.AlignmentFlag.AlignHCenter)
-            grid.addWidget(spin, 1, day)
-            self.weekday_minutes.append(spin)
-        days.setEnabled(self.override_weekday_minutes.isChecked())
-        qconnect(self.override_weekday_minutes.toggled, days.setEnabled)
-        form.addRow(self.override_weekday_minutes)
-        form.addRow("", days)
+            box.setChecked(studied)
+            days_layout.addWidget(box)
+            self.weekdays.append(box)
+        days_label = QLabel(tr.qt_misc_time_budget_weekdays())
+        for widget in (days_label, *self.weekdays):
+            widget.setToolTip(tr.qt_misc_time_budget_help_weekdays())
+        form.addRow(days_label, days)
         inner.addLayout(form)
         inner.addStretch(1)
         scroll.setWidget(content)
@@ -1557,10 +1534,10 @@ class DeckOverridesPage(QWidget):
                 self.ideal_max.value() if self.override_ideal_max.isChecked() else None
             ),
             order=self.selected_order() if self.override_order.isChecked() else None,
-            weekday_minutes=(
-                [spin.value() for spin in self.weekday_minutes]
-                if self.override_weekday_minutes.isChecked()
-                else None
+            weekdays=(
+                None
+                if all(day.isChecked() for day in self.weekdays)
+                else [day.isChecked() for day in self.weekdays]
             ),
             # keys a newer version of the fork set, which this page does not show
             unknown=dict(self.unknown),
