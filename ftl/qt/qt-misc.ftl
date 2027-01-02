@@ -105,8 +105,8 @@ qt-misc-time-budget-retention-range-help = The subdecks have different desired r
 qt-misc-time-budget-retention-edit = Change the desired retention of { $deck }. Greyed out values come from the deck's preset.
 qt-misc-time-budget-new-limit = Max new cards per day
 qt-misc-time-budget-new-limit-edit = Change the max new cards per day of { $deck }
-# Shown while editing the limit or the desired retention of a deck that does not
-# use its preset's. $limit is the preset's, eg "100" or "90%".
+# Only used by the mobile apps. Shown while editing the limit of a deck that does
+# not use its preset's.
 qt-misc-time-budget-new-limit-use-preset = Use preset ({ $limit })
 # Shown below the limit of a subdeck when a deck above it ($deck) has a lower one.
 qt-misc-time-budget-new-limit-capped = Capped at { $limit } by { $deck }

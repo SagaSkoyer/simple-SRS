@@ -378,15 +378,6 @@ def _row_of(dialog, name: str) -> int:
     return [deck.name for deck in dialog.limits].index(name)
 
 
-def _click(cell) -> None:
-    from aqt.qt import QFocusEvent, Qt
-
-    cell.spin.focusInEvent(
-        QFocusEvent(QFocusEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason)
-    )
-    assert cell.editing
-
-
 def test_subdecks_are_shown_when_their_parent_is_expanded(dialog) -> None:
     child = _row_of(dialog, "Languages::Spanish")
     assert dialog.table.isRowHidden(child)
@@ -438,15 +429,15 @@ def test_limits_are_only_saved_with_the_dialog(dialog) -> None:
     other = dialog.limit_cells[_row_of(dialog, "Other")]
     # no click needed first
     child.spin.stepUp()
-    assert child.editing
     child.spin.setValue(150)
     assert "100" in _plain(child.note.text())
     # moving on keeps the number
     parent.spin.setValue(40)
-    assert not child.editing and child.spin.value() == 150
+    assert child.spin.value() == 150
     assert "40" in _plain(child.note.text())
-    # opened but not changed: the deck keeps following its preset
-    _click(other)
+    # changed back: the deck keeps following its preset
+    other.spin.stepUp()
+    other.spin.stepDown()
     assert all(deck.override is None for deck in _saved(dialog).values())
 
     dialog.accept()
@@ -474,14 +465,24 @@ def test_a_number_can_go_back_to_the_presets(dialog) -> None:
     ):
         preset = cell.spin.value()
         cell.spin.stepDown()
-        assert own() == preset - 1 and not cell.use_preset.isHidden()
-        cell.use_preset.click()
-        assert own() is None and cell.spin.value() == preset
-        assert cell.use_preset.isHidden()
-        # as does undoing the change by hand
-        cell.spin.stepDown()
+        assert own() == preset - 1
         cell.spin.stepUp()
         assert own() is None
+    # also if the deck had a number of its own
+    dialog.retentions[row].spin.setValue(80)
+    dialog.limit_cells[row].spin.setValue(40)
+    mw = dialog.mw
+    dialog.accept()
+    assert _saved(dialog)["Other"].own_retention == 80
+
+    from aqt import time_budget
+
+    second = time_budget.TimeBudgetDialog(mw, time_budget.DialogData.load(mw.col))
+    second.retentions[row].spin.setValue(90)
+    second.limit_cells[row].spin.setValue(100)
+    second.accept()
+    saved = _saved(dialog)["Other"]
+    assert saved.own_retention is None and saved.override is None
 
 
 def test_subdecks_follow_the_desired_retention_above_them(dialog) -> None:
@@ -518,7 +519,7 @@ def test_a_presets_retention_is_greyed_out(dialog) -> None:
     assert "color" in cell.spin.styleSheet()
     cell.spin.stepDown()
     assert not cell.spin.styleSheet()
-    cell.use_preset.click()
+    cell.spin.stepUp()
     assert "color" in cell.spin.styleSheet()
 
 
@@ -627,9 +628,10 @@ def test_rows_are_only_sized_once_the_dialog_is_shown(dialog, monkeypatch) -> No
     second = time_budget.TimeBudgetDialog(dialog.mw, data)
     try:
         assert not resized
-        # a shown row still grows for the button below its limit
+        # a shown row still grows for the note below its limit
         row = _row_of(second, "Other")
-        second.limit_cells[row].spin.stepUp()
+        second.limits[row].today = 5
+        second._show_limits()
         assert row in resized
     finally:
         second.close()

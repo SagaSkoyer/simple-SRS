@@ -469,14 +469,6 @@ class NumberSpinBox(QSpinBox):
 class LimitSpinBox(NumberSpinBox):
     """A number field in the deck table."""
 
-    clicked = pyqtSignal()
-
-    def focusInEvent(self, event: QFocusEvent | None) -> None:
-        super().focusInEvent(event)
-        # not when the dialog or the Tab key moves the focus here
-        if event is not None and event.reason() == Qt.FocusReason.MouseFocusReason:
-            self.clicked.emit()
-
     def wheelEvent(self, event: QWheelEvent | None) -> None:
         # scrolling the table must not change the limits that pass by
         if self.hasFocus():
@@ -543,22 +535,18 @@ def arrows_on_the_left() -> str:
 
 
 class PresetValueCell(QWidget):
-    """A number of a deck that replaces its preset's, with a button to go back
-    to the preset's while it is changed."""
+    """A number of a deck that replaces its preset's."""
 
     def __init__(
         self,
         label: str,
         minimum: int,
         maximum: int,
-        on_edit: Callable[[], None],
-        on_change: Callable[[int | None], None],
+        on_change: Callable[[int], None],
         on_resize: Callable[[], None],
     ) -> None:
         super().__init__()
         self._on_resize = on_resize
-        self._overridden = False
-        self.editing = False
 
         self.spin = LimitSpinBox()
         self.spin.setRange(minimum, maximum)
@@ -566,63 +554,26 @@ class PresetValueCell(QWidget):
         self.spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.spin.setToolTip(label)
         self.spin.setAccessibleName(label)
-        self.use_preset = QPushButton()
-        # Enter in the dialog should press its Save, not this
-        self.use_preset.setAutoDefault(False)
-        self.use_preset.hide()
         self.note = QLabel()
         self.note.hide()
 
-        def edit() -> None:
-            if not self.editing:
-                on_edit()
-
-        def change(value: int) -> None:
-            edit()
-            on_change(value)
-
-        qconnect(self.spin.clicked, edit)
-        qconnect(self.spin.valueChanged, change)
-        qconnect(self.use_preset.clicked, lambda _checked=False: on_change(None))
+        qconnect(self.spin.valueChanged, on_change)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 2, 0, 2)
         layout.setSpacing(2)
         layout.addWidget(self.spin)
-        layout.addWidget(self.use_preset, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.note)
 
-    def show_value(
-        self, value: int, preset: str, overridden: bool, note: str = ""
-    ) -> None:
+    def show_value(self, value: int, note: str = "") -> None:
         # the number being typed is left as it is
         if value != self.spin.value():
             self.spin.blockSignals(True)
             self.spin.setValue(value)
             self.spin.blockSignals(False)
-        self._overridden = overridden
-        text = tr.qt_misc_time_budget_new_limit_use_preset(limit=preset)
-        if text != self.use_preset.text():
-            self.use_preset.setText(text)
-            # room for the button, so the column stays put when editing starts
-            self.setMinimumWidth(self.use_preset.sizeHint().width())
         self.note.setText(note)
-        self._refresh()
-
-    def set_editing(self, editing: bool) -> None:
-        self.editing = editing
-        self._refresh()
-
-    def _refresh(self) -> None:
-        resized = False
-        for widget, visible in (
-            (self.use_preset, self.editing and self._overridden),
-            (self.note, bool(self.note.text())),
-        ):
-            if widget.isHidden() == visible:
-                widget.setVisible(visible)
-                resized = True
-        if resized:
+        if self.note.isHidden() == bool(note):
+            self.note.setVisible(bool(note))
             self._on_resize()
 
 
@@ -634,15 +585,13 @@ class NewLimitCell(PresetValueCell):
     def __init__(
         self,
         deck_name: str,
-        on_edit: Callable[[], None],
-        on_change: Callable[[int | None], None],
+        on_change: Callable[[int], None],
         on_resize: Callable[[], None],
     ) -> None:
         super().__init__(
             tr.qt_misc_time_budget_new_limit_edit(deck=deck_name),
             0,
             MAX_NEW_PER_DAY,
-            on_edit,
             on_change,
             on_resize,
         )
@@ -666,8 +615,7 @@ class RetentionCell(PresetValueCell):
     def __init__(
         self,
         deck: DeckNewLimit,
-        on_edit: Callable[[], None],
-        on_change: Callable[[int | None], None],
+        on_change: Callable[[int], None],
         on_resize: Callable[[], None],
     ) -> None:
         super().__init__(
@@ -675,7 +623,6 @@ class RetentionCell(PresetValueCell):
             # a value set elsewhere may be outside the usual range
             min(MIN_RETENTION, deck.retention, deck.preset_retention),
             max(MAX_RETENTION, deck.retention, deck.preset_retention),
-            on_edit,
             on_change,
             on_resize,
         )
@@ -691,9 +638,7 @@ class RetentionCell(PresetValueCell):
     def show_retention(
         self, deck: DeckNewLimit, span: tuple[int, int], span_is_preset: bool
     ) -> None:
-        self.show_value(
-            deck.retention, f"{deck.preset_retention}%", deck.own_retention is not None
-        )
+        self.show_value(deck.retention)
         set_greyed(self.spin, deck.own_retention is None)
         low, high = span
         self.range.setText(
@@ -825,7 +770,7 @@ class TimeBudgetDialog(QDialog):
         vertical = self.table.verticalHeader()
         if vertical is not None:
             vertical.setVisible(False)
-            # a row grows with the note or the button below its numbers
+            # a row grows with the note below its limit
             vertical.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header = self.table.horizontalHeader()
         if header is not None:
@@ -836,9 +781,9 @@ class TimeBudgetDialog(QDialog):
         # shown in the minutes column while the deck has no time
         self.retentions: list[RetentionCell] = []
         self.limit_cells: list[NewLimitCell] = []
-        # the one being changed, if any
-        self.edited_cell: PresetValueCell | None = None
-        # the decks whose desired retention changes along with the edited one
+        # the row whose desired retention is being changed, if any, and the decks
+        # that change along with it
+        self.edited_retention: int | None = None
         self.retention_group: list[DeckNewLimit] = []
         self.arrows: dict[str, QToolButton] = {}
         self.expanded: set[str] = set()
@@ -1017,7 +962,6 @@ class TimeBudgetDialog(QDialog):
     def _populate_limit(self, table_row: int, deck: DeckNewLimit) -> None:
         cell = NewLimitCell(
             deck.basename,
-            on_edit=lambda: self._start_editing(self.limit_cells[table_row]),
             on_change=lambda limit: self._change_limit(table_row, limit),
             on_resize=lambda: self._resize_row(table_row),
         )
@@ -1028,7 +972,6 @@ class TimeBudgetDialog(QDialog):
         self.retentions.append(
             RetentionCell(
                 deck,
-                on_edit=lambda: self._edit_retention(table_row),
                 on_change=lambda percent: self._change_retention(table_row, percent),
                 on_resize=lambda: self._resize_row(table_row),
             )
@@ -1052,7 +995,7 @@ class TimeBudgetDialog(QDialog):
         for table_row, deck in enumerate(self.limits):
             hidden = not self.expanded.issuperset(deck.parent_names)
             self.table.setRowHidden(table_row, hidden)
-        self._start_editing(None)
+        self.edited_retention = None
         self._show_retentions()
 
     def _show_limits(self) -> None:
@@ -1065,9 +1008,7 @@ class TimeBudgetDialog(QDialog):
                 note = tr.qt_misc_time_budget_new_limit_capped(
                     limit=str(parent.limit), deck=parent.basename
                 )
-            cell.show_value(
-                deck.limit, str(deck.preset), deck.override is not None, note
-            )
+            cell.show_value(deck.limit, note)
 
     def _show_retentions(self) -> None:
         # what each deck and its subdecks cover
@@ -1085,22 +1026,13 @@ class TimeBudgetDialog(QDialog):
         for deck, cell in zip(self.limits, self.retentions):
             cell.show_retention(deck, spans[deck.name], deck.name not in own)
 
-    def _start_editing(self, cell: PresetValueCell | None) -> None:
-        if self.edited_cell is not None:
-            self.edited_cell.set_editing(False)
-        self.edited_cell = cell
-        if cell is not None:
-            cell.set_editing(True)
-
-    def _change_limit(self, table_row: int, limit: int | None) -> None:
-        saved = self.saved_limits[table_row]
-        # back at the saved number, the deck follows its preset if it did
-        self.limits[table_row].override = (
-            saved.override if limit == saved.limit else limit
-        )
+    def _change_limit(self, table_row: int, limit: int) -> None:
+        deck = self.limits[table_row]
+        # a deck with its preset's number follows the preset
+        deck.override = None if limit == deck.preset else limit
         self._show_limits()
 
-    def _edit_retention(self, table_row: int) -> None:
+    def _settle_retention_group(self, table_row: int) -> None:
         """Subdecks with the same desired retention as the deck above them
         follow it. Which ones is settled before it changes, so that passing
         the number of another subdeck does not take that one along."""
@@ -1115,18 +1047,14 @@ class TimeBudgetDialog(QDialog):
             ):
                 group[deck.name] = deck
         self.retention_group = list(group.values())
-        self._start_editing(self.retentions[table_row])
 
-    def _change_retention(self, table_row: int, percent: int | None) -> None:
-        group = {deck.deck_id for deck in self.retention_group}
-        for deck, saved in zip(self.limits, self.saved_limits):
-            if deck.deck_id in group:
-                deck.own_retention = (
-                    saved.own_retention if percent == saved.retention else percent
-                )
-        if percent is None:
-            # the presets may differ, so the group is settled anew
-            self._start_editing(None)
+    def _change_retention(self, table_row: int, percent: int) -> None:
+        if self.edited_retention != table_row:
+            self._settle_retention_group(table_row)
+            self.edited_retention = table_row
+        for deck in self.retention_group:
+            # a deck with its preset's number follows the preset
+            deck.own_retention = None if percent == deck.preset_retention else percent
         self._show_retentions()
 
     def _populate_row(
