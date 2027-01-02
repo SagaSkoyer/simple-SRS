@@ -523,6 +523,21 @@ def test_a_presets_retention_is_greyed_out(dialog) -> None:
     assert "color" in cell.spin.styleSheet()
 
 
+def test_a_retention_followed_from_the_deck_above_is_greyed_out(dialog) -> None:
+    parent, child = (
+        dialog.retentions[_row_of(dialog, name)]
+        for name in ("Languages", "Languages::Spanish")
+    )
+    dialog.arrows["Languages"].click()
+    parent.spin.setValue(80)
+    assert child.spin.value() == 80
+    assert not parent.spin.styleSheet() and "color" in child.spin.styleSheet()
+    child.spin.setValue(85)
+    assert not child.spin.styleSheet()
+    child.spin.setValue(80)
+    assert "color" in child.spin.styleSheet()
+
+
 def test_the_configuration_shows_the_time_or_the_desired_retention(dialog) -> None:
     parent = dialog.rows[0]
     child = _row_of(dialog, "Languages::Spanish")

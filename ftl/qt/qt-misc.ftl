@@ -102,7 +102,7 @@ qt-misc-time-budget-configuration-retention = { $percent }% DR
 # The lowest and highest desired retention of a deck and its subdecks, eg "70-85% DR".
 qt-misc-time-budget-configuration-retention-range = { $min }-{ $max }% DR
 qt-misc-time-budget-retention-range-help = The subdecks have different desired retentions. Expand the deck to change them.
-qt-misc-time-budget-retention-edit = Change the desired retention of { $deck }. Greyed out values come from the deck's preset.
+qt-misc-time-budget-retention-edit = Change the desired retention of { $deck }. Greyed out values come from the deck's preset or the deck above it.
 qt-misc-time-budget-new-limit = Max new cards per day
 qt-misc-time-budget-new-limit-edit = Change the max new cards per day of { $deck }
 # Only used by the mobile apps. Shown while editing the limit of a deck that does

@@ -609,8 +609,9 @@ def set_greyed(widget: QWidget, greyed: bool) -> None:
 
 
 class RetentionCell(PresetValueCell):
-    """A deck's desired retention, greyed out if it is the preset's. While the
-    deck's subdecks are hidden and differ, the range they cover instead."""
+    """A deck's desired retention, greyed out if it is the preset's or that of
+    the deck above. While the deck's subdecks are hidden and differ, the range
+    they cover instead."""
 
     def __init__(
         self,
@@ -636,10 +637,14 @@ class RetentionCell(PresetValueCell):
         layout.addWidget(self.range)
 
     def show_retention(
-        self, deck: DeckNewLimit, span: tuple[int, int], span_is_preset: bool
+        self,
+        deck: DeckNewLimit,
+        inherited: bool,
+        span: tuple[int, int],
+        span_is_preset: bool,
     ) -> None:
         self.show_value(deck.retention)
-        set_greyed(self.spin, deck.own_retention is None)
+        set_greyed(self.spin, inherited)
         low, high = span
         self.range.setText(
             tr.qt_misc_time_budget_configuration_retention_range(
@@ -1023,8 +1028,14 @@ class TimeBudgetDialog(QDialog):
                 spans[name] = (min(low, deck.retention), max(high, deck.retention))
                 if deck.own_retention is not None:
                     own.add(name)
+        by_name = {deck.name: deck for deck in self.limits}
         for deck, cell in zip(self.limits, self.retentions):
-            cell.show_retention(deck, spans[deck.name], deck.name not in own)
+            parent = by_name.get(deck.parent_names[-1]) if deck.parent_names else None
+            # a subdeck with the same number as the deck above follows it
+            inherited = deck.own_retention is None or (
+                parent is not None and deck.retention == parent.retention
+            )
+            cell.show_retention(deck, inherited, spans[deck.name], deck.name not in own)
 
     def _change_limit(self, table_row: int, limit: int) -> None:
         deck = self.limits[table_row]
