@@ -20,10 +20,11 @@ from anki.cards import Card
 from anki.collection import Collection, OpChanges
 from anki.decks import DeckId
 from anki.scheduler.base import TimeBudgetDeck
-from aqt import colors, gui_hooks
+from aqt import colors, gui_hooks, props
 from aqt.operations import QueryOp
 from aqt.qt import *
 from aqt.rwkv_options import format_recall
+from aqt.stylesheets import custom_styles
 from aqt.theme import theme_manager
 from aqt.utils import disable_help_button, restoreGeom, saveGeom, showWarning, tr
 
@@ -520,7 +521,25 @@ class MethodComboBox(QComboBox):
 
 
 # lines text up with the number in the fields of the study target column
-CONFIGURATION_INDENT = 9
+CONFIGURATION_INDENT = 27
+
+
+def arrows_on_the_left() -> str:
+    """Style for number fields with their arrows in front of the number."""
+    radius = theme_manager.var(props.BORDER_RADIUS)
+    # the arrows need the whole style if the app uses the system's
+    return f"""{custom_styles.spinbox(theme_manager)}
+    QSpinBox {{ padding-left: 6px; }}
+    QSpinBox::up-button {{
+        subcontrol-position: top left;
+        border-radius: 0;
+        border-top-left-radius: {radius};
+    }}
+    QSpinBox::down-button {{
+        subcontrol-position: bottom left;
+        border-radius: 0;
+        border-bottom-left-radius: {radius};
+    }}"""
 
 
 class PresetValueCell(QWidget):
@@ -793,6 +812,7 @@ class TimeBudgetDialog(QDialog):
         layout.addLayout(top)
 
         self.table = QTableWidget(len(self.limits), 5, self)
+        self.table.setStyleSheet(arrows_on_the_left())
         self.table.setHorizontalHeaderLabels(
             [
                 tr.qt_misc_time_budget_method(),
