@@ -95,11 +95,16 @@ qt-misc-time-budget-configuration-minutes =
     }
 # The least and most minutes of any day of the week, eg "0-3 mins".
 qt-misc-time-budget-configuration-range = { $min }-{ $max } mins
-# The desired retention (DR) of a deck without a time, eg "90% DR".
-qt-misc-time-budget-configuration-retention = { $percent }% DR
+# Shown after the desired retention (DR) of a deck without a time, eg "90% DR".
+qt-misc-time-budget-configuration-retention-unit = % DR
+# The lowest and highest desired retention of a deck and its subdecks, eg "70-85% DR".
+qt-misc-time-budget-configuration-retention-range = { $min }-{ $max }% DR
+qt-misc-time-budget-retention-range-help = The subdecks have different desired retentions. Expand the deck to change them.
+qt-misc-time-budget-retention-edit = Change the desired retention of { $deck }. Greyed out values come from the deck's preset.
 qt-misc-time-budget-new-limit = Max new cards per day
 qt-misc-time-budget-new-limit-edit = Change the max new cards per day of { $deck }
-# Shown while editing the limit of a deck that does not use its preset's.
+# Shown while editing the limit or the desired retention of a deck that does not
+# use its preset's. $limit is the preset's, eg "100" or "90%".
 qt-misc-time-budget-new-limit-use-preset = Use preset ({ $limit })
 # Shown below the limit of a subdeck when a deck above it ($deck) has a lower one.
 qt-misc-time-budget-new-limit-capped = Capped at { $limit } by { $deck }

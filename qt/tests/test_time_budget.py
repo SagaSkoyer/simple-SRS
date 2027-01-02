@@ -18,8 +18,8 @@ from aqt.time_budget import (
     load_settings,
     new_card_limits,
     remaining_for_deck,
+    save_deck_limits,
     save_settings,
-    set_new_card_limit,
 )
 
 
@@ -322,11 +322,14 @@ def test_new_card_limits_use_the_preset_until_overridden() -> None:
         assert limits()["Languages::Spanish"].limit == 100
 
         # 0 is a limit too
-        set_new_card_limit(col, child, 0)
+        spanish = limits()["Languages::Spanish"]
+        spanish.override = 0
+        save_deck_limits(col, spanish)
         assert limits()["Languages::Spanish"].limit == 0
         assert limits()["Languages"].override is None
 
-        set_new_card_limit(col, child, None)
+        spanish.override = None
+        save_deck_limits(col, spanish)
         assert limits()["Languages::Spanish"].override is None
 
         deck = col.decks.get(child)
@@ -354,8 +357,7 @@ def test_the_lowest_limit_above_a_deck_caps_it() -> None:
 
 @pytest.fixture
 def dialog(qapp, mw, monkeypatch):
-    """The dialog on a collection with a parent, its subdeck and another deck,
-    saving limits at once rather than in the background."""
+    """The dialog on a collection with a parent, its subdeck and another deck."""
     from aqt import time_budget
     from aqt.qt import QWidget
 
@@ -363,22 +365,10 @@ def dialog(qapp, mw, monkeypatch):
         def reset(self) -> None:
             pass
 
-    class ImmediateOp:
-        def __init__(self, parent, op) -> None:
-            self.result = op(window.col)
-
-        def success(self, callback):
-            self.callback = callback
-            return self
-
-        def run_in_background(self) -> None:
-            self.callback(self.result)
-
     window = Window()
     window.col = _collection()
     window.col.decks.id("Languages::Spanish")
     window.col.decks.id("Other")
-    monkeypatch.setattr(time_budget, "CollectionOp", ImmediateOp)
     monkeypatch.setattr(time_budget, "restoreGeom", lambda *_args: None)
     monkeypatch.setattr(time_budget, "saveGeom", lambda *_args: None)
     dialog = time_budget.TimeBudgetDialog(
@@ -393,7 +383,7 @@ def _row_of(dialog, name: str) -> int:
     return [deck.name for deck in dialog.limits].index(name)
 
 
-def _click_limit(cell) -> None:
+def _click(cell) -> None:
     from aqt.qt import QFocusEvent, Qt
 
     cell.spin.focusInEvent(
@@ -413,52 +403,99 @@ def test_subdecks_are_shown_when_their_parent_is_expanded(dialog) -> None:
     assert [row.name for row in dialog.rows] == ["Languages", "Other"]
 
 
-def test_a_limit_is_saved_without_accepting_the_dialog(dialog) -> None:
-    from aqt.qt import QKeyEvent, Qt
+def _saved(dialog) -> dict[str, DeckNewLimit]:
+    return {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
+
+
+def test_limits_are_only_saved_with_the_dialog(dialog) -> None:
+    dialog.arrows["Languages"].click()
+    parent = dialog.limit_cells[_row_of(dialog, "Languages")]
+    child = dialog.limit_cells[_row_of(dialog, "Languages::Spanish")]
+    other = dialog.limit_cells[_row_of(dialog, "Other")]
+    # no click needed first
+    child.spin.stepUp()
+    assert child.editing
+    child.spin.setValue(150)
+    assert "100" in _plain(child.note.text())
+    # moving on keeps the number
+    parent.spin.setValue(40)
+    assert not child.editing and child.spin.value() == 150
+    assert "40" in _plain(child.note.text())
+    # opened but not changed: the deck keeps following its preset
+    _click(other)
+    assert all(deck.override is None for deck in _saved(dialog).values())
+
+    dialog.accept()
+    saved = _saved(dialog)
+    assert saved["Languages"].override == 40
+    assert saved["Languages::Spanish"].override == 150
+    assert saved["Other"].override is None
+
+
+def test_cancelling_drops_changed_limits(dialog) -> None:
+    before = _saved(dialog)
+    row = _row_of(dialog, "Other")
+    dialog.limit_cells[row].spin.setValue(40)
+    dialog.rows[1].method.set_by_time(False)
+    dialog.retentions[row].spin.setValue(80)
+    dialog.reject()
+    assert _saved(dialog) == before
+
+
+def test_a_number_can_go_back_to_the_presets(dialog) -> None:
+    row = _row_of(dialog, "Other")
+    for cell, own in (
+        (dialog.limit_cells[row], lambda: dialog.limits[row].override),
+        (dialog.retentions[row], lambda: dialog.limits[row].own_retention),
+    ):
+        preset = cell.spin.value()
+        cell.spin.stepDown()
+        assert own() == preset - 1 and not cell.use_preset.isHidden()
+        cell.use_preset.click()
+        assert own() is None and cell.spin.value() == preset
+        assert cell.use_preset.isHidden()
+        # as does undoing the change by hand
+        cell.spin.stepDown()
+        cell.spin.stepUp()
+        assert own() is None
+
+
+def test_subdecks_follow_the_desired_retention_above_them(dialog) -> None:
+    parent_row = _row_of(dialog, "Languages")
+    child_row = _row_of(dialog, "Languages::Spanish")
+    parent, child = (dialog.retentions[row] for row in (parent_row, child_row))
+    dialog.rows[0].method.set_by_time(False)
+    parent.spin.setValue(80)
+    assert child.spin.value() == 80
 
     dialog.arrows["Languages"].click()
-    child = dialog.limit_cells[_row_of(dialog, "Languages::Spanish")]
-    _click_limit(child)
-    child.spin.setValue(150)
-    enter = QKeyEvent(
-        QKeyEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier
-    )
-    child.spin.keyPressEvent(enter)
-    # Enter must not reach the dialog, which would close it
-    assert enter.isAccepted() and dialog.isVisible()
-    assert child.spin.value() == 150 and not child.editing
-    assert "100" in _plain(child.note.text())
-    limits = {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
-    assert limits["Languages::Spanish"].override == 150
+    child.spin.setValue(85)
+    assert parent.spin.value() == 80
+    # passing the subdeck's number does not take it along
+    for _ in range(7):
+        parent.spin.stepUp()
+    assert (parent.spin.value(), child.spin.value()) == (87, 85)
+    assert not parent.spin.isHidden() and parent.range.isHidden()
 
-    _click_limit(child)
-    child.use_preset.click()
-    limits = {deck.name: deck for deck in new_card_limits(dialog.mw.col)}
-    assert limits["Languages::Spanish"].override is None
+    # with its subdecks hidden, the deck shows what they cover
+    dialog.arrows["Languages"].click()
+    assert parent.spin.isHidden()
+    assert _plain(parent.range.text()) == "85-87% DR"
 
-
-def test_a_limit_can_be_changed_without_clicking_it_first(dialog) -> None:
-    cell = dialog.limit_cells[_row_of(dialog, "Other")]
-    saved = cell.spin.value()
-    assert not cell.editing
-    cell.spin.stepUp()
-    assert cell.editing and cell.pending_limit() == saved + 1
-    cell.cancel.click()
-    assert not cell.editing and cell.spin.value() == saved
-
-
-def test_accepting_saves_a_limit_that_is_still_being_edited(dialog) -> None:
-    parent = dialog.limit_cells[_row_of(dialog, "Languages")]
-    other = dialog.limit_cells[_row_of(dialog, "Other")]
-    # opened but not changed: the deck keeps following its preset
-    _click_limit(other)
-    _click_limit(parent)
-    parent.spin.setValue(40)
-    col = dialog.mw.col
     dialog.accept()
-    limits = {deck.name: deck for deck in new_card_limits(col)}
-    assert limits["Languages"].override == 40
-    assert limits["Other"].override is None
+    saved = _saved(dialog)
+    assert saved["Languages"].own_retention == 87
+    assert saved["Languages::Spanish"].own_retention == 85
+    assert saved["Other"].own_retention is None
+
+
+def test_a_presets_retention_is_greyed_out(dialog) -> None:
+    cell = dialog.retentions[_row_of(dialog, "Other")]
+    assert "color" in cell.spin.styleSheet()
+    cell.spin.stepDown()
+    assert not cell.spin.styleSheet()
+    cell.use_preset.click()
+    assert "color" in cell.spin.styleSheet()
 
 
 def test_the_configuration_shows_the_time_or_the_desired_retention(dialog) -> None:
@@ -469,7 +506,7 @@ def test_the_configuration_shows_the_time_or_the_desired_retention(dialog) -> No
     parent.method.set_by_time(False)
     assert not parent.minutes.isVisible()
     assert not retentions[0].isHidden() and not retentions[child].isHidden()
-    assert _plain(retentions[0].text()) == "90% DR"
+    assert retentions[0].spin.text() == "90% DR"
 
     # a deck that never had a time is not stored
     assert parent.deck_id not in dialog.settings_from_dialog().decks
@@ -534,9 +571,9 @@ def test_rows_are_only_sized_once_the_dialog_is_shown(dialog, monkeypatch) -> No
     second = time_budget.TimeBudgetDialog(dialog.mw, data)
     try:
         assert not resized
-        # a shown row still grows for the buttons below its limit
+        # a shown row still grows for the button below its limit
         row = _row_of(second, "Other")
-        _click_limit(second.limit_cells[row])
+        second.limit_cells[row].spin.stepUp()
         assert row in resized
     finally:
         second.close()

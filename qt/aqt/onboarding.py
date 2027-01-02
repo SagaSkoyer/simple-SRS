@@ -26,6 +26,8 @@ from aqt.time_budget import CONFIG_KEY as TIME_BUDGET_KEY
 from aqt.time_budget import (
     DEFAULT_MINUTES,
     MAX_MINUTES,
+    MAX_RETENTION,
+    MIN_RETENTION,
     STUDY_SETUP_KEY,
     DeckBudget,
     TimeBudgetSettings,
@@ -43,10 +45,6 @@ if TYPE_CHECKING:
 
 # in the profile, so closing the questions unanswered is remembered as well
 SEEN_KEY = "onboardingSeen"
-
-# percent, as in the deck options
-MIN_RETENTION = 70
-MAX_RETENTION = 99
 
 
 @dataclass
