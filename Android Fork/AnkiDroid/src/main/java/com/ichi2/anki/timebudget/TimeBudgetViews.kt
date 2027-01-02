@@ -14,6 +14,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.core.view.isVisible
+import androidx.core.widget.TextViewCompat
 import com.ichi2.anki.R
 import com.ichi2.anki.common.utils.dp
 
@@ -72,6 +74,52 @@ internal fun Context.labelledField(
     return column
 }
 
+/** A line of text in the accent colour that shows or hides a section. */
+internal fun Context.sectionToggle(onClick: () -> Unit) =
+    TextView(this).apply {
+        setPadding(0, timeBudgetPadding, 0, timeBudgetPadding / 2)
+        setTextColor(
+            context.obtainStyledAttributes(intArrayOf(android.R.attr.colorAccent)).let {
+                val colour = it.getColor(0, currentTextColor)
+                it.recycle()
+                colour
+            },
+        )
+        setOnClickListener { onClick() }
+    }
+
+/**
+ * A [content] that is hidden until the line above it, with [title] and an arrow, is tapped.
+ *
+ * @param openTitle shown in place of [title] while it is open
+ */
+internal class CollapsibleSection(
+    context: Context,
+    private val title: String,
+    private val content: View,
+    private val openTitle: String = title,
+) {
+    val toggle: TextView =
+        context.sectionToggle { isOpen = !isOpen }.apply {
+            gravity = Gravity.CENTER_VERTICAL
+            // the arrow is black otherwise, which can't be seen in dark mode
+            TextViewCompat.setCompoundDrawableTintList(this, textColors)
+        }
+
+    var isOpen: Boolean = false
+        set(value) {
+            field = value
+            content.isVisible = value
+            toggle.text = if (value) openTitle else title
+            val arrow = if (value) R.drawable.ic_expand_less_black_24dp else R.drawable.ic_expand_more_black_24dp_xml
+            toggle.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, arrow, 0)
+        }
+
+    init {
+        isOpen = false
+    }
+}
+
 /** A borderless icon button of the minimum touchable size, faded while disabled. */
 internal fun Context.iconButton(
     @DrawableRes icon: Int,
@@ -97,7 +145,10 @@ internal const val HELP_ALPHA = 0.7f
 /** Settings that do not apply while a switch is off. */
 internal const val DISABLED_ROW_ALPHA = 0.5f
 
-/** A button that cannot be used, or the cog of a deck that overrides nothing. */
+/** A desired retention that comes from the deck's preset or the deck above, which can still be changed. */
+internal const val INHERITED_ALPHA = 0.5f
+
+/** A button that cannot be used, or the cog of a deck that is studied every day. */
 internal const val FADED_ALPHA = 0.3f
 
 /** The field's number held to [[min], [max]], or [fallback] while it holds something else. */

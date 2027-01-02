@@ -92,19 +92,15 @@ qt-misc-time-budget-configuration-minutes =
         [one] min
        *[other] mins
     }
-# Only used by the mobile apps. The least and most minutes of any day of the week, eg "0-3 mins".
-qt-misc-time-budget-configuration-range = { $min }-{ $max } mins
 # Shown after the desired retention (DR) of a deck without a time, eg "90% DR".
 qt-misc-time-budget-configuration-retention-unit = % DR
-# Only used by the mobile apps. The desired retention (DR) of a deck without a time, eg "90% DR".
-qt-misc-time-budget-configuration-retention = { $percent }% DR
 # The lowest and highest desired retention of a deck and its subdecks, eg "70-85% DR".
 qt-misc-time-budget-configuration-retention-range = { $min }-{ $max }% DR
 qt-misc-time-budget-retention-range-help = The subdecks have different desired retentions. Expand the deck to change them.
 qt-misc-time-budget-retention-edit = Change the desired retention of { $deck }. Greyed out values come from the deck's preset or the deck above it.
 qt-misc-time-budget-new-limit = Max new cards per day
 qt-misc-time-budget-new-limit-edit = Change the max new cards per day of { $deck }
-# Only used by the mobile apps. Shown while editing the limit of a deck that does
+# Only used by the iOS app. Shown while editing the limit of a deck that does
 # not use its preset's.
 qt-misc-time-budget-new-limit-use-preset = Use preset ({ $limit })
 # Shown below the limit of a subdeck when a deck above it ($deck) has a lower one.
@@ -128,6 +124,9 @@ qt-misc-time-budget-help-ideal-max = The predicted recall this deck is meant to 
 qt-misc-time-budget-ideal-min-above-max = The ideal minimum can't be higher than the ideal maximum.
 qt-misc-time-budget-show-advanced = Show advanced settings
 qt-misc-time-budget-hide-advanced = Hide advanced settings
+# Collapsible section of the advanced settings: the minimum/maximum and ideal
+# desired retention (DR) of the decks studied by time.
+qt-misc-time-budget-time-ranges = Time Mode paint ranges:
 qt-misc-time-budget-advanced-intro = These apply to all decks studied by time.
 qt-misc-time-budget-order = Card order
 # The order used by the decks without one of their own.
@@ -139,24 +138,24 @@ qt-misc-time-budget-new-then-by-recall-help = New cards come first, up to each d
 qt-misc-time-budget-order-drag = Drag to reorder.
 qt-misc-time-budget-order-help = Drag to choose which cards are shown first, whether a deck is studied by time, by its desired retention or in ∞ mode. Reviews are shown lowest predicted recall first; new cards follow the deck's order. In a deck studied by time, new cards are only shown while time is left.
 qt-misc-time-budget-first-review = First daily review
-qt-misc-time-budget-new-cards = New cards (until max)
+qt-misc-time-budget-new-cards = New cards (until max per day)
 # Cards already answered today whose latest answer was Again.
-qt-misc-time-budget-re-review = Re-review failed cards
+qt-misc-time-budget-re-review = Re-review all failed cards
 # Cards already answered today whose latest answer was not Again.
-qt-misc-time-budget-re-review-passed = Re-review passed cards
+qt-misc-time-budget-re-review-passed = Re-review all passed cards
 qt-misc-time-budget-minutes-left = { $minutes } min
 qt-misc-time-budget-time-left = Time left
 qt-misc-time-budget-cards-below-target = Cards to study
 qt-misc-time-budget-overrides = Deck overrides
 qt-misc-time-budget-overrides-for = Deck overrides: { $deck }
-# This is only used by the mobile apps.
+# This is only used by the iOS app.
 qt-misc-time-budget-overrides-intro = Ticked settings replace the shared ones for this deck. The rest follow the shared settings.
 qt-misc-time-budget-overrides-open = Deck overrides for { $deck }
 qt-misc-time-budget-overrides-back = Back
 # Label of a checkbox for each day, Monday to Sunday.
 qt-misc-time-budget-weekdays = Days of the week
 qt-misc-time-budget-help-weekdays = The deck is studied for its daily time on the ticked days, and skipped on the others.
-# This and the next two are only used by the mobile apps.
+# This and the next two are only used by the iOS app.
 qt-misc-time-budget-weekday-minutes = Minutes per day per week
 qt-misc-time-budget-help-weekday-minutes = Set the time aside for each day of the week, in place of the deck's single daily time. Set a day to 0 to skip the deck that day.
 qt-misc-time-budget-minutes-range = { $min }-{ $max }

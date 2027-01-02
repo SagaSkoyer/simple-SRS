@@ -52,6 +52,7 @@ class EndlessModeTest : RobolectricTest() {
     fun `the caps are infinite by default, and saved with OK only`() =
         withDeckPicker(deckCount = 1) { deckPicker ->
             val cancelled = deckPicker.openOptions()
+            assertFalse(cancelled.endless.isShown, "the advanced options start hidden")
             assertFalse(cancelled.endless.isChecked)
             assertEquals(listOf("", ""), cancelled.caps.map { it.text.toString() })
             assertEquals(listOf("∞", "∞"), cancelled.caps.map { it.hint.toString() })
@@ -81,6 +82,7 @@ class EndlessModeTest : RobolectricTest() {
             options.caps[1].setText("0")
             options.press(AlertDialog.BUTTON_POSITIVE)
             assertNotNull(options.caps[1].error)
+            assertTrue(options.caps[1].isShown, "the advanced options are shown with the error")
             assertTrue(options.dialog.isShowing)
             assertFalse(col.endlessMode())
 

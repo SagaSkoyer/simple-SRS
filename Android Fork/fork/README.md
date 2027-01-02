@@ -17,17 +17,17 @@ that, the app has:
   set up on another device, and can be answered again from the deck list's menu.
 - **Deck Review Options** in the deck list's menu (⋮) and in each deck's long-press menu, as on the
   desktop: for each top-level deck, whether it is studied for a time or by its desired retention,
-  with that study target; new cards per day for each deck and subdeck; and the card order, which
-  applies to every deck. Under
-  advanced settings are the limits on passes and on total reviews per card per day, and the
-  minimum/maximum and ideal DR. The settings are stored in the collection (config key
+  with that study target; the days of the week a deck with a time is studied on, behind its cog; the
+  desired retention and new cards per day of each deck and subdeck. Under advanced settings are the
+  default card order, the limits on passes and on total reviews per card per day, and
+  "Time Mode paint ranges": the minimum/maximum and ideal DR of the decks studied by time. The settings are stored in the collection (config key
   `rwkvTimeBudget`), so they sync through AnkiWeb with the desktop app.
 - **Deck list**: decks with a budget show the minutes left instead of the due counts, and 0 min
   once nothing is left today (worked out in the background, as on the desktop).
 - **Completion screen**: once a budget deck is finished, the congrats page says the time goal
   was reached, with a link to keep reviewing for the rest of the day: cards are shown lowest
   predicted recall first, past the maximum DR, and new cards stay within their limits.
-- **∞ mode** in Simple SRS Options, as on the desktop: never-ending reviews, in the card order
+- **∞ mode** under Advanced Options in Simple SRS Options, as on the desktop: never-ending reviews, in the card order
   of Deck Review Options and with its new cards per day, and the lowest R% of each deck in the deck
   list. Two caps, ∞ by default, limit how often a
   card is shown on the day it is introduced and on later days. Synced as the config keys

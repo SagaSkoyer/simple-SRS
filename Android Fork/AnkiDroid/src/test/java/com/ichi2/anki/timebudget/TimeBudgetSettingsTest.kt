@@ -33,7 +33,7 @@ class TimeBudgetSettingsTest {
     fun `a deck that overrides nothing is written without an overrides key`() {
         val settings = TimeBudgetSettings(decks = mapOf(deckId to DeckBudget()))
         assertFalse(settings.deckJson().has("overrides"), "no overrides key")
-        assertFalse(settings.saved().overrides.anySet())
+        assertEquals(DeckOverrides(), settings.saved().overrides)
     }
 
     @Test
@@ -43,7 +43,7 @@ class TimeBudgetSettingsTest {
                 minDr = 50,
                 idealMax = 85,
                 order = listOf(CardGroup.NEW_CARDS, CardGroup.RE_REVIEW, CardGroup.FIRST_REVIEW, CardGroup.RE_PASSED),
-                weekdayMinutes = listOf(13, 20, 20, 20, 20, 30, 30),
+                weekdays = listOf(false, true, true, true, true, true, false),
             )
         val written = settingsWith(overrides).deckJson().getJSONObject("overrides")
 
@@ -56,7 +56,7 @@ class TimeBudgetSettingsTest {
             listOf("new", "reReview", "firstReview", "rePassed"),
             written.getJSONArray("orderWithPassed").toList(),
         )
-        assertEquals(listOf(13, 20, 20, 20, 20, 30, 30), written.getJSONArray("weekdayMinutes").toList())
+        assertEquals(listOf(0, 30, 30, 30, 30, 30, 0), written.getJSONArray("weekdayMinutes").toList())
     }
 
     @Test
@@ -69,12 +69,11 @@ class TimeBudgetSettingsTest {
                 idealMin = 75,
                 idealMax = 85,
                 order = listOf(CardGroup.NEW_CARDS, CardGroup.RE_REVIEW, CardGroup.FIRST_REVIEW, CardGroup.RE_PASSED),
-                weekdayMinutes = listOf(13, 20, 20, 20, 20, 30, 30),
+                weekdays = listOf(false, true, true, true, true, true, false),
             )
         val stored = settingsWith(overrides).saved().overrides
 
         assertEquals(overrides, stored)
-        assertTrue(stored.anySet())
     }
 
     @Test
@@ -96,28 +95,24 @@ class TimeBudgetSettingsTest {
     }
 
     @Test
-    fun `the week is shown as the range it covers`() {
-        assertEquals(13 to 30, DeckOverrides(weekdayMinutes = listOf(13, 20, 20, 20, 20, 30, 30)).minutesRange())
-        assertEquals(20 to 20, DeckOverrides(weekdayMinutes = List(WEEKDAYS) { 20 }).minutesRange())
-        assertNull(DeckOverrides().minutesRange())
-        assertNull(DeckOverrides(weekdayMinutes = emptyList()).minutesRange())
-    }
-
-    @Test
-    fun `a weekday can be set to 0 to skip the deck that day`() {
-        assertEquals(0, MIN_WEEKDAY_MINUTES, "the dialog accepts 0 for a weekday, as the desktop does")
-        val overrides = DeckOverrides(weekdayMinutes = listOf(0, 20, 20, 20, 20, 30, 0))
-        val stored = settingsWith(overrides).saved().overrides
-
-        assertEquals(overrides, stored)
-        assertEquals(0 to 30, stored.minutesRange())
+    fun `times for each weekday become days`() {
+        fun load(week: String): Pair<Int, List<Boolean>?> {
+            val budget = DeckBudget.fromJson(JSONObject("""{"minutes": 25, "overrides": {"weekdayMinutes": $week}}"""))
+            return budget.minutes to budget.overrides.weekdays
+        }
+        assertEquals(15 to listOf(false, true, false, true, false, false, true), load("[0, 15, 0, 15, 0, 0, 15]"))
+        // the longest time is kept
+        assertEquals(30 to null, load("[13, 20, 20, 20, 20, 30, 30]"))
+        assertEquals(25 to List(WEEKDAYS) { false }, load("[0, 0, 0, 0, 0, 0, 0]"))
+        assertEquals(25 to (listOf(false) + List(6) { true }), load("[0]"))
+        assertEquals(25 to null, load("\"x\""))
     }
 
     @Test
     fun `a partial order is filled out with the groups it leaves out`() {
         val overrides = DeckOverrides.fromJson(JSONObject().put("order", JSONArray(listOf("reReview"))))
         assertEquals(
-            listOf(CardGroup.RE_REVIEW, CardGroup.RE_PASSED, CardGroup.FIRST_REVIEW, CardGroup.NEW_CARDS),
+            listOf(CardGroup.RE_REVIEW, CardGroup.RE_PASSED, CardGroup.NEW_CARDS, CardGroup.FIRST_REVIEW),
             overrides.order,
         )
     }
@@ -130,7 +125,10 @@ class TimeBudgetSettingsTest {
         assertEquals(settings, TimeBudgetSettings.fromJson(written))
 
         written.put("order", JSONArray(listOf("firstReview", "new", "reReview")))
-        assertEquals(CardGroup.DEFAULT_ORDER, TimeBudgetSettings.fromJson(written).order)
+        assertEquals(
+            listOf(CardGroup.FIRST_REVIEW, CardGroup.NEW_CARDS, CardGroup.RE_REVIEW, CardGroup.RE_PASSED),
+            TimeBudgetSettings.fromJson(written).order,
+        )
     }
 
     @Test
@@ -139,13 +137,13 @@ class TimeBudgetSettingsTest {
             JSONObject(
                 """{"decks": {"$deckId": {"enabled": true, "minutes": 30, "minDr": 10}}}""",
             )
-        assertFalse(
+        assertEquals(
+            DeckOverrides(),
             TimeBudgetSettings
                 .fromJson(stored)
                 .decks
                 .getValue(deckId)
-                .overrides
-                .anySet(),
+                .overrides,
         )
     }
 
@@ -178,8 +176,7 @@ class TimeBudgetSettingsTest {
     @Test
     fun `an unknown key alone keeps the overrides object but overrides nothing`() {
         val overrides = DeckOverrides.fromJson(JSONObject().put("somethingNewer", 7))
-        assertFalse(overrides.anySet(), "nothing this version shows is overridden")
-        assertFalse(overrides.isEmpty(), "but there is still something to write")
+        assertEquals(DeckOverrides(unknown = overrides.unknown), overrides, "nothing this version shows is overridden")
         assertEquals(7, settingsWith(overrides).deckJson().getJSONObject("overrides").getInt("somethingNewer"))
     }
 

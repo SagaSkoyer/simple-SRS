@@ -28,12 +28,10 @@ const val DEFAULT_MAX_DR = 95
 const val DEFAULT_IDEAL_MIN = 80
 const val DEFAULT_IDEAL_MAX = 90
 
-/** Days of the week a deck can set its own time for, Monday first. */
+/** Days of the week a deck can be studied on, Monday first. */
 const val WEEKDAYS = 7
 
-// The ranges the dialogs accept, matching qt/aqt/time_budget.py. Every setting starts at 1,
-// except a weekday's minutes, which can be 0 to skip the deck that day.
-const val MIN_WEEKDAY_MINUTES = 0
+// The ranges the dialogs accept, matching qt/aqt/time_budget.py. Every setting starts at 1.
 const val MAX_MINUTES = 24 * 60
 const val MAX_REVIEWS_LIMIT = NO_REVIEW_CAP - 1
 const val MIN_DR_LIMIT = 99
@@ -56,7 +54,7 @@ enum class CardGroup(
     ;
 
     companion object {
-        val DEFAULT_ORDER = listOf(FIRST_REVIEW, NEW_CARDS, RE_REVIEW, RE_PASSED)
+        val DEFAULT_ORDER = listOf(NEW_CARDS, FIRST_REVIEW, RE_REVIEW, RE_PASSED)
 
         fun fromKey(key: String): CardGroup? = entries.firstOrNull { it.key == key }
 
@@ -118,34 +116,16 @@ data class DeckOverrides(
     /** Which group of cards this deck shows first. */
     val order: List<CardGroup>? = null,
     /**
-     * Study time for each day of the week, Monday first, in place of the deck's single daily
-     * time, which stays as the fallback for a day this does not cover.
+     * Whether the deck is studied on each day of the week, Monday first; null is every day.
+     * Stored by [DeckBudget], as the minutes of each day.
      */
-    val weekdayMinutes: List<Int>? = null,
+    val weekdays: List<Boolean>? = null,
     val unknown: String? = null,
 ) {
-    /** Whether the deck replaces any of the shared settings. */
-    fun anySet(): Boolean =
-        maxPassesPerCard != null ||
-            minDr != null ||
-            maxDr != null ||
-            idealMin != null ||
-            idealMax != null ||
-            order != null ||
-            weekdayMinutes != null
-
-    /** Nothing to write: the deck follows every shared setting and kept no unknown keys. */
-    fun isEmpty(): Boolean = !anySet() && unknown == null
-
-    /** The least and most time any day of the week is given. */
-    fun minutesRange(): Pair<Int, Int>? =
-        weekdayMinutes
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { it.min() to it.max() }
-
     /**
      * Only the settings that are set, so an unset one keeps following the shared setting even
-     * in a version that does not know it.
+     * in a version that does not know it. Empty when the deck follows every shared setting and
+     * kept no unknown keys.
      */
     fun toJson(): JSONObject {
         val out = unknown?.let { JSONObject(it) } ?: JSONObject()
@@ -155,7 +135,6 @@ data class DeckOverrides(
         idealMin?.let { out.put("idealMin", it) }
         idealMax?.let { out.put("idealMax", it) }
         order?.let { CardGroup.putOrder(out, it) }
-        weekdayMinutes?.let { out.put("weekdayMinutes", JSONArray(it)) }
         return out
     }
 
@@ -187,18 +166,8 @@ data class DeckOverrides(
                 idealMin = data.optIntOrNull("idealMin"),
                 idealMax = data.optIntOrNull("idealMax"),
                 order = CardGroup.orderFromJson(data),
-                weekdayMinutes = data.optJSONArray("weekdayMinutes")?.let { array -> parseWeekdayMinutes(array) },
                 unknown = unknown.takeIf { it.length() > 0 }?.toString(),
             )
-        }
-
-        /** The times for the week, or null if any of them is not a number. */
-        private fun parseWeekdayMinutes(array: JSONArray): List<Int>? {
-            val minutes = mutableListOf<Int>()
-            for (index in 0 until minOf(array.length(), WEEKDAYS)) {
-                minutes.add(array.optIntOrNull(index) ?: return null)
-            }
-            return minutes
         }
     }
 }
@@ -221,7 +190,40 @@ data class DeckBudget(
     val minutes: Int = DEFAULT_MINUTES,
     /** The settings this deck uses in place of the shared ones. */
     val overrides: DeckOverrides = DeckOverrides(),
-)
+) {
+    fun toJson(): JSONObject {
+        val overridesJson = overrides.toJson()
+        overrides.weekdays?.let { days ->
+            overridesJson.put("weekdayMinutes", JSONArray(days.map { studied -> if (studied) minutes else 0 }))
+        }
+        return JSONObject()
+            .put("enabled", enabled)
+            .put("minutes", minutes)
+            // left out entirely when the deck follows every shared setting
+            .apply { if (overridesJson.length() > 0) put("overrides", overridesJson) }
+    }
+
+    companion object {
+        fun fromJson(data: JSONObject): DeckBudget {
+            val overridesJson = data.optJSONObject("overrides") ?: JSONObject()
+            val minutes = data.optInt("minutes", DEFAULT_MINUTES)
+            val overrides = DeckOverrides.fromJson(overridesJson)
+            val stored = overridesJson.optJSONArray("weekdayMinutes")?.let { parseMinutes(it) }.orEmpty()
+            if (stored.isEmpty()) return DeckBudget(data.optBoolean("enabled", true), minutes, overrides)
+            // days that are left out have the deck's single time
+            val week = List(WEEKDAYS) { stored.getOrElse(it) { minutes } }
+            return DeckBudget(
+                enabled = data.optBoolean("enabled", true),
+                // each day could have a time of its own before: the longest is kept
+                minutes = week.max().takeIf { it > 0 } ?: minutes,
+                overrides = overrides.copy(weekdays = week.map { it > 0 }.takeIf { false in it }),
+            )
+        }
+
+        /** The times for the week, or null if any of them is not a number. */
+        private fun parseMinutes(array: JSONArray): List<Int>? = (0 until array.length()).map { array.optIntOrNull(it) ?: return null }
+    }
+}
 
 /** The time per deck, and the limits shared by all enabled decks. */
 data class TimeBudgetSettings(
@@ -248,12 +250,7 @@ data class TimeBudgetSettings(
     fun toJson(original: JSONObject = JSONObject()): JSONObject {
         val decksJson = JSONObject()
         for ((did, deck) in decks) {
-            val deckJson = JSONObject().put("enabled", deck.enabled).put("minutes", deck.minutes)
-            // left out entirely when the deck follows every shared setting
-            if (!deck.overrides.isEmpty()) {
-                deckJson.put("overrides", deck.overrides.toJson())
-            }
-            decksJson.put(did.toString(), deckJson)
+            decksJson.put(did.toString(), deck.toJson())
         }
         return JSONObject(original.toString())
             .put("decks", decksJson)
@@ -274,12 +271,7 @@ data class TimeBudgetSettings(
                 for (key in decksJson.keys()) {
                     val did = key.toLongOrNull() ?: continue
                     val deck = decksJson.optJSONObject(key) ?: continue
-                    decks[did] =
-                        DeckBudget(
-                            enabled = deck.optBoolean("enabled", true),
-                            minutes = deck.optInt("minutes", DEFAULT_MINUTES),
-                            overrides = DeckOverrides.fromJson(deck.optJSONObject("overrides") ?: JSONObject()),
-                        )
+                    decks[did] = DeckBudget.fromJson(deck)
                 }
             }
             return TimeBudgetSettings(

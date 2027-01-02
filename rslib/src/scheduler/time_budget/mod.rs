@@ -227,8 +227,8 @@ impl Default for CardOrder {
 }
 
 pub(crate) const DEFAULT_ORDER: [CardGroup; 4] = [
-    CardGroup::FirstReview,
     CardGroup::New,
+    CardGroup::FirstReview,
     CardGroup::ReReview,
     CardGroup::RePassed,
 ];
@@ -1684,11 +1684,13 @@ mod test {
         assert_eq!(queued_ids(&mut col), vec![new_card]);
 
         set_endless(&mut col, true);
-        let recalls: Vec<_> = queued_ids(&mut col)
-            .into_iter()
-            .map(|id| rwkv_recall(&mut col, id))
+        let queued = queued_ids(&mut col);
+        assert_eq!(queued.len(), BATCH_SIZE);
+        assert_eq!(queued[0], new_card);
+        let recalls: Vec<_> = queued[1..]
+            .iter()
+            .map(|id| rwkv_recall(&mut col, *id))
             .collect();
-        assert_eq!(recalls.len(), BATCH_SIZE);
         assert!(recalls.windows(2).all(|pair| pair[0] <= pair[1]));
         let lowest = ids
             .iter()
@@ -1696,7 +1698,7 @@ mod test {
             .fold(1.0, f32::min);
         assert!((recalls[0] - lowest).abs() < 0.001);
 
-        // every review once, then the new card, then whatever is lowest
+        // the new card, then every review once, then whatever is lowest
         let mut shown = vec![];
         for _ in 0..ids.len() * 5 {
             let next = queued_ids(&mut col)[0];
@@ -1706,9 +1708,9 @@ mod test {
             col.answer_good();
             col.prefetch_time_budget_cards()?;
         }
-        let first_reviews: HashSet<_> = shown[..ids.len()].iter().copied().collect();
+        assert_eq!(shown[0], new_card);
+        let first_reviews: HashSet<_> = shown[1..=ids.len()].iter().copied().collect();
         assert_eq!(first_reviews, ids.iter().copied().collect());
-        assert_eq!(shown[ids.len()], new_card);
 
         // the usual queue is back once it is off
         set_endless(&mut col, false);
@@ -2307,23 +2309,23 @@ mod test {
             ..Default::default()
         };
         set_budget(&mut col, deck.id, budget.clone());
-        // first reviews, then at most two new cards in deck order
+        // at most two new cards in deck order, then first reviews
         let queue = col.get_queued_cards(100, false)?;
         let ids: Vec<_> = queue.cards.iter().map(|queued| queued.card.id).collect();
-        assert_eq!(ids, vec![review, new_cards[0], new_cards[1]]);
+        assert_eq!(ids, vec![new_cards[0], new_cards[1], review]);
         assert_eq!((queue.new_count, queue.review_count), (2, 1));
-        assert_eq!(queue.cards[1].kind, QueueEntryKind::New);
+        assert_eq!(queue.cards[0].kind, QueueEntryKind::New);
 
         budget.order = CardOrder::Groups([
-            CardGroup::New,
             CardGroup::FirstReview,
+            CardGroup::New,
             CardGroup::ReReview,
             CardGroup::RePassed,
         ]);
         set_budget(&mut col, deck.id, budget);
         assert_eq!(
             queued_ids(&mut col),
-            vec![new_cards[0], new_cards[1], review]
+            vec![review, new_cards[0], new_cards[1]]
         );
         Ok(())
     }
@@ -2797,8 +2799,8 @@ mod test {
         let ids = |selected: Vec<Candidate>| -> Vec<i64> {
             selected.iter().map(|card| card.card_id.0).collect()
         };
-        // default: first reviews by recall, new cards in deck order, then re-reviews
-        assert_eq!(ids(select(cards.clone(), None)), vec![4, 2, 3, 5, 1, 7]);
+        // default: new cards in deck order, first reviews by recall, then re-reviews
+        assert_eq!(ids(select(cards.clone(), None)), vec![3, 5, 4, 2, 1, 7]);
         assert_eq!(
             ids(select_candidates(
                 cards.clone(),
@@ -2815,10 +2817,10 @@ mod test {
                 cards.clone(),
                 0.95,
                 true,
-                stored_order(&[New], None),
+                stored_order(&[FirstReview], None),
                 None
             )),
-            vec![3, 5, 4, 2, 1, 7]
+            vec![4, 2, 3, 5, 1, 7]
         );
         // new cards, then every review by recall
         assert_eq!(

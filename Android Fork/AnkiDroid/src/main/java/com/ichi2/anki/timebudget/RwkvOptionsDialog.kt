@@ -57,13 +57,19 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
         }
         updateCapLines()
         endlessMode.setOnCheckedChangeListener { _, _ -> updateCapLines() }
+        val advanced =
+            column().apply {
+                addView(endlessMode, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(capLines, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+        val advancedSection = CollapsibleSection(this@showRwkvOptionsDialog, TR.qtMiscRwkvAdvancedOptions(), advanced)
         val content =
             LinearLayout(this@showRwkvOptionsDialog).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(padding, padding / 2, padding, 0)
                 addView(showRecall, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(endlessMode, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(capLines, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(advancedSection.toggle, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(advanced, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         val dialog =
             AlertDialog
@@ -77,11 +83,15 @@ fun FragmentActivity.showRwkvOptionsDialog(onSaved: () -> Unit) {
                 .show()
         // set here rather than above, so the dialog stays open if a cap can't be used
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val newCaps =
-                EndlessCaps(
-                    firstDay = firstDayCap.cap() ?: return@setOnClickListener,
-                    laterDays = laterDaysCap.cap() ?: return@setOnClickListener,
-                )
+            val firstDay = firstDayCap.cap()
+            val laterDays = laterDaysCap.cap()
+            if (firstDay == null || laterDays == null) {
+                // the error can't be seen while the section is collapsed
+                advancedSection.isOpen = true
+                (if (firstDay == null) firstDayCap else laterDaysCap).requestFocus()
+                return@setOnClickListener
+            }
+            val newCaps = EndlessCaps(firstDay = firstDay, laterDays = laterDays)
             val newShowRecall = showRecall.isChecked
             val newEndless = endlessMode.isChecked
             dialog.dismiss()
@@ -114,7 +124,6 @@ private fun EditText.cap(): Int? {
     val entered = text.toString().trim()
     val cap = if (entered.isEmpty()) NO_ENDLESS_CAP else entered.toIntOrNull()?.takeIf { it in 1..MAX_ENDLESS_CAP }
     error = if (cap == null) TR.qtMiscRwkvEndlessCapInvalid(MAX_ENDLESS_CAP.toString()) else null
-    if (cap == null) requestFocus()
     return cap
 }
 

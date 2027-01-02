@@ -20,7 +20,6 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
-import android.widget.TextView
 import androidx.activity.ComponentDialog
 import androidx.activity.addCallback
 import androidx.annotation.StringRes
@@ -430,8 +429,8 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
 
         fun updateTotal() {
             val decks = answers.decks.filter { it.enabled }
-            // a week of times has no single number to add
-            total.isVisible = decks.none { it.week != null }
+            // the total then depends on the day
+            total.isVisible = decks.none { it.skipsDays }
             total.text =
                 if (decks.isEmpty()) {
                     getString(R.string.onboarding_no_decks_selected)
@@ -451,10 +450,8 @@ class OnboardingDialog : DialogFragment(R.layout.dialog_onboarding) {
         val fields = mutableMapOf<Int, EditText>()
         binding.question.setText(R.string.onboarding_deck_minutes)
         answers.decks.forEachIndexed { index, deck ->
-            val time: TextView =
-                deck.week?.let { (min, max) ->
-                    context.paragraph(getString(R.string.time_budget_minutes_range, min, max))
-                } ?: minutesField(deck.minutes, deck.name) { updateDeck(index) { copy(minutes = it) } }.also { fields[index] = it }
+            val time = minutesField(deck.minutes, deck.name) { updateDeck(index) { copy(minutes = it) } }
+            fields[index] = time
             time.isEnabled = deck.enabled
             val enabled =
                 CheckBox(context).apply {

@@ -53,8 +53,8 @@ def test_settings_round_trip_with_shared_limits() -> None:
             "maxDr": 95,
             "idealMin": 80,
             "idealMax": 90,
-            "order": ["firstReview", "new", "reReview"],
-            "orderWithPassed": ["firstReview", "new", "reReview", "rePassed"],
+            "order": ["new", "firstReview", "reReview"],
+            "orderWithPassed": ["new", "firstReview", "reReview", "rePassed"],
             "newThenByRecall": False,
         }
     finally:
@@ -118,8 +118,8 @@ def test_deck_overrides_round_trip() -> None:
         assert DeckOverrides.from_json({"order": ["reReview"]}).order == [
             "reReview",
             "rePassed",
-            "firstReview",
             "new",
+            "firstReview",
         ]
 
         # per-deck keys of the older format are not overrides
@@ -278,12 +278,12 @@ def test_endless_mode_shows_the_lowest_recall() -> None:
 def test_card_order_is_completed_and_kept() -> None:
     from aqt.time_budget import complete_order
 
-    assert complete_order([]) == ["firstReview", "new", "reReview", "rePassed"]
+    assert complete_order([]) == ["new", "firstReview", "reReview", "rePassed"]
     assert complete_order(["reReview", "bogus", "reReview"]) == [
         "reReview",
         "rePassed",
-        "firstReview",
         "new",
+        "firstReview",
     ]
     col = _collection()
     try:
@@ -633,14 +633,38 @@ def test_times_for_each_weekday_become_days(week, minutes, weekdays) -> None:
 def test_the_default_card_order_is_kept_while_overridden(dialog) -> None:
     passed = dialog.order.takeItem(3)
     dialog.order.insertItem(0, passed)
-    order = ["rePassed", "firstReview", "new", "reReview"]
+    order = ["rePassed", "new", "firstReview", "reReview"]
     assert dialog.order.isEnabled()
+    # both are part of the advanced settings
+    assert not dialog.order.isVisible() and not dialog.new_then_by_recall.isVisible()
+    dialog.advanced_toggle.click()
+    assert dialog.order.isVisible() and dialog.new_then_by_recall.isVisible()
 
     dialog.new_then_by_recall.click()
     assert not dialog.order.isEnabled()
     dialog.accept()
     settings = load_settings(dialog.mw.col)
     assert (settings.order, settings.new_then_by_recall) == (order, True)
+
+
+def test_an_invalid_range_opens_its_section(dialog, monkeypatch) -> None:
+    from aqt import time_budget
+
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        time_budget, "showWarning", lambda text, **_kwargs: warnings.append(text)
+    )
+    dialog.advanced_toggle.click()
+    assert dialog.max_reviews.isVisible() and not dialog.min_dr.isVisible()
+    dialog.time_ranges_toggle.click()
+    assert dialog.min_dr.isVisible() and dialog.ideal_max.isVisible()
+    dialog.advanced_toggle.click()
+    dialog.time_ranges_toggle.click()
+
+    dialog.min_dr.setValue(97)
+    dialog.accept()
+    assert len(warnings) == 1
+    assert dialog.min_dr.isVisible()
 
 
 def test_no_limit_on_reviews_is_shown_as_infinity(dialog) -> None:

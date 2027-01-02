@@ -10,8 +10,8 @@ import Foundation
 
 /// The groups of cards a session draws from.
 public enum CardGroup: String, CaseIterable, Sendable, Identifiable {
-    case firstReview
     case newCards = "new"
+    case firstReview
     /// Cards already answered today whose latest answer was Again.
     case reReview
     /// Cards already answered today whose latest answer was a pass.

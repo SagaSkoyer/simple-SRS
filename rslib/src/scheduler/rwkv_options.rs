@@ -655,7 +655,7 @@ mod test {
 
         assert_eq!(
             queued_ids(&mut col),
-            vec![unseen, new[0], new[1], failed, passed]
+            vec![new[0], new[1], unseen, failed, passed]
         );
         // a built queue follows a change of the order
         col.set_config(

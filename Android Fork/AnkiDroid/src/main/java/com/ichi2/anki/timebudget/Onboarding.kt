@@ -73,8 +73,8 @@ data class OnboardingDeck(
     val name: String,
     val enabled: Boolean,
     val minutes: Int,
-    /** The least and most time of any weekday, if the deck has a time for each instead. */
-    val week: Pair<Int, Int>? = null,
+    /** Not studied on every day of the week, which is set elsewhere. */
+    val skipsDays: Boolean = false,
 )
 
 /** The desired retention of a deck or subdeck, in percent. */
@@ -212,7 +212,7 @@ fun Collection.loadOnboardingAnswers(): OnboardingAnswers {
                     name = name,
                     enabled = suggestAll || (deck?.enabled ?: (setup.defaultMinutes != null)),
                     minutes = deck?.minutes ?: defaultMinutes,
-                    week = deck?.overrides?.minutesRange(),
+                    skipsDays = deck?.overrides?.weekdays != null,
                 )
             },
     )

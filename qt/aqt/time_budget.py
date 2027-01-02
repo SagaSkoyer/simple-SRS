@@ -52,7 +52,7 @@ FIRST_REVIEW = "firstReview"
 NEW_CARDS = "new"
 RE_REVIEW = "reReview"
 RE_PASSED = "rePassed"
-DEFAULT_ORDER = (FIRST_REVIEW, NEW_CARDS, RE_REVIEW, RE_PASSED)
+DEFAULT_ORDER = (NEW_CARDS, FIRST_REVIEW, RE_REVIEW, RE_PASSED)
 
 
 def complete_order(order: Sequence[str]) -> list[str]:
@@ -759,43 +759,6 @@ class TimeBudgetDialog(QDialog):
 
         parent_names = {name for deck in self.limits for name in deck.parent_names}
 
-        top = QFormLayout()
-        top.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
-        # card order: drag to reorder
-        self.order = QListWidget(self)
-        self.order.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
-        self.order.setDefaultDropAction(Qt.DropAction.MoveAction)
-        for group in complete_order(self.settings.order):
-            item = QListWidgetItem(group_label(group))
-            item.setData(Qt.ItemDataRole.UserRole, group)
-            self.order.addItem(item)
-        self.order.setToolTip(tr.qt_misc_time_budget_order_help())
-        row_height = self.order.sizeHintForRow(0)
-        self.order.setFixedHeight(row_height * self.order.count() + 6)
-        self.order.setFixedWidth(self.order.sizeHintForColumn(0) + 40)
-        order_label = QLabel(tr.qt_misc_time_budget_default_order())
-        order_label.setToolTip(tr.qt_misc_time_budget_order_help())
-        hint = QLabel(tr.qt_misc_time_budget_order_drag())
-        hint.setEnabled(False)
-        order_labels = QVBoxLayout()
-        order_labels.addWidget(order_label)
-        order_labels.addWidget(hint)
-        order_labels.addStretch(1)
-        order_row = QWidget()
-        order_row.setLayout(order_labels)
-        order_labels.setContentsMargins(0, 0, 0, 0)
-        top.addRow(order_row, self.order)
-        layout.addLayout(top)
-        self.new_then_by_recall = QCheckBox(
-            tr.qt_misc_time_budget_new_then_by_recall(), self
-        )
-        self.new_then_by_recall.setToolTip(
-            tr.qt_misc_time_budget_new_then_by_recall_help()
-        )
-        qconnect(self.new_then_by_recall.toggled, self.order.setDisabled)
-        self.new_then_by_recall.setChecked(self.settings.new_then_by_recall)
-        layout.addWidget(self.new_then_by_recall)
-
         self.table = QTableWidget(len(self.limits), 5, self)
         self.table.setStyleSheet(arrows_on_the_left())
         self.table.setHorizontalHeaderLabels(
@@ -859,6 +822,39 @@ class TimeBudgetDialog(QDialog):
         self.advanced = QWidget(self)
         form = QFormLayout(self.advanced)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        # card order: drag to reorder
+        self.order = QListWidget(self)
+        self.order.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.order.setDefaultDropAction(Qt.DropAction.MoveAction)
+        for group in complete_order(self.settings.order):
+            item = QListWidgetItem(group_label(group))
+            item.setData(Qt.ItemDataRole.UserRole, group)
+            self.order.addItem(item)
+        self.order.setToolTip(tr.qt_misc_time_budget_order_help())
+        row_height = self.order.sizeHintForRow(0)
+        self.order.setFixedHeight(row_height * self.order.count() + 6)
+        self.order.setFixedWidth(self.order.sizeHintForColumn(0) + 40)
+        order_label = QLabel(tr.qt_misc_time_budget_default_order())
+        order_label.setToolTip(tr.qt_misc_time_budget_order_help())
+        hint = QLabel(tr.qt_misc_time_budget_order_drag())
+        hint.setEnabled(False)
+        order_labels = QVBoxLayout()
+        order_labels.addWidget(order_label)
+        order_labels.addWidget(hint)
+        order_labels.addStretch(1)
+        order_row = QWidget()
+        order_row.setLayout(order_labels)
+        order_labels.setContentsMargins(0, 0, 0, 0)
+        form.addRow(order_row, self.order)
+        self.new_then_by_recall = QCheckBox(
+            tr.qt_misc_time_budget_new_then_by_recall(), self
+        )
+        self.new_then_by_recall.setToolTip(
+            tr.qt_misc_time_budget_new_then_by_recall_help()
+        )
+        qconnect(self.new_then_by_recall.toggled, self.order.setDisabled)
+        self.new_then_by_recall.setChecked(self.settings.new_then_by_recall)
+        form.addRow(self.new_then_by_recall)
         # these two apply to every deck, whatever its method
         self.max_reviews = ReviewCapSpinBox(self.settings.max_passes_per_card)
         self.max_total_reviews = ReviewCapSpinBox(
@@ -882,7 +878,22 @@ class TimeBudgetDialog(QDialog):
             form.addRow(cap_label, cap)
         note = QLabel(tr.qt_misc_time_budget_advanced_intro())
         note.setWordWrap(True)
-        form.addRow(note)
+        self.time_ranges_toggle = QToolButton(self)
+        self.time_ranges_toggle.setText(tr.qt_misc_time_budget_time_ranges())
+        self.time_ranges_toggle.setCheckable(True)
+        self.time_ranges_toggle.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        self.time_ranges_toggle.setAutoRaise(True)
+        qconnect(self.time_ranges_toggle.toggled, self._set_time_ranges_visible)
+        form.addRow(self.time_ranges_toggle)
+        self.time_ranges = QWidget(self.advanced)
+        ranges_form = QFormLayout(self.time_ranges)
+        ranges_form.setFieldGrowthPolicy(
+            QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint
+        )
+        ranges_form.setContentsMargins(self.INDENT, 0, 0, 0)
+        ranges_form.addRow(note)
         self.min_dr = self._spin(1, 99, self.settings.min_dr, "%")
         self.max_dr = self._spin(1, 100, self.settings.max_dr, "%")
         self.ideal_min = self._spin(1, 99, self.settings.ideal_min, "%")
@@ -910,7 +921,9 @@ class TimeBudgetDialog(QDialog):
             ),
         ):
             spin.setToolTip(tip)
-            form.addRow(label, spin)
+            ranges_form.addRow(label, spin)
+        form.addRow(self.time_ranges)
+        self._set_time_ranges_visible(False)
         layout.addWidget(self.advanced)
         self._set_advanced_visible(False)
 
@@ -946,6 +959,17 @@ class TimeBudgetDialog(QDialog):
             if visible
             else tr.qt_misc_time_budget_show_advanced()
         )
+
+    def _set_time_ranges_visible(self, visible: bool) -> None:
+        self.time_ranges.setVisible(visible)
+        self.time_ranges_toggle.setArrowType(
+            Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow
+        )
+
+    def _show_time_ranges(self) -> None:
+        """Open both sections around the ranges, to show one that is invalid."""
+        self.advanced_toggle.setChecked(True)
+        self.time_ranges_toggle.setChecked(True)
 
     def _spin(
         self, minimum: int, maximum: int, value: int, suffix: str = ""
@@ -1225,7 +1249,7 @@ class TimeBudgetDialog(QDialog):
             ),
         ):
             if low > high:
-                self.advanced_toggle.setChecked(True)
+                self._show_time_ranges()
                 showWarning(message, parent=self)
                 return None
         shared = self.shared_from_dialog()
@@ -1253,7 +1277,7 @@ class TimeBudgetDialog(QDialog):
                 high = high_shared if high_override is None else high_override
                 if low > high:
                     # only the shared end can be changed here
-                    self.advanced_toggle.setChecked(True)
+                    self._show_time_ranges()
                     showWarning(f"{row.name}: {message}", parent=self)
                     return None
         decks = dict(self.settings.decks)
@@ -1362,7 +1386,7 @@ class DeckOverridesPage(QWidget):
 
     def overrides_from_page(self) -> DeckOverrides:
         """The deck's overrides with the chosen days. The others, which the
-        mobile apps can set, are kept."""
+        iOS app can set, are kept."""
         days = [day.isChecked() for day in self.weekdays]
         return replace(self.overrides, weekdays=None if all(days) else days)
 
