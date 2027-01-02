@@ -97,6 +97,8 @@ qt-misc-time-budget-configuration-minutes =
 qt-misc-time-budget-configuration-range = { $min }-{ $max } mins
 # Shown after the desired retention (DR) of a deck without a time, eg "90% DR".
 qt-misc-time-budget-configuration-retention-unit = % DR
+# Only used by the mobile apps. The desired retention (DR) of a deck without a time, eg "90% DR".
+qt-misc-time-budget-configuration-retention = { $percent }% DR
 # The lowest and highest desired retention of a deck and its subdecks, eg "70-85% DR".
 qt-misc-time-budget-configuration-retention-range = { $min }-{ $max }% DR
 qt-misc-time-budget-retention-range-help = The subdecks have different desired retentions. Expand the deck to change them.
