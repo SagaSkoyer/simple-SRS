@@ -149,6 +149,9 @@ message QueuedCards {
   uint32 new_count = 2;
   uint32 learning_count = 3;
   uint32 review_count = 4;
+  // In a deck with a time budget or in the endless mode, the lowest predicted
+  // recall of the reviews left. The card order may show others first.
+  optional float lowest_recall = 5;
 }
 
 message GetQueuedCardsRequest {
