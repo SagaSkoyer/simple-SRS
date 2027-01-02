@@ -1682,10 +1682,7 @@ mod test {
         config.decks.insert(deck.id.0.to_string(), entry);
         col.set_config(TIME_BUDGET_CONFIG_KEY, &config)?;
         // the card answered last is not repeated straight away
-        assert_eq!(
-            queued_ids(&mut col),
-            vec![new[0], failed, new[1], unseen]
-        );
+        assert_eq!(queued_ids(&mut col), vec![new[0], failed, new[1], unseen]);
 
         // introducing a card uses up the limit
         col.answer_good();
