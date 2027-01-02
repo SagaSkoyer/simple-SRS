@@ -73,12 +73,13 @@ def test_show_retrievability_is_saved_only_with_ok(dialog_mw, shown: bool) -> No
 
 def test_advanced_options_are_collapsed_until_opened(dialog_mw) -> None:
     dialog = RwkvOptionsDialog(dialog_mw)
-    boxes = (dialog.show_retrievability, dialog.endless_mode)
-    assert not any(box.isVisible() for box in boxes)
+    assert dialog.show_retrievability.isVisible()
+    assert not dialog.endless_mode.isVisible()
     dialog.advanced_toggle.click()
-    assert all(box.isVisible() for box in boxes)
+    assert dialog.endless_mode.isVisible()
     dialog.advanced_toggle.click()
-    assert not any(box.isVisible() for box in boxes)
+    assert not dialog.endless_mode.isVisible()
+    assert dialog.show_retrievability.isVisible()
 
 
 def test_endless_mode_can_be_switched_on_and_off(dialog_mw) -> None:
