@@ -84,6 +84,9 @@ pub struct QueuedCards {
     pub new_count: usize,
     pub learning_count: usize,
     pub review_count: usize,
+    /// The lowest predicted recall of the reviews left, if they are picked by
+    /// it.
+    pub lowest_recall: Option<f32>,
 }
 
 /// When we encounter a card with new or review burying enabled, all future
@@ -160,6 +163,7 @@ impl Collection {
             new_count: counts.new,
             learning_count: counts.learning,
             review_count: counts.review,
+            lowest_recall: None,
         })
     }
 }

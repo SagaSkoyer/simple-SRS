@@ -9,7 +9,6 @@ from typing import Any
 
 import aqt
 import aqt.operations
-from anki.cards import CardId
 from anki.collection import OpChanges
 from anki.scheduler import UnburyDeck
 from anki.scheduler.v3 import Scheduler as V3Scheduler
@@ -305,14 +304,12 @@ class Overview:
     def _endless_table(self, cards: int) -> str:
         """The study table of any deck in the endless mode."""
         assert isinstance(self.mw.col.sched, V3Scheduler)
-        # the lowest is second if it was the last card answered
-        recalls = [
-            recall
-            for queued in self.mw.col.sched.get_queued_cards(fetch_limit=2).cards
-            if (recall := self.mw.col.card_retrievability(CardId(queued.card.id)))
-            is not None
-        ]
-        lowest = format_recall(min(recalls)) if recalls else "–"
+        queued = self.mw.col.sched.get_queued_cards()
+        lowest = (
+            format_recall(queued.lowest_recall)
+            if queued.HasField("lowest_recall")
+            else "–"
+        )
         return self._status_table(
             tr.qt_misc_rwkv_endless_lowest(),
             f"<span class=time-budget>{lowest}</span>",

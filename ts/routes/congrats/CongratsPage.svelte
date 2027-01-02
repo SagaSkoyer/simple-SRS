@@ -130,7 +130,7 @@ License: GNU AGPL, version 3 or later; http://www.gnu.org/licenses/agpl.html
                     {/if}
 
                     {#if info.newRemaining}
-                        <p>{tr.schedulingEndlessSkipsNew()}</p>
+                        <p>{timeBudgetNewLimit}</p>
                     {/if}
 
                     {#if info.bridgeCommandsSupported && (info.haveSchedBuried || info.haveUserBuried)}

@@ -105,18 +105,13 @@ fun Map<DeckId, TimeBudgetBadge>.keepingLowestRecalls(previous: Map<DeckId, Time
     }
 
 /**
- * The lowest predicted recall the current deck shows next in the endless mode, or null if there is
- * nothing to review.
+ * The lowest predicted recall in the current deck in the endless mode, or null if there is nothing
+ * to review. The card order may show other cards first.
  */
 fun Collection.lowestQueuedRecall(): Float? =
     backend
-        // the lowest is second if it was the last card answered
-        .getQueuedCards(fetchLimit = 2, intradayLearningOnly = false)
-        .cardsList
-        .map { backend.cardRetrievability(it.card.id) }
-        // 0 is returned if there is no prediction
-        .filter { it > 0f }
-        .minOrNull()
+        .getQueuedCards(fetchLimit = 1, intradayLearningOnly = false)
+        .let { if (it.hasLowestRecall()) it.lowestRecall else null }
 
 /** "85%", or a dash if there is none. */
 fun formatRecall(recall: Float?): String = if (recall == null) "–" else "${(recall * 100).roundToInt()}%"

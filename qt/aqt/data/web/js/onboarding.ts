@@ -8,8 +8,8 @@ interface OnboardingDeck {
     name: string;
     enabled: boolean;
     minutes: number;
-    // set when the deck has a time for each weekday instead
-    week: string | null;
+    // not studied on every day of the week, which is set elsewhere
+    skipsDays: boolean;
 }
 
 // Desired retentions are in percent.
@@ -146,10 +146,10 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
     function deckMinutes(): HTMLElement[] {
         const total = element("p", { className: "hint" });
         const updateTotal = () => {
-            // a week of times has no single number to add
+            // the total then depends on the day
             const decks = state.decks.filter((deck) => deck.enabled);
             const minutes = decks.reduce((sum, deck) => sum + deck.minutes, 0);
-            total.hidden = decks.some((deck) => deck.week);
+            total.hidden = decks.some((deck) => deck.skipsDays);
             total.textContent = decks.length
                 ? tr.total.replace("%m", String(minutes))
                 : tr.noDecksSelected;
@@ -166,7 +166,7 @@ function onboarding(data: { tr: Record<string, string>; state: OnboardingState }
                 updateTotal();
             };
             time.append(
-                deck.week ?? minutesInput(deck.minutes, deck.name, (value) => {
+                minutesInput(deck.minutes, deck.name, (value) => {
                     deck.minutes = value;
                     updateTotal();
                 }),

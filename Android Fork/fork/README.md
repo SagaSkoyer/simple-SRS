@@ -26,8 +26,9 @@ that, the app has:
 - **Completion screen**: once a budget deck is finished, the congrats page says the time goal
   was reached, with a link to keep reviewing for the rest of the day: cards are shown lowest
   predicted recall first, past the maximum DR, and new cards stay within their limits.
-- **∞ mode** in Simple SRS Options, as on the desktop: never-ending reviews, lowest predicted recall
-  first, with the lowest R% of each deck in the deck list. Two caps, ∞ by default, limit how often a
+- **∞ mode** in Simple SRS Options, as on the desktop: never-ending reviews, in the card order
+  of Deck Review Options and with its new cards per day, and the lowest R% of each deck in the deck
+  list. Two caps, ∞ by default, limit how often a
   card is shown on the day it is introduced and on later days. Synced as the config keys
   `endlessMode` and `endlessReviewCaps` (99999 is ∞).
 - **R% while reviewing**: "Display R% on card while reviewing" in Simple SRS Options, off by default,
